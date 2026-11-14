@@ -64,6 +64,16 @@ class _FakeQueue extends Fake implements LobbyRepository {
 
   @override
   Future<void> cancelQueue() async => cancels++;
+
+  final aiStarts = <String>[];
+  Object? aiFailWith;
+
+  @override
+  Future<MatchQueueResult> startAiMatch(String mode) async {
+    aiStarts.add(mode);
+    if (aiFailWith != null) throw aiFailWith!;
+    return const MatchQueueResult(roomId: 'ai-room-1', isAi: true);
+  }
 }
 
 class _FakeSync extends Fake implements SyncService {
@@ -421,6 +431,70 @@ void main() {
       expect(h.queue.joins, ['classic', 'classic']);
       expect(find.text('لغو جست‌وجو'), findsOneWidget);
       await _leave(tester);
+    });
+  });
+
+  group('no opponent', () {
+    const noOne = MatchQueueResult(roomId: '', isAi: false, noOpponent: true);
+
+    Future<void> searchUntilNoOne(WidgetTester tester) async {
+      await open(tester);
+      await tester.tap(find.text('پیدا کردن حریف'));
+      await _settle(tester);
+      h.queue.pending!.complete(noOne);
+      await _settle(tester);
+    }
+
+    testWidgets('asks first and does not start a game on its own', (
+      tester,
+    ) async {
+      await searchUntilNoOne(tester);
+
+      expect(find.text('می‌خوای با حریف هوشمند بازی کنی؟'), findsOneWidget);
+      expect(
+        find.textContaining('تو ۳۰ ثانیه'.replaceAll('۳۰', '۳۰')),
+        findsOneWidget,
+      );
+      expect(find.text('آره، بازی کنیم'), findsOneWidget);
+      expect(find.text('بی‌خیال'), findsOneWidget);
+      expect(h.routes, isEmpty);
+      expect(h.queue.aiStarts, isEmpty);
+    });
+
+    testWidgets('«آره» opens the AI room and enters the game', (tester) async {
+      await searchUntilNoOne(tester);
+      await tester.tap(find.text('آره، بازی کنیم'));
+      await _settle(tester);
+
+      expect(h.queue.aiStarts, ['classic']);
+      expect(h.routes, ['/game']);
+      final args = h.gameExtra as GameRouteArgs;
+      expect(args.roomId, 'ai-room-1');
+      expect(args.opponentType, 'multiplayer');
+    });
+
+    testWidgets('«بی‌خیال» goes back to the idle lobby', (tester) async {
+      await searchUntilNoOne(tester);
+      await tester.tap(find.text('بی‌خیال'));
+      await _settle(tester);
+
+      expect(h.queue.aiStarts, isEmpty);
+      expect(h.routes, isEmpty);
+      expect(find.text('می‌خوای با حریف هوشمند بازی کنی؟'), findsNothing);
+      expect(find.text('پیدا کردن حریف'), findsOneWidget);
+    });
+
+    testWidgets('a failed AI start shows the reason with a retry', (
+      tester,
+    ) async {
+      h.queue.aiFailWith = const LobbyException('وارد صف نشد');
+      await searchUntilNoOne(tester);
+      await tester.tap(find.text('آره، بازی کنیم'));
+      await _settle(tester);
+
+      expect(h.routes, isEmpty);
+      expect(find.text('وارد صف نشد'), findsOneWidget);
+      expect(find.text('تلاش دوباره'), findsOneWidget);
     });
   });
 

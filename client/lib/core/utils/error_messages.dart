@@ -68,6 +68,7 @@ const _faByCode = <String, String>{
 
   // Match / lobby.
   'no_match': 'حریفی پیدا نشد. دوباره امتحان کن.',
+  'already_in_queue': 'همین الان تو صف جست‌وجویی',
   'invalid_mode': 'این نوع بازی وجود نداره',
   'invalid_difficulty': 'این سطح وجود نداره',
   'match_not_found': 'بازی پیدا نشد',

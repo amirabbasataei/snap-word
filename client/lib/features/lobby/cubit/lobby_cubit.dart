@@ -55,10 +55,13 @@ class LobbyCubit extends Cubit<LobbyState> {
       // the notification path silently never navigates anywhere.
       final result = await _repo.joinQueue(mode);
       _cancelTimers();
-      if (state is LobbySearching) {
-        trackEvent(AnalyticsEvent.matchFound, {'mode': mode});
-        emit(LobbyMatchFound(roomId: result.roomId, mode: mode));
+      if (state is! LobbySearching) return;
+      if (result.noOpponent) {
+        emit(LobbyNoOpponent(mode: mode));
+        return;
       }
+      trackEvent(AnalyticsEvent.matchFound, {'mode': mode});
+      emit(LobbyMatchFound(roomId: result.roomId, mode: mode));
     } on LobbyException catch (e) {
       _cancelTimers();
       emit(LobbyError(e.message, insufficientCoins: e.isInsufficientCoins));
@@ -77,6 +80,31 @@ class LobbyCubit extends Cubit<LobbyState> {
 
   void reset() => emit(const LobbyIdle());
 
+  /// «آره» on the no-opponent dialog: opens an AI room (free) and goes in.
+  Future<void> acceptAi() async {
+    final s = state;
+    if (s is! LobbyNoOpponent) return;
+    final mode = s.mode;
+    // The searching state gives the screen its cancel button while the call
+    // runs; no ticker, it is one quick request.
+    emit(LobbySearching(mode: mode, elapsedSeconds: 0));
+    try {
+      final result = await _repo.startAiMatch(mode);
+      if (state is LobbySearching) {
+        emit(LobbyMatchFound(roomId: result.roomId, mode: mode));
+      }
+    } on LobbyException catch (e) {
+      if (state is LobbySearching) emit(LobbyError(e.message));
+    } catch (_) {
+      if (state is LobbySearching) emit(const LobbyError(networkErrorMessage));
+    }
+  }
+
+  /// «نه» on the no-opponent dialog (or closing it): back to the idle lobby.
+  void declineAi() {
+    if (state is LobbyNoOpponent) emit(const LobbyIdle());
+  }
+
   // FCM payload for match-found: data.route = "/game/{roomId}"
   void _subscribeToNotifications(String mode) {
     _notificationSub?.cancel();
@@ -94,9 +122,9 @@ class LobbyCubit extends Cubit<LobbyState> {
   }
 
   // Visual-only tick for the "۰۰:۱۱" elapsed display — the actual timeout
-  // is enforced server-side (matchmaking.go's AIFallbackWaitSec+5) and
-  // surfaces as a real `no_match` error from `joinQueue` above, so this no
-  // longer needs its own separate cutoff.
+  // is enforced server-side (matchmaking.go's AIFallbackWaitSec): the call
+  // above then returns `no_opponent` (the AI dialog) or, past +5 s, a real
+  // `no_match` error, so this needs no cutoff of its own.
   void _startElapsedTicker() {
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {

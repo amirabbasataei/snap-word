@@ -26,6 +26,18 @@ class LobbySearching extends LobbyState {
   List<Object?> get props => [mode, elapsedSeconds];
 }
 
+/// The wait ran out with nobody to play. The screen asks whether to play the
+/// AI instead; nothing happens until the player answers
+/// (`LobbyCubit.acceptAi` / `declineAi`).
+class LobbyNoOpponent extends LobbyState {
+  final String mode;
+
+  const LobbyNoOpponent({required this.mode});
+
+  @override
+  List<Object?> get props => [mode];
+}
+
 class LobbyMatchFound extends LobbyState {
   final String roomId;
   final String mode;

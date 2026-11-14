@@ -217,7 +217,7 @@ SyncService.sync()  ← idempotent; no-op if guest; safe to call on every app re
 
 **Game:** `POST /game/solo` (Daily uploads also carry `word_times_ms[]` + `word_streaks[]`, recomputed server-side, S5) · `GET /game/:id` · `GET /profile/stats` (since S2 also `total_score`, `rating`, `rated_games`, `peak_rating`; 1000 before the first rated game) · `PATCH /profile/username` (3–20 letters/digits/`_`; `400 invalid_username`, `409 username_taken`) · `GET /profile/perks` (`is_premium`, `premium_until`, `avatar_id`) · `PATCH /profile/avatar` (premium only; `403 premium_required`, `400 invalid_avatar`) · `GET /perks/catalog` · `GET /avatars/:id/image` (public; admin write routes under `/admin`, see § Premium Perks) · `GET /powerup/inventory` · `POST /powerup/use`
 
-**Matchmaking:** `POST /match/queue` · `DELETE /match/queue`
+**Matchmaking:** `POST /match/queue` (long-poll; `ask_before_ai: true` → after `AIFallbackWaitSec` it answers `{no_opponent: true}` with no room instead of starting an AI game) · `DELETE /match/queue` · `POST /match/ai` `{mode}` (the player agreed to an AI game: opens the AI room, free)
 
 **Leaderboard:** `GET /leaderboard?type=global&limit=100` · `GET /leaderboard?type=alltime&limit=100` · `GET /leaderboard?type=friends&limit=100` — all ranked by the rating since S2, see § Leaderboard
 
@@ -475,7 +475,9 @@ Both players' inventories are visible at match start. Multiplayer limits enforce
 | Medium | 1.5s | 10% | 4 | 30% trap-letter preference |
 | Hard | 0.6s | 2% | 6 | 70% trap-letter preference; longest valid trap word when available |
 
-**Matchmaking fallback level (Phase 25 S4):** when a queued player waits `AIFallbackWaitSec` the *server* picks the AI level from their current rating — < 1000 easy, 1000–1199 medium, ≥ 1200 hard (`config.FallbackAILevels`, `service.FallbackAIDifficulty`); a client-sent `difficulty` is ignored (so a fresh 1000 account meets medium). An AI-fallback game feeds XP and the daily streak only — not the rating, boards or `total_score` (`ws.Room.finalizeToDB`).
+**Ask before the AI (2026-11-14):** a player is never dropped into an AI game on their own. When the wait ends the app (`LobbyRepository.joinQueue` sends `ask_before_ai`) gets `no_opponent`, leaves the queue, and `LobbyScreen` shows `showLobbyAiOfferDialog` («می‌خوای با حریف هوشمند بازی کنی؟» · «آره، بازی کنیم» / «بی‌خیال»; state `LobbyNoOpponent`, `LobbyCubit.acceptAi`/`declineAi`). «آره» → `POST /match/ai` → the AI room; «بی‌خیال» or closing it → idle lobby. A request without `ask_before_ai` (old apps) still gets the AI room automatically. Tests: `service/matchmaking_ask_test.go`, `test/features/lobby/lobby_screen_test.dart` § no opponent; **not verified on a device**.
+
+**Matchmaking fallback level (Phase 25 S4):** when the AI game starts the *server* picks the AI level from their current rating — < 1000 easy, 1000–1199 medium, ≥ 1200 hard (`config.FallbackAILevels`, `service.FallbackAIDifficulty`); a client-sent `difficulty` is ignored (so a fresh 1000 account meets medium). An AI-fallback game feeds XP and the daily streak only — not the rating, boards or `total_score` (`ws.Room.finalizeToDB`).
 
 The matchmaking AI-fallback opponent is persisted as a single fixed user, `config.SystemAIUserID` (`00000000-0000-0000-0000-000000000001`, seeded by migration `004_ai_system_user`), with `match_players.is_ai = true`. It is never recorded in `player_stats`, the rating or the boards.
 

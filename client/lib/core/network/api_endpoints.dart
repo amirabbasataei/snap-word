@@ -39,6 +39,7 @@ abstract final class ApiEndpoints {
 
   // Matchmaking
   static const String matchQueue = '$_base/match/queue';
+  static const String matchAi = '$_base/match/ai';
 
   // Leaderboard
   static const String leaderboard = '$_base/leaderboard';

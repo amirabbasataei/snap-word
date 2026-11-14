@@ -19,6 +19,7 @@ import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 import 'package:wordchain/features/lobby/cubit/lobby_cubit.dart';
 import 'package:wordchain/features/lobby/cubit/lobby_players_cubit.dart';
+import 'package:wordchain/features/lobby/view/widgets/lobby_ai_offer_dialog.dart';
 import 'package:wordchain/features/lobby/view/widgets/lobby_cta.dart';
 import 'package:wordchain/features/lobby/view/widgets/lobby_friends.dart';
 import 'package:wordchain/features/lobby/view/widgets/lobby_stage.dart';
@@ -78,6 +79,7 @@ class _LobbyView extends StatelessWidget {
           context.read<LobbyCubit>().reset();
           showInsufficientCoinsDialog(context);
         }
+        if (state is LobbyNoOpponent) _offerAi(context);
       },
       child: Scaffold(
         backgroundColor: zs.sky3,
@@ -110,6 +112,18 @@ class _LobbyView extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Nobody turned up: ask before starting a game against the AI.
+  Future<void> _offerAi(BuildContext context) async {
+    final cubit = context.read<LobbyCubit>();
+    final accepted = await showLobbyAiOfferDialog(context);
+    if (cubit.isClosed) return;
+    if (accepted) {
+      await cubit.acceptAi();
+    } else {
+      cubit.declineAi();
+    }
   }
 
   void _navigateToGame(BuildContext context, LobbyMatchFound state) {

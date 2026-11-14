@@ -24,6 +24,10 @@ var queueModes = []string{"classic"}
 type queueEntry struct {
 	UserID     string    `json:"user_id"`
 	EnqueuedAt time.Time `json:"enqueued_at"`
+	// AskAI: when nobody turned up in time, tell the player instead of
+	// starting an AI game, so the app can ask first (POST /match/ai starts it).
+	// False = the old behaviour (AI room right away) for apps without the dialog.
+	AskAI bool `json:"ask_ai,omitempty"`
 }
 
 // RatingLookup reads current ratings; implemented by *RatingService.
@@ -32,8 +36,18 @@ type RatingLookup interface {
 }
 
 type matchResult struct {
-	roomID string
-	isAI   bool
+	roomID     string
+	isAI       bool
+	noOpponent bool // the wait ran out; the player decides about an AI game
+}
+
+// JoinResult is what a finished Join hands back.
+type JoinResult struct {
+	RoomID string
+	IsAI   bool
+	// NoOpponent: nobody was found in AIFallbackWaitSec. The player has left
+	// the queue and no room exists; StartAIMatch makes one if they agree.
+	NoOpponent bool
 }
 
 type matchWaiter struct {
@@ -68,10 +82,11 @@ func NewMatchmakingService(rdb *redis.Client, hub *ws.Hub, userRepo *repository.
 
 // Join adds userID to the queue for mode and blocks until a match is made.
 // On success it returns the roomID to connect to via WebSocket and whether
-// the opponent is an AI.
-func (s *MatchmakingService) Join(ctx context.Context, userID, mode string) (string, bool, error) {
+// the opponent is an AI. With askAI the AI fallback is not started on its
+// own: after AIFallbackWaitSec the result has NoOpponent set instead.
+func (s *MatchmakingService) Join(ctx context.Context, userID, mode string, askAI bool) (JoinResult, error) {
 	if err := ensureCanAffordEntry(ctx, s.userRepo, userID); err != nil {
-		return "", false, err
+		return JoinResult{}, err
 	}
 
 	w := &matchWaiter{
@@ -82,7 +97,7 @@ func (s *MatchmakingService) Join(ctx context.Context, userID, mode string) (str
 	s.mu.Lock()
 	if _, exists := s.waiters[userID]; exists {
 		s.mu.Unlock()
-		return "", false, fmt.Errorf("already_in_queue")
+		return JoinResult{}, fmt.Errorf("already_in_queue")
 	}
 	s.waiters[userID] = w
 	s.mu.Unlock()
@@ -93,10 +108,10 @@ func (s *MatchmakingService) Join(ctx context.Context, userID, mode string) (str
 		s.mu.Unlock()
 	}()
 
-	entry := queueEntry{UserID: userID, EnqueuedAt: time.Now()}
+	entry := queueEntry{UserID: userID, EnqueuedAt: time.Now(), AskAI: askAI}
 	b, _ := json.Marshal(entry)
 	if err := s.rdb.RPush(ctx, queueKeyPrefix+mode, b).Err(); err != nil {
-		return "", false, fmt.Errorf("Join: rpush: %w", err)
+		return JoinResult{}, fmt.Errorf("Join: rpush: %w", err)
 	}
 
 	// Wait slightly longer than the AI fallback window so the background
@@ -105,14 +120,52 @@ func (s *MatchmakingService) Join(ctx context.Context, userID, mode string) (str
 
 	select {
 	case result := <-w.ch:
-		return result.roomID, result.isAI, nil
+		return JoinResult{RoomID: result.roomID, IsAI: result.isAI, NoOpponent: result.noOpponent}, nil
 	case <-w.done:
-		return "", false, fmt.Errorf("cancelled")
+		return JoinResult{}, fmt.Errorf("cancelled")
 	case <-ctx.Done():
-		return "", false, ctx.Err()
+		return JoinResult{}, ctx.Err()
 	case <-time.After(timeout):
-		return "", false, fmt.Errorf("timeout")
+		return JoinResult{}, fmt.Errorf("timeout")
 	}
+}
+
+// StartAIMatch opens a room with an AI opponent for a player who agreed to
+// one after Join reported NoOpponent. The AI level comes from the player's
+// rating, as for the old automatic fallback; no entry fee is charged (the
+// room is an AI-fallback room, see ws.Room). Returns the roomID to connect to.
+func (s *MatchmakingService) StartAIMatch(ctx context.Context, userID, mode string) (string, error) {
+	user, err := s.userRepo.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", fmt.Errorf("StartAIMatch: %w", err)
+	}
+	if user.BannedAt != nil {
+		return "", ErrAccountBanned
+	}
+	s.mu.Lock()
+	_, queued := s.waiters[userID]
+	s.mu.Unlock()
+	if queued {
+		return "", fmt.Errorf("already_in_queue")
+	}
+	return s.createAIRoom(ctx, userID, mode)
+}
+
+// createAIRoom makes a room and seats the AI player at the level that fits
+// userID's rating.
+func (s *MatchmakingService) createAIRoom(ctx context.Context, userID, mode string) (string, error) {
+	difficulty := s.fallbackDifficulty(ctx, userID)
+
+	roomID := newRoomID()
+	room := s.hub.GetOrCreateRoom(roomID, mode)
+
+	aiClient := ws.NewAIClient(room, config.SystemAIUserID, difficulty)
+	if err := room.Join(aiClient); err != nil {
+		return "", fmt.Errorf("createAIRoom: AI join: %w", err)
+	}
+	slog.Info("matchmaking: AI fallback",
+		"room", roomID, "player", userID, "difficulty", difficulty)
+	return roomID, nil
 }
 
 // Cancel removes userID from the matchmaking queue.
@@ -204,23 +257,22 @@ func (s *MatchmakingService) processQueue(mode string) {
 		s.notify(p2.entry.UserID, matchResult{roomID: roomID, isAI: false})
 	}
 
-	// AI fallback for players who have waited too long.
+	// Players who have waited too long: ask them (AskAI) or, for apps that
+	// cannot ask, start the AI game straight away.
 	for _, pe := range stale {
 		s.rdb.LRem(ctx, queueKeyPrefix+mode, 1, pe.raw) //nolint:errcheck
 
-		difficulty := s.fallbackDifficulty(ctx, pe.entry.UserID)
-
-		roomID := newRoomID()
-		room := s.hub.GetOrCreateRoom(roomID, mode)
-
-		aiClient := ws.NewAIClient(room, config.SystemAIUserID, difficulty)
-		if err := room.Join(aiClient); err != nil {
-			slog.Error("matchmaking: AI join failed", "room", roomID, "error", err)
+		if pe.entry.AskAI {
+			slog.Info("matchmaking: no opponent, asking", "player", pe.entry.UserID, "mode", mode)
+			s.notify(pe.entry.UserID, matchResult{noOpponent: true})
 			continue
 		}
-		slog.Info("matchmaking: AI fallback",
-			"room", roomID, "player", pe.entry.UserID, "difficulty", difficulty)
 
+		roomID, err := s.createAIRoom(ctx, pe.entry.UserID, mode)
+		if err != nil {
+			slog.Error("matchmaking: AI room failed", "player", pe.entry.UserID, "error", err)
+			continue
+		}
 		s.notify(pe.entry.UserID, matchResult{roomID: roomID, isAI: true})
 	}
 }

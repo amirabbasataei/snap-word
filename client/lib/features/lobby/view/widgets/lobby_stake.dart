@@ -20,7 +20,7 @@ class LobbyStakeCard extends StatelessWidget {
 
   static String get aiFallbackNote =>
       'اگه تا ${toPersianDigits(GameConstants.matchmakingAiFallbackSec)} ثانیه '
-      'حریفی پیدا نشه، با حریف هوشمند بازی می‌کنی و ورودی نمی‌دی.';
+      'حریفی پیدا نشه، می‌تونی با حریف هوشمند بازی کنی. ورودی هم نمی‌دی.';
 
   @override
   Widget build(BuildContext context) {

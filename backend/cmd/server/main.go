@@ -311,6 +311,7 @@ func main() {
 	protected.POST("/payments/bazaar/verify", purchaseHandler.VerifyBazaar)
 	protected.POST("/match/queue", matchHandler.JoinQueue)
 	protected.DELETE("/match/queue", matchHandler.CancelQueue)
+	protected.POST("/match/ai", matchHandler.StartAI)
 	protected.GET("/leaderboard", leaderboardHandler.Get)
 
 	// Friends
