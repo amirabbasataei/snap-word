@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:wordchain/core/router/current_route.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -129,7 +130,7 @@ class _WordChainAppState extends State<WordChainApp> {
       // A banner over the live game covers the controls and distracts mid-turn:
       // keep it for the bell (badge + messages screen) instead.
       final router = GetIt.instance<GoRouter>();
-      if (router.routerDelegate.currentConfiguration.uri.path == '/game') {
+      if (isInGameRoute(router)) {
         GetIt.instance<MessagesCubit>().addMissed(n.title ?? '', n.body ?? '');
         return;
       }
@@ -168,9 +169,7 @@ class _WordChainAppState extends State<WordChainApp> {
   // game opens (e.g. «challenge accepted», which is also what pushes the
   // challenger into the room) would otherwise linger over the game screen.
   void _dismissToastInGame() {
-    final path =
-        GetIt.instance<GoRouter>().routerDelegate.currentConfiguration.uri.path;
-    if (path == '/game') {
+    if (isInGameRoute(GetIt.instance<GoRouter>())) {
       _messengerKey.currentState?.clearSnackBars();
       ZToast.dismiss();
     }

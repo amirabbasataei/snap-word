@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:wordchain/core/router/current_route.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
@@ -338,7 +339,7 @@ class RouterScreenTracker {
   final AnalyticsService _analytics;
 
   void _onChange() {
-    final path = _router.routerDelegate.currentConfiguration.uri.path;
+    final path = currentRoutePath(_router);
     _analytics.screen(screenNameForPath(path));
   }
 

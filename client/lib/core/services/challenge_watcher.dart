@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:wordchain/core/router/current_route.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
@@ -47,7 +48,7 @@ class ChallengeWatcher with WidgetsBindingObserver {
   Future<void> _check() async {
     if (_checking || _auth.state is! AuthAuthenticated) return;
     // Already in a match — never yank the player out of it.
-    if (_router.routerDelegate.currentConfiguration.uri.path == '/game') return;
+    if (isInGameRoute(_router)) return;
     _checking = true;
     try {
       final joinable = await _repo.fetchJoinableChallenges();
