@@ -254,8 +254,9 @@ func (r *UserRepository) CreateUsernameAccount(ctx context.Context, username, re
 // AttachPhone gives the phone-less account userID the verified number held by
 // pendingID, the bare row a send-otp created for it, and drops that row. It
 // refuses (ErrPhoneTaken) when the row has meanwhile become a real account, or
-// when userID already has a phone, so nothing is ever overwritten.
-func (r *UserRepository) AttachPhone(ctx context.Context, userID, pendingID, phone string) error {
+// when userID already has a phone, so nothing is ever overwritten. The
+// «register your phone» reminder (reminderCampaignID) is marked read.
+func (r *UserRepository) AttachPhone(ctx context.Context, userID, pendingID, phone, reminderCampaignID string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("AttachPhone: %w", err)
@@ -277,6 +278,12 @@ func (r *UserRepository) AttachPhone(ctx context.Context, userID, pendingID, pho
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrPhoneTaken
+	}
+	// The «register your phone» reminder has done its job.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE inbox_messages SET read_at = now() WHERE user_id = $1 AND campaign_id = $2 AND read_at IS NULL`,
+		userID, reminderCampaignID); err != nil {
+		return fmt.Errorf("AttachPhone reminder: %w", err)
 	}
 	return tx.Commit()
 }
@@ -578,17 +585,45 @@ func (r *UserRepository) GrantWelcomePremium(ctx context.Context, userID, campai
 		  WHERE id = $1`, userID, days); err != nil {
 		return fmt.Errorf("GrantWelcomePremium premium: %w", err)
 	}
+	if err := addInboxMessage(ctx, tx, userID, campaignID); err != nil {
+		return fmt.Errorf("GrantWelcomePremium message: %w", err)
+	}
+	return tx.Commit()
+}
+
+// addInboxMessage hangs a system campaign's in-app message on a user, once, and
+// bumps the campaign's counters when it was new.
+func addInboxMessage(ctx context.Context, tx *sql.Tx, userID, campaignID string) error {
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO inbox_messages (campaign_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, campaignID, userID)
 	if err != nil {
-		return fmt.Errorf("GrantWelcomePremium message: %w", err)
+		return err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE notification_campaigns SET recipients = recipients + 1, inapp_delivered = inapp_delivered + 1 WHERE id = $1`,
 			campaignID); err != nil {
-			return fmt.Errorf("GrantWelcomePremium counters: %w", err)
+			return err
 		}
+	}
+	return nil
+}
+
+// GrantWelcomeCoins credits the signup coins and, in the same transaction,
+// drops the «register your phone» message in the inbox (a username-only account's
+// first message; see CreateUsernameAccount).
+func (r *UserRepository) GrantWelcomeCoins(ctx context.Context, userID string, coins int, campaignID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("GrantWelcomeCoins: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET coins = coins + $2 WHERE id = $1`, userID, coins); err != nil {
+		return fmt.Errorf("GrantWelcomeCoins coins: %w", err)
+	}
+	if err := addInboxMessage(ctx, tx, userID, campaignID); err != nil {
+		return fmt.Errorf("GrantWelcomeCoins message: %w", err)
 	}
 	return tx.Commit()
 }

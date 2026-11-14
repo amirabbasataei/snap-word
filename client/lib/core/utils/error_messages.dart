@@ -176,6 +176,13 @@ String coinsAwardedMessage(int coins) =>
 String welcomeBonusMessage(int coins) =>
     'خوش اومدی! ${toPersianDigits(coins)} سکه هدیه گرفتی';
 
+/// A username-only account was just created: the welcome coins are in.
+String usernameAccountWelcomeMessage(int coins) =>
+    'خوش اومدی! ${toPersianDigits(coins)} سکه هدیه گرفتی';
+
+/// A username-only account just added its first phone: the subscription gift.
+const phoneAddedGiftMessage = 'ثبت شد! ۷ روز اشتراک ویژه هدیه گرفتی';
+
 const referralNotFoundAtSignupMessage = 'حسابت ساخته شد، ولی کد دعوت پیدا نشد';
 
 const referralNeedsNewAccountMessage =

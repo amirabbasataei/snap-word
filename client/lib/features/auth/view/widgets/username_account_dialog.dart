@@ -97,7 +97,7 @@ class _UsernameAccountDialogState extends State<UsernameAccountDialog> {
       pillText: 'بازی آنلاین',
       pillAccent: ZDialogAccent.indigo,
       title: 'اسمت چیه؟',
-      body: 'یه نام کاربری بذار تا دوستات پیدات کنن. شماره نمی‌خوایم.',
+      body: 'یه نام کاربری بذار تا دوستات پیدات کنن.',
       panel: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -45,6 +45,7 @@ const referralCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // excludes ambiguous
 
 // TokenPair holds an access token, a refresh token, and the authenticated user's identity.
 type TokenPair struct {
+	Coins        int // only set by CreateUsernameAccount (the signup coins)
 	AccessToken  string
 	RefreshToken string
 	UserID       string
@@ -149,9 +150,9 @@ func (s *AuthService) SendOTP(ctx context.Context, rawPhone string) error {
 // CreateUsernameAccount signs a new player up with a username alone — no phone,
 // no code. The account is a full one (friends, boards, online play); it asks for
 // a number only when the player buys something, and VerifyOTP then attaches it.
-// The welcome gift is deliberately not given here: it goes to the first verified
-// phone, so a script cannot farm coins and subscription days with throwaway
-// usernames.
+// The account gets the welcome coins (enough for a couple of entry fees, to play
+// a friend) and an inbox message asking for a phone number, but not the
+// subscription days: those are the reward for the first verified phone.
 func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clientIP string) (*TokenPair, error) {
 	username = strings.TrimSpace(username)
 	if !usernameRe.MatchString(username) {
@@ -177,10 +178,18 @@ func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clien
 		if err != nil {
 			return nil, fmt.Errorf("CreateUsernameAccount: %w", err)
 		}
+		// The account exists and works without these: a failure is logged, not fatal.
+		coins := 0
+		if err := s.userRepo.GrantWelcomeCoins(ctx, user.ID, config.CoinWelcome, config.PhoneReminderCampaignID); err != nil {
+			slog.Error("username account welcome coins failed", "userID", user.ID, "error", err)
+		} else {
+			coins = config.CoinWelcome
+		}
 		pair, err := s.generateTokenPair(user.ID, user.Username)
 		if err != nil {
 			return nil, err
 		}
+		pair.Coins = coins
 		slog.Info("username account created", "userID", user.ID)
 		return pair, nil
 	}
@@ -320,8 +329,8 @@ func (s *AuthService) VerifyOTP(ctx context.Context, rawPhone, code, referralCod
 // linkPhone attaches a freshly verified number to the caller's phone-less
 // username account. pending is the bare row the number's send-otp created, which
 // is dropped. handled is false when the caller is not such an account, and the
-// ordinary sign-in/sign-up carries on. The welcome gift (coins + subscription
-// days) is paid here, to the first verified phone. A referral code sent along
+// ordinary sign-in/sign-up carries on. The subscription gift is paid here, to the
+// first verified phone (the coins were paid when the account was created). A referral code sent along
 // is ignored: the account already has its own, and the one-time redeem
 // (RedeemReferral) is the way to link a referrer afterwards.
 func (s *AuthService) linkPhone(ctx context.Context, callerID string, pending *repository.User, phone string) (*TokenPair, VerifyResult, bool, error) {
@@ -335,13 +344,12 @@ func (s *AuthService) linkPhone(ctx context.Context, callerID string, pending *r
 	if caller.BannedAt != nil {
 		return nil, VerifyResult{}, true, ErrAccountBanned
 	}
-	if err := s.userRepo.AttachPhone(ctx, caller.ID, pending.ID, phone); err != nil {
+	if err := s.userRepo.AttachPhone(ctx, caller.ID, pending.ID, phone, config.PhoneReminderCampaignID); err != nil {
 		return nil, VerifyResult{}, true, err
 	}
 
-	if err := s.userRepo.AwardCoins(ctx, caller.ID, config.CoinWelcome); err != nil {
-		return nil, VerifyResult{}, true, fmt.Errorf("VerifyOTP award welcome bonus: %w", err)
-	}
+	// The welcome coins were paid when the account was created; the first
+	// verified phone brings the subscription days.
 	if err := s.userRepo.GrantWelcomePremium(ctx, caller.ID, config.WelcomeCampaignID, config.WelcomePremiumDays); err != nil {
 		slog.Error("welcome premium grant failed", "userID", caller.ID, "error", err)
 	}
@@ -353,7 +361,7 @@ func (s *AuthService) linkPhone(ctx context.Context, callerID string, pending *r
 	pair.HasPhone = true
 	return pair, VerifyResult{
 		UserID: caller.ID, Username: caller.Username,
-		Coins: caller.Coins + config.CoinWelcome, IsNewUser: true, GiftCoins: config.CoinWelcome,
+		Coins: caller.Coins, IsNewUser: true,
 	}, true, nil
 }
 

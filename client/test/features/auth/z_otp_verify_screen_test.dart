@@ -227,6 +227,29 @@ void main() {
       await waitOutToast(tester);
     });
 
+    testWidgets(
+      'a username account adding its phone hears about the subscription, not coins',
+      (tester) async {
+        auth.verifyAnswers.add(
+          const AuthResult(
+            userId: 'u3',
+            username: 'sara',
+            coins: 50,
+            isNewUser: true,
+            giftCoins: 0,
+          ),
+        );
+        await pumpOtp(tester);
+        await typeCode(tester, '1111');
+        expect(
+          find.text('ثبت شد! ۷ روز اشتراک ویژه هدیه گرفتی'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('سکه هدیه'), findsNothing);
+        await waitOutToast(tester);
+      },
+    );
+
     testWidgets('…with a valid referral code the whole balance is the gift', (
       tester,
     ) async {

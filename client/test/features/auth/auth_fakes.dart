@@ -93,7 +93,7 @@ class FakeAuth extends Fake implements AuthCubit {
             ? AuthResult(
               userId: 'u3',
               username: username,
-              coins: 0,
+              coins: 50,
               isNewUser: true,
               hasPhone: false,
             )

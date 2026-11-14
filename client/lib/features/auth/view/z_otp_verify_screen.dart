@@ -145,6 +145,10 @@ class _ZOtpVerifyViewState extends State<_ZOtpVerifyView> {
     if (referral != null && result.referralWarning != null) {
       return (referralNotFoundAtSignupMessage, ZToastKind.info);
     }
+    // A username account adding its phone already had its coins.
+    if (result.giftCoins == 0) {
+      return (phoneAddedGiftMessage, ZToastKind.success);
+    }
     return (welcomeBonusMessage(result.giftCoins), ZToastKind.success);
   }
 

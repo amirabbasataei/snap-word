@@ -25,12 +25,21 @@ func TestCreateUsernameAccount_NoPhone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Phone != "" || u.HasPhone() || u.SignedUpAt == nil || len(u.ReferralCode) != 6 || u.Coins != 0 {
+	if u.Phone != "" || u.HasPhone() || u.SignedUpAt == nil || len(u.ReferralCode) != 6 {
 		t.Fatalf("user = %+v", u)
 	}
-	// No welcome gift until a phone is verified.
+	// The welcome coins come with the account; the subscription days wait for a phone.
+	if u.Coins != config.CoinWelcome || pair.Coins != config.CoinWelcome {
+		t.Fatalf("coins = %d (pair %d), want %d", u.Coins, pair.Coins, config.CoinWelcome)
+	}
 	if until, _ := h.users.GetPremiumUntil(ctx, u.ID); until != nil {
 		t.Fatalf("premium_until = %v, want none", until)
+	}
+	// ...and the «register your phone» message is waiting in the inbox.
+	var unread int
+	if err := h.db.QueryRow(`SELECT count(*) FROM inbox_messages WHERE user_id = $1 AND campaign_id = $2 AND read_at IS NULL`,
+		u.ID, config.PhoneReminderCampaignID).Scan(&unread); err != nil || unread != 1 {
+		t.Fatalf("reminder messages = %d, %v", unread, err)
 	}
 	// The access token must work like any other.
 	if id, name, err := h.auth.ParseAccessToken(pair.AccessToken); err != nil || id != u.ID || name != "ali_wc" {
@@ -86,7 +95,8 @@ func TestVerifyOTP_AttachesPhoneToUsernameAccount(t *testing.T) {
 	if pair.UserID != acct.UserID || res.UserID != acct.UserID || res.Username != "buyer_one" {
 		t.Fatalf("signed in as another account: %+v %+v", pair, res)
 	}
-	if !pair.HasPhone || !res.IsNewUser || res.Coins != config.CoinWelcome {
+	// No second helping of coins: they were paid at creation.
+	if !pair.HasPhone || !res.IsNewUser || res.Coins != config.CoinWelcome || res.GiftCoins != 0 {
 		t.Fatalf("pair=%+v res=%+v", pair, res)
 	}
 
@@ -96,6 +106,11 @@ func TestVerifyOTP_AttachesPhoneToUsernameAccount(t *testing.T) {
 	}
 	if until, _ := h.users.GetPremiumUntil(ctx, u.ID); until == nil {
 		t.Fatal("welcome premium not granted")
+	}
+	var unread int
+	if err := h.db.QueryRow(`SELECT count(*) FROM inbox_messages WHERE user_id = $1 AND campaign_id = $2 AND read_at IS NULL`,
+		u.ID, config.PhoneReminderCampaignID).Scan(&unread); err != nil || unread != 0 {
+		t.Fatalf("unread reminders after attach = %d, %v", unread, err)
 	}
 	// The bare row send-otp made is gone: the phone resolves to the one account.
 	byPhone, err := h.users.GetUserByPhone(ctx, testPhone)

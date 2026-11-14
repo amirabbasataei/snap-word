@@ -287,6 +287,9 @@ const (
 	// WelcomeCampaignID is the seeded campaign (migration 021) carrying the
 	// in-app «you got a gift» message.
 	WelcomeCampaignID = "00000000-0000-4000-8000-0000000000a1"
+	// PhoneReminderCampaignID is the seeded campaign (migration 023) behind the
+	// «register your phone» message a username-only account gets at creation.
+	PhoneReminderCampaignID = "00000000-0000-4000-8000-0000000000a2"
 )
 
 // Admin panel sessions and login throttling (Phase 23). The idle TTL is the

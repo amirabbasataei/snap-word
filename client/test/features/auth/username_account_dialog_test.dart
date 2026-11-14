@@ -90,9 +90,13 @@ void main() {
     await tester.enterText(field(), 'sara_wc');
     await tester.pump();
     await tester.tap(find.text('شروع'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
 
     expect(auth.createdUsernames, ['sara_wc']);
+    // The welcome coins are announced.
+    expect(find.text('خوش اومدی! ۵۰ سکه هدیه گرفتی'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 6));
     expect(auth.state, isA<AuthAuthenticated>());
     expect((auth.state as AuthAuthenticated).hasPhone, isFalse);
     expect(find.text(_title), findsNothing);

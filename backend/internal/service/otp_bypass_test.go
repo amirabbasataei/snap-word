@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ type otpHarness struct {
 	auth     *service.AuthService
 	settings *service.SettingsService
 	users    *repository.UserRepository
+	db       *sql.DB
 	sends    *atomic.Int32
 	failWith *atomic.Int32 // non-zero: the fake Kavenegar answers with this HTTP/status code
 }
@@ -58,7 +60,7 @@ func newOTPHarness(t *testing.T, providerConfigured bool) *otpHarness {
 		service.NewAuditService(testutil.NewFakeAdminStore()), kav.Configured)
 	return &otpHarness{
 		auth:     service.NewAuthService(users, kav, nil, cfg).WithSettings(settings),
-		settings: settings, users: users, sends: &sends, failWith: &failWith,
+		settings: settings, users: users, db: db, sends: &sends, failWith: &failWith,
 	}
 }
 

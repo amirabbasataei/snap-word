@@ -47,7 +47,7 @@ type verifyOTPResponse struct {
 	Username        string `json:"username"`
 	Coins           int    `json:"coins"`
 	IsNewUser       bool   `json:"is_new_user"`
-	GiftCoins       int    `json:"gift_coins,omitempty"`
+	GiftCoins       int    `json:"gift_coins"`
 	ReferralWarning string `json:"referral_warning,omitempty"`
 	HasPhone        bool   `json:"has_phone"`
 }
@@ -116,6 +116,7 @@ func (h *AuthHandler) CreateUsernameAccount(c *gin.Context) {
 		RefreshToken: pair.RefreshToken,
 		UserID:       pair.UserID,
 		Username:     pair.Username,
+		Coins:        pair.Coins,
 		IsNewUser:    true,
 	}})
 }

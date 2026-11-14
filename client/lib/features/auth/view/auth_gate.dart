@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
+import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/auth/view/widgets/username_account_dialog.dart';
@@ -20,7 +21,17 @@ Future<bool> ensureAccount(
   if (result == UsernameAccountResult.signIn && context.mounted) {
     context.push('/login?return=${Uri.encodeComponent(returnTo)}');
   }
-  return result == UsernameAccountResult.created;
+  if (result != UsernameAccountResult.created) return false;
+  final auth = getIt<AuthCubit>().state;
+  if (context.mounted && auth is AuthAuthenticated && auth.coins > 0) {
+    ZToast.show(
+      context,
+      usernameAccountWelcomeMessage(auth.coins),
+      message: 'با اینا می‌تونی با دوستت بازی کنی.',
+      kind: ZToastKind.success,
+    );
+  }
+  return true;
 }
 
 /// Buying coins or a subscription is the one thing that needs a phone number:

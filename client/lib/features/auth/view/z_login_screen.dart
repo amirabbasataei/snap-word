@@ -202,7 +202,7 @@ class _PhoneCard extends StatelessWidget {
                 ),
                 Text(
                   addingPhone
-                      ? 'حسابت همین می‌مونه و خریدهات بهش وصل می‌شه. یه کد چهاررقمی برات می‌فرستیم.'
+                      ? 'حسابت همین می‌مونه و ۷ روز اشتراک ویژه هدیه می‌گیری. یه کد چهاررقمی برات می‌فرستیم.'
                       : 'یه کد چهاررقمی برات می‌فرستیم. رمز لازم نیست.',
                   style: ZTypography.metaLabel.copyWith(
                     fontSize: 13,

@@ -72,7 +72,7 @@ Future<(AuthRepository, _Adapter)> _repo(
 void main() {
   test('a username-only signup stores the session and has no phone', () async {
     final (repo, adapter) = await _repo({
-      '/auth/username-account': (200, _session()),
+      '/auth/username-account': (200, _session(coins: 50)),
     });
     final r = await repo.createUsernameAccount('sara');
 
@@ -81,6 +81,7 @@ void main() {
     });
     expect(r.hasPhone, isFalse);
     expect(r.isNewUser, isTrue);
+    expect(r.coins, 50);
     expect(repo.storedUserId, 'u1');
     expect(repo.storedUsername, 'sara');
     expect(repo.hasRefreshToken, isTrue);
@@ -130,7 +131,7 @@ void main() {
             'data': {
               ..._session(hasPhone: true, coins: 80)['data'] as Map,
               'is_new_user': true,
-              'gift_coins': 50,
+              'gift_coins': 0,
             },
           },
         ),
@@ -148,7 +149,7 @@ void main() {
     expect(adapter.calls, ['/api/v1/auth/refresh', '/api/v1/auth/verify-otp']);
     expect(r.hasPhone, isTrue);
     expect(r.coins, 80);
-    expect(r.giftCoins, 50);
+    expect(r.giftCoins, 0);
     expect(repo.storedHasPhone, isTrue);
     expect(repo.storedUserId, 'u1');
   });
