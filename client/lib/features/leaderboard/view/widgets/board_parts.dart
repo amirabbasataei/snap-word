@@ -4,6 +4,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/utils/avatar_initial.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/widgets/z_disc_avatar.dart';
+import 'package:wordchain/features/friends/view/friend_request_dialog.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/leaderboard/cubit/leaderboard_cubit.dart';
 import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart';
@@ -11,6 +12,23 @@ import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart'
 /// Wraps a name in a bidi isolate so a Latin username can't reorder the
 /// Persian around it (semantics labels).
 String isolate(String name) => '\u2068$name\u2069';
+
+/// What tapping a player on a board does: the friend-request dialog. Null (not
+/// tappable) for the player's own row and on the friends board, whose rows are
+/// friends already.
+VoidCallback? boardEntryTap(
+  BuildContext context, {
+  required BoardTab tab,
+  required LeaderboardEntry entry,
+  required bool mine,
+}) {
+  if (mine || tab == BoardTab.friends) return null;
+  return () => promptFriendRequest(
+    context,
+    username: entry.username,
+    avatarId: entry.avatarId,
+  );
+}
 
 /// A list-row avatar: a disc with the initial (or the premium avatar image),
 /// its colour cycling through the four accents the way the canvas hues rows.

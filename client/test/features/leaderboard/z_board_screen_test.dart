@@ -15,6 +15,8 @@ import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/core/widgets/z_ribbon_title.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/friends/data/friends_repository.dart';
+import 'package:wordchain/features/friends/view/friend_request_dialog.dart';
 import 'package:wordchain/features/leaderboard/cubit/leaderboard_cubit.dart';
 import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart';
 import 'package:wordchain/features/leaderboard/view/widgets/board_note.dart';
@@ -183,8 +185,20 @@ class _FakeBoards extends Fake implements LeaderboardRepository {
   int count(BoardTab t) => calls.where((c) => c == t).length;
 }
 
+class _FakeFriends extends Fake implements FriendsRepository {
+  final sent = <String>[];
+  Object? error;
+
+  @override
+  Future<void> sendFriendRequest(String username) async {
+    sent.add(username);
+    if (error != null) throw error!;
+  }
+}
+
 class _Harness {
   final repo = _FakeBoards();
+  final friends = _FakeFriends();
   final bus = TabRefreshBus();
   final routes = <String>[];
 
@@ -192,6 +206,7 @@ class _Harness {
     GetIt.I
       ..registerSingleton<AuthCubit>(_Auth(state))
       ..registerSingleton<LeaderboardRepository>(repo)
+      ..registerSingleton<FriendsRepository>(friends)
       ..registerSingleton<TabRefreshBus>(bus);
   }
 
@@ -290,6 +305,73 @@ void main() {
 
   double scaleOf(WidgetTester tester, Finder f) =>
       tester.renderObject<RenderParagraph>(f.first).textScaler.scale(10);
+
+  group('tapping a player offers a friend request', () {
+    testWidgets('a row opens the dialog; «بی‌خیال» sends nothing', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('سینا ر.'));
+      await _settle(tester);
+      expect(find.byType(FriendRequestDialog), findsOneWidget);
+      expect(
+        find.text(FriendRequestDialog.titleFor('سینا ر.')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('بی‌خیال'));
+      await _settle(tester);
+      expect(find.byType(FriendRequestDialog), findsNothing);
+      expect(h.friends.sent, isEmpty);
+    });
+
+    testWidgets('a podium place sends the request on confirm', (tester) async {
+      await open(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BoardPodium),
+          matching: find.text('نوید ا.'),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('ارسال درخواست'));
+      await _settle(tester);
+      expect(h.friends.sent, ['نوید ا.']);
+      expect(find.text(friendRequestSentMessage('نوید ا.')), findsOneWidget);
+    });
+
+    testWidgets('a refused request shows the Persian reason', (tester) async {
+      h.friends.error = const FriendsException(
+        code: 'request_exists',
+        message: 'درخواست دوستی یا دوستی از قبل هست',
+      );
+      await open(tester);
+      await tester.tap(find.text('پریسا'));
+      await _settle(tester);
+      await tester.tap(find.text('ارسال درخواست'));
+      await _settle(tester);
+      expect(find.text('درخواست دوستی یا دوستی از قبل هست'), findsOneWidget);
+    });
+
+    testWidgets('my own row is not tappable', (tester) async {
+      await open(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BoardRowsCard),
+          matching: find.text('آرش'),
+        ),
+      );
+      await _settle(tester);
+      expect(find.byType(FriendRequestDialog), findsNothing);
+    });
+
+    testWidgets('the friends board rows are not tappable', (tester) async {
+      await open(tester);
+      await goTo(tester, 'دوستان');
+      await tester.tap(find.text('حسین ط.').first);
+      await _settle(tester);
+      expect(find.byType(FriendRequestDialog), findsNothing);
+    });
+  });
 
   group('weekly (the default tab)', () {
     testWidgets('title, the four tabs, podium, rows and my row', (

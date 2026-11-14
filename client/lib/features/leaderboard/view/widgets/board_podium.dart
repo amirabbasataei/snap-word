@@ -132,116 +132,123 @@ class _Pedestal extends StatelessWidget {
       ],
     );
 
+    final onTap = boardEntryTap(context, tab: tab, entry: entry, mine: mine);
     return Semantics(
       container: true,
       excludeSemantics: true,
+      button: onTap != null,
+      onTap: onTap,
       label:
           'رتبهٔ ${toPersianDigits(place)}: ${isolate(entry.username)}، '
           '${sub == null ? '' : '$sub، '}'
           '${boardScoreSpoken(tab, entry.score)}${mine ? '، تو' : ''}',
-      child: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.3,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (first)
-              // The crown overlaps the disc by 12 (canvas margin-bottom -12).
-              Stack(
-                clipBehavior: Clip.none,
-                alignment: AlignmentDirectional.topCenter,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: avatar,
-                  ),
-                  ExcludeSemantics(
-                    child: SvgPicture.string(
-                      '<svg viewBox="0 0 22 16"><path d="M2 14L1 3l5.5 4L11 1l4.5 6L21 3l-1 11z" fill="${svgHex(z.amber)}" stroke="${svgHex(zs.outline)}" stroke-width="2" stroke-linejoin="round"/></svg>',
-                      width: 40,
-                      height: 26,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (first)
+                // The crown overlaps the disc by 12 (canvas margin-bottom -12).
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: AlignmentDirectional.topCenter,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: avatar,
                     ),
-                  ),
-                ],
-              )
-            else
-              avatar,
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: minHeight,
-                minWidth: double.infinity,
-              ),
-              child: ChunkyBox(
-                fill: blockFill,
-                depth: 4,
-                highlight: place != 3,
-                borderRadius: const BorderRadiusDirectional.only(
-                  topStart: Radius.circular(14),
-                  topEnd: Radius.circular(14),
-                  bottomStart: Radius.circular(4),
-                  bottomEnd: Radius.circular(4),
+                    ExcludeSemantics(
+                      child: SvgPicture.string(
+                        '<svg viewBox="0 0 22 16"><path d="M2 14L1 3l5.5 4L11 1l4.5 6L21 3l-1 11z" fill="${svgHex(z.amber)}" stroke="${svgHex(zs.outline)}" stroke-width="2" stroke-linejoin="round"/></svg>',
+                        width: 40,
+                        height: 26,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                avatar,
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: minHeight,
+                  minWidth: double.infinity,
                 ),
-                padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          toPersianDigits(place),
-                          style: ZTypography.display.copyWith(
-                            fontSize: rankSize,
-                            color: rankColor,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        entry.username,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: ZTypography.button.copyWith(
-                          fontSize: first ? 14 : 13,
-                          height: 1.4,
-                          color: onBlock,
-                        ),
-                      ),
-                      if (sub != null)
-                        // The record: how many words the run chained.
+                child: ChunkyBox(
+                  fill: blockFill,
+                  depth: 4,
+                  highlight: place != 3,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(14),
+                    topEnd: Radius.circular(14),
+                    bottomStart: Radius.circular(4),
+                    bottomEnd: Radius.circular(4),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            sub,
-                            maxLines: 1,
-                            style: ZTypography.metaLabel.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              height: 1.3,
+                            toPersianDigits(place),
+                            style: ZTypography.display.copyWith(
+                              fontSize: rankSize,
+                              color: rankColor,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          entry.username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: ZTypography.button.copyWith(
+                            fontSize: first ? 14 : 13,
+                            height: 1.4,
+                            color: onBlock,
+                          ),
+                        ),
+                        if (sub != null)
+                          // The record: how many words the run chained.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              sub,
+                              maxLines: 1,
+                              style: ZTypography.metaLabel.copyWith(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                                color: scoreColor,
+                              ),
+                            ),
+                          ),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: BoardScoreText(
+                            tab: tab,
+                            score: entry.score,
+                            style: ZTypography.cardTitle.copyWith(
+                              fontSize: first ? 12.5 : 12,
+                              fontWeight: FontWeight.w800,
+                              height: 1.2,
                               color: scoreColor,
                             ),
                           ),
                         ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: BoardScoreText(
-                          tab: tab,
-                          score: entry.score,
-                          style: ZTypography.cardTitle.copyWith(
-                            fontSize: first ? 12.5 : 12,
-                            fontWeight: FontWeight.w800,
-                            height: 1.2,
-                            color: scoreColor,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
