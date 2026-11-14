@@ -10,6 +10,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/auth/view/auth_gate.dart';
 import 'package:wordchain/features/daily/data/daily_repository.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
@@ -153,28 +154,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _startOnline(BuildContext context) {
-    if (!_isAuthenticated) {
-      context.push('/login?return=/lobby');
-    } else {
-      context.push('/lobby');
-    }
-  }
+  // A player with no account yet is asked for a username (no phone number),
+  // then carries on to the page they tapped.
+  Future<void> _startOnline(BuildContext context) =>
+      _openRoute(context, '/lobby');
 
-  void _openRoute(BuildContext context, String route) {
-    context.push(_isAuthenticated ? route : '/login?return=$route');
+  Future<void> _openRoute(BuildContext context, String route) async {
+    if (!await ensureAccount(context, returnTo: route)) return;
+    if (context.mounted) context.push(route);
   }
 
   /// «چالش روزانه»: pick the type first (classic, 2nd letter, 3rd letter),
-  /// then open that daily. A guest still sees the picker; the router sends
-  /// them to sign in with the picked type kept.
+  /// then open that daily. A player with no account still sees the picker, then
+  /// is asked for a username, with the picked type kept.
   Future<void> _openDaily(BuildContext context) async {
     final variant = await showDailyTypeDialog(
       context,
       played: _daily?.playedVariants ?? const [],
     );
     if (variant == null || !context.mounted) return;
-    await context.push(
+    await _openRoute(
+      context,
       variant == GameConstants.dailyVariantClassic
           ? '/daily'
           : '/daily?variant=$variant',

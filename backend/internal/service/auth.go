@@ -33,6 +33,8 @@ var (
 	ErrInvalidUsername  = errors.New("invalid_username")
 	ErrUsernameTaken    = errors.New("username_taken")
 	ErrAccountBanned    = repository.ErrAccountBanned
+	ErrPhoneTaken       = repository.ErrPhoneTaken
+	ErrTooManyAccounts  = errors.New("too_many_accounts")
 )
 
 var usernameRe = regexp.MustCompile(`^[\p{L}\p{N}_]{3,20}$`)
@@ -47,6 +49,7 @@ type TokenPair struct {
 	RefreshToken string
 	UserID       string
 	Username     string
+	HasPhone     bool // the account has a verified phone number
 }
 
 // VerifyResult carries the non-token outcome of a successful verify-otp call.
@@ -55,6 +58,7 @@ type VerifyResult struct {
 	Username        string
 	Coins           int
 	IsNewUser       bool
+	GiftCoins       int    // coins this call gave (signup / first-phone gift); 0 for a returning sign-in
 	ReferralWarning string // "referral_not_found" — soft, never blocks signup
 }
 
@@ -142,12 +146,78 @@ func (s *AuthService) SendOTP(ctx context.Context, rawPhone string) error {
 	return nil
 }
 
+// CreateUsernameAccount signs a new player up with a username alone — no phone,
+// no code. The account is a full one (friends, boards, online play); it asks for
+// a number only when the player buys something, and VerifyOTP then attaches it.
+// The welcome gift is deliberately not given here: it goes to the first verified
+// phone, so a script cannot farm coins and subscription days with throwaway
+// usernames.
+func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clientIP string) (*TokenPair, error) {
+	username = strings.TrimSpace(username)
+	if !usernameRe.MatchString(username) {
+		return nil, ErrInvalidUsername
+	}
+	if err := s.checkAccountCreateRate(ctx, clientIP); err != nil {
+		return nil, err
+	}
+
+	const maxAttempts = 5
+	for range maxAttempts {
+		code, err := generateReferralCode()
+		if err != nil {
+			return nil, fmt.Errorf("CreateUsernameAccount: %w", err)
+		}
+		user, err := s.userRepo.CreateUsernameAccount(ctx, username, code)
+		if errors.Is(err, repository.ErrUsernameExists) {
+			return nil, ErrUsernameTaken
+		}
+		if errors.Is(err, repository.ErrReferralCodeExists) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("CreateUsernameAccount: %w", err)
+		}
+		pair, err := s.generateTokenPair(user.ID, user.Username)
+		if err != nil {
+			return nil, err
+		}
+		slog.Info("username account created", "userID", user.ID)
+		return pair, nil
+	}
+	return nil, fmt.Errorf("CreateUsernameAccount: exhausted %d attempts", maxAttempts)
+}
+
+// checkAccountCreateRate caps username-only signups per client IP per hour. Like
+// the OTP cap it never fails closed: without Redis the check is skipped.
+func (s *AuthService) checkAccountCreateRate(ctx context.Context, clientIP string) error {
+	if s.rdb == nil || clientIP == "" {
+		return nil
+	}
+	key := "account_creates:" + clientIP
+	n, err := s.rdb.Incr(ctx, key).Result()
+	if err != nil {
+		return nil
+	}
+	if n == 1 {
+		s.rdb.Expire(ctx, key, time.Hour)
+	}
+	if int(n) > config.UsernameAccountsPerIPPerHour {
+		return ErrTooManyAccounts
+	}
+	return nil
+}
+
 // VerifyOTP validates the submitted code and issues a session. On a phone's
 // first successful verification, it completes signup: assigns a username and
 // referral code, and — if referralCode is supplied and valid — links the
 // referrer and awards the new-user welcome bonus. An unresolvable referral
 // code never blocks signup; it's surfaced as VerifyResult.ReferralWarning.
-func (s *AuthService) VerifyOTP(ctx context.Context, rawPhone, code, referralCode string) (*TokenPair, VerifyResult, error) {
+//
+// callerID is the signed-in account sending the request, or "" for none. When it
+// is a phone-less username account and the number is a fresh one, the number is
+// attached to that account instead of creating a second one (see linkPhone);
+// when the number already belongs to a player, the caller is signed in as them.
+func (s *AuthService) VerifyOTP(ctx context.Context, rawPhone, code, referralCode, callerID string) (*TokenPair, VerifyResult, error) {
 	phone, err := normalizePhone(rawPhone)
 	if err != nil {
 		return nil, VerifyResult{}, err
@@ -181,6 +251,12 @@ func (s *AuthService) VerifyOTP(ctx context.Context, rawPhone, code, referralCod
 				return nil, VerifyResult{}, fmt.Errorf("VerifyOTP: %w", ierr)
 			}
 			return nil, VerifyResult{}, ErrInvalidOTP
+		}
+	}
+
+	if callerID != "" && callerID != user.ID && user.SignedUpAt == nil {
+		if pair, res, handled, err := s.linkPhone(ctx, callerID, user, phone); handled {
+			return pair, res, err
 		}
 	}
 
@@ -232,9 +308,53 @@ func (s *AuthService) VerifyOTP(ctx context.Context, rawPhone, code, referralCod
 		return nil, VerifyResult{}, err
 	}
 
+	pair.HasPhone = true
+	if result.IsNewUser {
+		result.GiftCoins = user.Coins // a brand-new account holds nothing but its gift
+	}
 	result.Username = user.Username
 	result.Coins = user.Coins
 	return pair, result, nil
+}
+
+// linkPhone attaches a freshly verified number to the caller's phone-less
+// username account. pending is the bare row the number's send-otp created, which
+// is dropped. handled is false when the caller is not such an account, and the
+// ordinary sign-in/sign-up carries on. The welcome gift (coins + subscription
+// days) is paid here, to the first verified phone. A referral code sent along
+// is ignored: the account already has its own, and the one-time redeem
+// (RedeemReferral) is the way to link a referrer afterwards.
+func (s *AuthService) linkPhone(ctx context.Context, callerID string, pending *repository.User, phone string) (*TokenPair, VerifyResult, bool, error) {
+	caller, err := s.userRepo.GetUserByID(ctx, callerID)
+	if errors.Is(err, repository.ErrUserNotFound) || (err == nil && caller.Phone != "") {
+		return nil, VerifyResult{}, false, nil
+	}
+	if err != nil {
+		return nil, VerifyResult{}, true, fmt.Errorf("VerifyOTP link: %w", err)
+	}
+	if caller.BannedAt != nil {
+		return nil, VerifyResult{}, true, ErrAccountBanned
+	}
+	if err := s.userRepo.AttachPhone(ctx, caller.ID, pending.ID, phone); err != nil {
+		return nil, VerifyResult{}, true, err
+	}
+
+	if err := s.userRepo.AwardCoins(ctx, caller.ID, config.CoinWelcome); err != nil {
+		return nil, VerifyResult{}, true, fmt.Errorf("VerifyOTP award welcome bonus: %w", err)
+	}
+	if err := s.userRepo.GrantWelcomePremium(ctx, caller.ID, config.WelcomeCampaignID, config.WelcomePremiumDays); err != nil {
+		slog.Error("welcome premium grant failed", "userID", caller.ID, "error", err)
+	}
+
+	pair, err := s.generateTokenPair(caller.ID, caller.Username)
+	if err != nil {
+		return nil, VerifyResult{}, true, err
+	}
+	pair.HasPhone = true
+	return pair, VerifyResult{
+		UserID: caller.ID, Username: caller.Username,
+		Coins: caller.Coins + config.CoinWelcome, IsNewUser: true, GiftCoins: config.CoinWelcome,
+	}, true, nil
 }
 
 // resolveReferrer looks up a referral code supplied at signup. An empty code
@@ -385,7 +505,12 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawToken string) (*Token
 		return nil, ErrAccountBanned
 	}
 
-	return s.generateTokenPair(user.ID, user.Username)
+	pair, err := s.generateTokenPair(user.ID, user.Username)
+	if err != nil {
+		return nil, err
+	}
+	pair.HasPhone = user.HasPhone()
+	return pair, nil
 }
 
 // UpdateUsername validates and applies a new username, returning the stored

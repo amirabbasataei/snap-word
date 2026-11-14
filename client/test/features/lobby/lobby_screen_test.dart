@@ -425,7 +425,7 @@ void main() {
   });
 
   group('guest', () {
-    testWidgets('no balance, no friends call, the button sends to login', (
+    testWidgets('no balance, no friends call, the button asks for a username', (
       tester,
     ) async {
       await open(tester, auth: const AuthGuest());
@@ -442,17 +442,19 @@ void main() {
       await _settle(tester);
 
       expect(h.queue.joins, isEmpty);
-      expect(h.routes, ['/login?return=/lobby']);
+      expect(find.text('اسمت چیه؟'), findsOneWidget);
+      expect(h.routes, isEmpty);
     });
 
-    testWidgets('the friends notice also leads to login', (tester) async {
+    testWidgets('the friends notice asks for a username too', (tester) async {
       await open(tester, auth: const AuthGuest());
       await tester.ensureVisible(find.text('ورود'));
       await tester.pump();
       await tester.tap(find.text('ورود'));
       await _settle(tester);
 
-      expect(h.routes, ['/login?return=/lobby']);
+      expect(find.text('اسمت چیه؟'), findsOneWidget);
+      expect(h.routes, isEmpty);
     });
   });
 

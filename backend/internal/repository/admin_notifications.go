@@ -60,7 +60,7 @@ LEFT JOIN (` + pushStateSub + `) pst ON pst.user_id = u.id`
 // audienceWhere builds the WHERE clause (aliases u, ps, pst) and its args.
 func audienceWhere(a NotifAudience, today time.Time) (string, []any, error) {
 	args := []any{config.SystemAIUserID}
-	conds := []string{"u.phone_verified_at IS NOT NULL", "u.banned_at IS NULL", "u.id <> $1"}
+	conds := []string{"u.signed_up_at IS NOT NULL", "u.banned_at IS NULL", "u.id <> $1"}
 	add := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
@@ -420,7 +420,7 @@ func (r *AdminRepository) PushReach(ctx context.Context) (*PushReach, error) {
 		        count(*) FILTER (WHERE pst.state = 'not_determined'),
 		        count(*) FILTER (WHERE pst.state IS NULL)
 		   FROM users u LEFT JOIN (`+pushStateSub+`) pst ON pst.user_id = u.id
-		  WHERE u.phone_verified_at IS NOT NULL AND u.banned_at IS NULL AND u.id <> $1`,
+		  WHERE u.signed_up_at IS NOT NULL AND u.banned_at IS NULL AND u.id <> $1`,
 		config.SystemAIUserID,
 	).Scan(&p.Users, &p.Granted, &p.Unknown, &p.Denied, &p.NotDetermined, &p.None); err != nil {
 		return nil, fmt.Errorf("AdminRepository.PushReach: %w", err)
@@ -471,7 +471,7 @@ func (r *AdminRepository) UserPushDevices(ctx context.Context, userID string) ([
 // ExistingUserIDs returns which of ids are signed-up, non-banned accounts.
 func (r *AdminRepository) ExistingUserIDs(ctx context.Context, ids []string) (map[string]bool, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id FROM users WHERE id = ANY($1::uuid[]) AND phone_verified_at IS NOT NULL AND banned_at IS NULL AND id <> $2`,
+		`SELECT id FROM users WHERE id = ANY($1::uuid[]) AND signed_up_at IS NOT NULL AND banned_at IS NULL AND id <> $2`,
 		pq.Array(ids), config.SystemAIUserID)
 	if err != nil {
 		return nil, fmt.Errorf("AdminRepository.ExistingUserIDs: %w", err)

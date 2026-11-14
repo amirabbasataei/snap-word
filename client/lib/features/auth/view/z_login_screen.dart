@@ -62,7 +62,15 @@ class _LoginView extends StatelessWidget {
     if (code != null) cubit.setReferralCode(code);
   }
 
+  /// A signed-in username-only account is here to add a number. Leaving must
+  /// not sign it out.
+  bool get _addingPhone => getIt<AuthCubit>().state is AuthAuthenticated;
+
   void _guest(BuildContext context) {
+    if (_addingPhone) {
+      context.canPop() ? context.pop() : context.go('/home');
+      return;
+    }
     getIt<AuthCubit>().continueAsGuest();
     context.go('/home');
   }
@@ -100,6 +108,7 @@ class _LoginView extends StatelessWidget {
                             delayMs: 300,
                             child: _PhoneCard(
                               state: state,
+                              addingPhone: _addingPhone,
                               onDigits: cubit.setDigits,
                               onSubmit: () => _submit(context),
                             ),
@@ -121,7 +130,14 @@ class _LoginView extends StatelessWidget {
                         ZOverEnter(
                           kind: ZOverEnterKind.up,
                           delayMs: 550,
-                          child: GuestOption(onTap: () => _guest(context)),
+                          child:
+                              _addingPhone
+                                  ? GuestOption(
+                                    onTap: () => _guest(context),
+                                    label: 'بعداً',
+                                    caption: null,
+                                  )
+                                  : GuestOption(onTap: () => _guest(context)),
                         ),
                         const SizedBox(height: 22),
                       ],
@@ -141,11 +157,15 @@ class _LoginView extends StatelessWidget {
 /// it, the terms line and the send button.
 class _PhoneCard extends StatelessWidget {
   final PhoneEntryState state;
+
+  /// The account is signed in with a username only; the number joins it.
+  final bool addingPhone;
   final ValueChanged<String> onDigits;
   final VoidCallback onSubmit;
 
   const _PhoneCard({
     required this.state,
+    required this.addingPhone,
     required this.onDigits,
     required this.onSubmit,
   });
@@ -170,7 +190,9 @@ class _PhoneCard extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    'با شماره‌ات بیا تو',
+                    addingPhone
+                        ? 'شمارهٔ موبایلت رو ثبت کن'
+                        : 'با شماره‌ات بیا تو',
                     style: ZTypography.display.copyWith(
                       fontSize: 22,
                       height: 1.3,
@@ -179,7 +201,9 @@ class _PhoneCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'یه کد چهاررقمی برات می‌فرستیم. رمز لازم نیست.',
+                  addingPhone
+                      ? 'حسابت همین می‌مونه و خریدهات بهش وصل می‌شه. یه کد چهاررقمی برات می‌فرستیم.'
+                      : 'یه کد چهاررقمی برات می‌فرستیم. رمز لازم نیست.',
                   style: ZTypography.metaLabel.copyWith(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,

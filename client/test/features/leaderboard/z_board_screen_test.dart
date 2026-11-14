@@ -887,12 +887,16 @@ void main() {
     testWidgets('a login card; nothing is fetched', (tester) async {
       await open(tester, auth: const AuthGuest());
       expect(find.byType(ZRibbonTitle), findsOneWidget);
-      expect(find.text('برای دیدن جدول امتیازها، ثبت‌نام کن'), findsOneWidget);
+      expect(
+        find.text('برای دیدن جدول امتیازها، یه نام کاربری بذار'),
+        findsOneWidget,
+      );
       expect(find.byType(BoardTabs), findsNothing);
       expect(h.repo.calls, isEmpty);
-      await tester.tap(find.text('ثبت‌نام رایگان'));
+      await tester.tap(find.text('شروع'));
       await _settle(tester);
-      expect(h.routes, ['/login?return=/leaderboard']);
+      expect(find.text('اسمت چیه؟'), findsOneWidget);
+      expect(h.routes, isEmpty);
     });
   });
 

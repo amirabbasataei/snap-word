@@ -19,12 +19,14 @@ var (
 	ErrInsufficientCoins   = errors.New("insufficient_coins")
 	ErrNotPremium          = errors.New("premium_required")
 	ErrAccountBanned       = errors.New("account_banned")
+	ErrPhoneTaken          = errors.New("phone_taken")
 )
 
-// User represents a phone-authenticated account. Username and ReferralCode
-// are "" until CompleteSignup runs (first successful verify-otp) — a phone
-// number can have an UpsertByPhone row (pending OTP) before that happens.
-// ReferredBy is "" if no referrer is linked.
+// User is an account. It is created either by phone (UpsertByPhone, then
+// CompleteSignup at the first successful verify-otp: Username and ReferralCode
+// are "" until then) or by username alone (CreateUsernameAccount), in which
+// case Phone stays "" until AttachPhone. ReferredBy is "" if no referrer is
+// linked.
 type User struct {
 	ID              string
 	Phone           string
@@ -37,12 +39,13 @@ type User struct {
 	OTPAttempts     int
 	OTPSentAt       *time.Time
 	PhoneVerifiedAt *time.Time
+	SignedUpAt      *time.Time // nil ⇒ only a pending phone row, not a player yet
 	CreatedAt       time.Time
 	BannedAt        *time.Time // non-nil ⇒ the account is banned
 }
 
 const userColumns = `id, phone, username, coins, referral_code, referred_by,
-	otp_code, otp_expires_at, otp_attempts, otp_sent_at, phone_verified_at, created_at, banned_at`
+	otp_code, otp_expires_at, otp_attempts, otp_sent_at, phone_verified_at, signed_up_at, created_at, banned_at`
 
 type UserRepository struct {
 	db *sql.DB
@@ -55,6 +58,7 @@ func NewUserRepository(db *sql.DB) *UserRepository {
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var (
 		u             User
+		phone         sql.NullString
 		username      sql.NullString
 		referralCode  sql.NullString
 		referredBy    sql.NullString
@@ -62,13 +66,15 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 		otpExpires    sql.NullTime
 		otpSent       sql.NullTime
 		phoneVerified sql.NullTime
+		signedUp      sql.NullTime
 		bannedAt      sql.NullTime
 	)
-	err := row.Scan(&u.ID, &u.Phone, &username, &u.Coins, &referralCode, &referredBy,
-		&otpCode, &otpExpires, &u.OTPAttempts, &otpSent, &phoneVerified, &u.CreatedAt, &bannedAt)
+	err := row.Scan(&u.ID, &phone, &username, &u.Coins, &referralCode, &referredBy,
+		&otpCode, &otpExpires, &u.OTPAttempts, &otpSent, &phoneVerified, &signedUp, &u.CreatedAt, &bannedAt)
 	if err != nil {
 		return nil, err
 	}
+	u.Phone = phone.String
 	u.Username = username.String
 	u.ReferralCode = referralCode.String
 	u.ReferredBy = referredBy.String
@@ -83,6 +89,9 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	}
 	if phoneVerified.Valid {
 		u.PhoneVerifiedAt = &phoneVerified.Time
+	}
+	if signedUp.Valid {
+		u.SignedUpAt = &signedUp.Time
 	}
 	if bannedAt.Valid {
 		u.BannedAt = &bannedAt.Time
@@ -215,6 +224,61 @@ func (r *UserRepository) CompleteSignup(ctx context.Context, userID, username, r
 		return fmt.Errorf("CompleteSignup: %w", err)
 	}
 	return nil
+}
+
+// HasPhone reports whether the account has a verified phone number.
+func (u *User) HasPhone() bool { return u.PhoneVerifiedAt != nil }
+
+// CreateUsernameAccount inserts a finished account that has a username and no
+// phone (yet). Returns ErrUsernameExists / ErrReferralCodeExists on a
+// unique-constraint collision so the caller can retry with a fresh code.
+func (r *UserRepository) CreateUsernameAccount(ctx context.Context, username, referralCode string) (*User, error) {
+	const q = `
+		INSERT INTO users (username, referral_code, signed_up_at) VALUES ($1, $2, now())
+		RETURNING ` + userColumns
+
+	u, err := scanUser(r.db.QueryRowContext(ctx, q, username, referralCode))
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			if pqErr.Constraint == "users_referral_code_key" {
+				return nil, ErrReferralCodeExists
+			}
+			return nil, ErrUsernameExists
+		}
+		return nil, fmt.Errorf("CreateUsernameAccount: %w", err)
+	}
+	return u, nil
+}
+
+// AttachPhone gives the phone-less account userID the verified number held by
+// pendingID, the bare row a send-otp created for it, and drops that row. It
+// refuses (ErrPhoneTaken) when the row has meanwhile become a real account, or
+// when userID already has a phone, so nothing is ever overwritten.
+func (r *UserRepository) AttachPhone(ctx context.Context, userID, pendingID, phone string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("AttachPhone: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx,
+		`DELETE FROM users WHERE id = $1 AND phone = $2 AND signed_up_at IS NULL`, pendingID, phone)
+	if err != nil {
+		return fmt.Errorf("AttachPhone drop pending row: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrPhoneTaken
+	}
+	res, err = tx.ExecContext(ctx,
+		`UPDATE users SET phone = $1, phone_verified_at = now() WHERE id = $2 AND phone IS NULL`, phone, userID)
+	if err != nil {
+		return fmt.Errorf("AttachPhone: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrPhoneTaken
+	}
+	return tx.Commit()
 }
 
 // UpdateUsername sets a new username, returning ErrUsernameExists when taken.

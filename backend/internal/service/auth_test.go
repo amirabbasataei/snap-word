@@ -50,7 +50,7 @@ func TestSendOTP_InvalidPhone(t *testing.T) {
 
 func TestVerifyOTP_InvalidPhone(t *testing.T) {
 	svc := testAuthService()
-	_, _, err := svc.VerifyOTP(context.Background(), "not-a-phone", "1234", "")
+	_, _, err := svc.VerifyOTP(context.Background(), "not-a-phone", "1234", "", "")
 	if !errors.Is(err, service.ErrInvalidPhone) {
 		t.Errorf("got %v, want ErrInvalidPhone", err)
 	}

@@ -49,6 +49,25 @@ void main() {
     });
   });
 
+  group('username-only account', () {
+    const noPhone = AuthAuthenticated(
+      userId: 'u',
+      username: 'n',
+      hasPhone: false,
+    );
+
+    test('may open the phone pages: that is how its number gets attached', () {
+      expect(go('/login?return=/profile', noPhone), isNull);
+      expect(go('/login/otp', noPhone, extra: otpArgs()), isNull);
+    });
+
+    test('a number-less account still reaches every online page', () {
+      for (final p in ['/home', '/daily', '/friends', '/lobby', '/profile']) {
+        expect(go(p, noPhone), isNull, reason: p);
+      }
+    });
+  });
+
   group('guest', () {
     test('can open the login pages', () {
       expect(go('/login', _guest), isNull);
@@ -61,10 +80,12 @@ void main() {
       expect(go('/login/otp', _guest, extra: 'junk'), '/login');
     });
 
-    test('the daily challenge sends a guest to log in first', () {
-      expect(go('/daily', _guest), '/login?return=/daily');
-      expect(go('/daily/board', _guest), '/login?return=/daily');
-      expect(go('/daily', const AuthInitial()), '/login?return=/daily');
+    // Every in-app door asks for a username first (`ensureAccount`); only a
+    // stale deep link reaches the router, and it goes home, not to a phone page.
+    test('a stale daily link sends a guest home', () {
+      expect(go('/daily', _guest), '/home');
+      expect(go('/daily/board', _guest), '/home');
+      expect(go('/daily', const AuthInitial()), '/home');
     });
 
     test('solo, lobby and tabs are open to guests', () {
@@ -87,11 +108,10 @@ void main() {
   });
 
   group('Daily variants', () {
-    test('a guest signs in with the picked variant kept', () {
-      final to = go('/daily?variant=3', _guest)!;
-      expect(Uri.parse(to).queryParameters['return'], '/daily?variant=3');
-      expect(go(to, _in), '/daily?variant=3');
-      expect(go('/daily', _guest), '/login?return=/daily');
+    test('a guest on a picked variant goes home; signing in keeps it', () {
+      expect(go('/daily?variant=3', _guest), '/home');
+      final login = '/login?return=${Uri.encodeComponent('/daily?variant=3')}';
+      expect(go(login, _in), '/daily?variant=3');
     });
 
     test('dailyVariantFrom: a known variant, else classic', () {

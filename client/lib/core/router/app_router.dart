@@ -48,7 +48,7 @@ class _AuthStateNotifier extends ChangeNotifier {
   }
 }
 
-/// Where a signed-in player on a login page goes: the page they were sent
+/// Where a player with a phone number on a login page goes: the page they were sent
 /// to log in for (`/login?return=…`, or the OTP page's args), else Home.
 /// Redirecting here — rather than leaving it to the OTP screen — means the
 /// router lands on the right page at once instead of flashing Home first.
@@ -83,20 +83,19 @@ String? authRedirect({
   final path = uri.toString();
   final onAuthScreen =
       path.startsWith('/login') || path.startsWith('/register');
-  if (authState is AuthAuthenticated && onAuthScreen) {
+  // A username-only account may open the phone sign-in: that is how its number
+  // gets attached (before a purchase). Only an account that has one is done here.
+  if (authState is AuthAuthenticated && authState.hasPhone && onAuthScreen) {
     return _afterLogin(uri, extra);
   }
 
   // The OTP page cannot be rebuilt without its args (e.g. a restored route).
   if (uri.path == '/login/otp' && extra is! OtpVerifyArgs) return '/login';
 
-  // Daily challenge requires authentication. A picked variant
-  // (`/daily?variant=2`) survives the sign-in.
+  // Daily challenge requires an account. Every in-app door asks for a username
+  // first (`ensureAccount`), so only a stale deep link or a sign-out lands here.
   if (path.startsWith('/daily') && authState is! AuthAuthenticated) {
-    final variant = uri.queryParameters['variant'];
-    return variant == null
-        ? '/login?return=/daily'
-        : '/login?return=${Uri.encodeComponent('/daily?variant=$variant')}';
+    return '/home';
   }
 
   return null;

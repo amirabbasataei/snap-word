@@ -8,12 +8,12 @@
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(32) UNIQUE,               -- NULL until signup completes (first verify-otp)
-    phone VARCHAR(11) UNIQUE NOT NULL,         -- normalized 09XXXXXXXXX (Iran mobile)
+    phone VARCHAR(11) UNIQUE,                  -- NULL for a username-only account (022); normalized 09XXXXXXXXX (Iran mobile)
     otp_code CHAR(4),
     otp_expires_at TIMESTAMPTZ,
     otp_attempts SMALLINT NOT NULL DEFAULT 0,
     otp_sent_at TIMESTAMPTZ,                   -- last send, for the resend cooldown
-    phone_verified_at TIMESTAMPTZ,             -- NULL = signup not yet completed
+    phone_verified_at TIMESTAMPTZ,             -- NULL = no verified phone (since 022 also: username-only account); signup done = signed_up_at
     referral_code VARCHAR(6) UNIQUE,           -- NULL until signup completes
     referred_by UUID REFERENCES users(id),     -- NULL if no referrer linked
     coins INTEGER NOT NULL DEFAULT 0,

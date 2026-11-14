@@ -16,7 +16,7 @@ func TestVerifyOTP_NewAccountGetsWelcomePremium(t *testing.T) {
 	if err := h.auth.SendOTP(ctx, testPhone); err != nil {
 		t.Fatal(err)
 	}
-	_, res, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "")
+	_, res, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "", "")
 	if err != nil || !res.IsNewUser {
 		t.Fatalf("verify: %v %+v", err, res)
 	}
@@ -34,7 +34,7 @@ func TestVerifyOTP_NewAccountGetsWelcomePremium(t *testing.T) {
 	if err := h.users.SetOTP(ctx, res.UserID, "4821", time.Now().Add(time.Minute), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, res2, err := h.auth.VerifyOTP(ctx, testPhone, "4821", ""); err != nil || res2.IsNewUser {
+	if _, res2, err := h.auth.VerifyOTP(ctx, testPhone, "4821", "", ""); err != nil || res2.IsNewUser {
 		t.Fatalf("second verify: %v %+v", err, res2)
 	}
 	again, _ := h.users.GetPremiumUntil(ctx, res.UserID)

@@ -204,6 +204,9 @@ const (
 	AIFallbackWaitSec      = 30   // matchmaking waits this long before pairing with AI
 	OTPMaxAttempts         = 5    // failed verify-otp attempts allowed before lockout
 	OTPMaxSendsPerDay      = 10   // send-otp requests allowed per phone per rolling day
+	// Username-only accounts per client IP per hour. Generous on purpose: mobile
+	// carriers put many players behind one address; this only stops a script.
+	UsernameAccountsPerIPPerHour = 60
 
 	// SystemAIUserID is the fixed, well-known users.id row for the matchmaking
 	// AI-fallback opponent (backend/internal/service/matchmaking.go). A single

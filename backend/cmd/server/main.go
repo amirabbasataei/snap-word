@@ -200,6 +200,7 @@ func main() {
 	auth := api.Group("/auth")
 	auth.POST("/send-otp", authHandler.SendOTP)
 	auth.POST("/verify-otp", authHandler.VerifyOTP)
+	auth.POST("/username-account", authHandler.CreateUsernameAccount)
 	auth.POST("/refresh", authHandler.Refresh)
 
 	// Not behind RequireAuth: a WebSocket handshake cannot carry an

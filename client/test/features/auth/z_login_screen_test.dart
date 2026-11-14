@@ -459,9 +459,9 @@ void main() {
     }
 
     testWidgets(
-      'the daily redirect for a guest ends back on the daily screen',
+      'a login sent from the daily ends back on the daily screen',
       (tester) async {
-        await pumpLogin(tester, initial: '/daily');
+        await pumpLogin(tester, initial: '/login?return=/daily');
         expect(find.text(_title), findsOneWidget);
         await sendCode(tester);
         await typeCode(tester, '1111');

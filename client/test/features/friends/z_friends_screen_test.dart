@@ -469,9 +469,10 @@ void main() {
       expect(h.repo.fetches, 0);
       expect(h.auth.codeFetches, 0);
 
-      await tester.tap(find.text('ثبت‌نام رایگان'));
+      await tester.tap(find.text('شروع'));
       await _settle(tester);
-      expect(h.routes, contains('/login?return=/friends'));
+      expect(find.text('اسمت چیه؟'), findsOneWidget);
+      expect(h.routes, isEmpty);
     });
   });
 

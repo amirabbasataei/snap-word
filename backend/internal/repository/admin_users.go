@@ -67,7 +67,7 @@ type AdminUserRow struct {
 }
 
 const adminUserSelect = `
-SELECT u.id, COALESCE(u.username, ''), u.phone, u.coins, COALESCE(ps.xp, 0), COALESCE(ps.total_matches, 0),
+SELECT u.id, COALESCE(u.username, ''), COALESCE(u.phone, ''), u.coins, COALESCE(ps.xp, 0), COALESCE(ps.total_matches, 0),
        u.premium_until, COALESCE(u.avatar_id, ''), u.created_at, u.banned_at
 FROM users u
 LEFT JOIN player_stats ps ON ps.user_id = u.id`
@@ -79,7 +79,7 @@ func escapeLike(s string) string {
 
 // ListUsers returns one page of registered users plus the total matching count.
 func (r *AdminRepository) ListUsers(ctx context.Context, p AdminUserListParams) ([]AdminUserRow, int, error) {
-	where := []string{`u.phone_verified_at IS NOT NULL`, `u.id <> $1`}
+	where := []string{`u.signed_up_at IS NOT NULL`, `u.id <> $1`}
 	args := []any{p.ExcludeID}
 	arg := func(v any) string {
 		args = append(args, v)
@@ -103,7 +103,7 @@ func (r *AdminRepository) ListUsers(ctx context.Context, p AdminUserListParams) 
 	case AdminFilterBanned:
 		where = append(where, `u.banned_at IS NOT NULL`)
 	case AdminFilterNew:
-		where = append(where, `u.phone_verified_at >= `+arg(p.NewSince))
+		where = append(where, `u.signed_up_at >= `+arg(p.NewSince))
 	}
 	whereSQL := ` WHERE ` + strings.Join(where, " AND ")
 
@@ -164,7 +164,7 @@ type AdminUserDetail struct {
 	AdminUserRow
 	ReferralCode     string
 	BanReason        string
-	PhoneVerifiedAt  *time.Time
+	SignedUpAt       *time.Time
 	ReferrerID       string
 	ReferrerUsername string
 	Stats            AdminUserStats
@@ -231,9 +231,9 @@ type AdminDailyAttempt struct {
 // GetUserDetail loads the profile block, or ErrAdminUserNotFound.
 func (r *AdminRepository) GetUserDetail(ctx context.Context, id string) (*AdminUserDetail, error) {
 	const q = `
-SELECT u.id, COALESCE(u.username, ''), u.phone, u.coins, COALESCE(ps.xp, 0), COALESCE(ps.total_matches, 0),
+SELECT u.id, COALESCE(u.username, ''), COALESCE(u.phone, ''), u.coins, COALESCE(ps.xp, 0), COALESCE(ps.total_matches, 0),
        u.premium_until, COALESCE(u.avatar_id, ''), u.created_at, u.banned_at,
-       COALESCE(u.referral_code, ''), COALESCE(u.ban_reason, ''), u.phone_verified_at,
+       COALESCE(u.referral_code, ''), COALESCE(u.ban_reason, ''), u.signed_up_at,
        COALESCE(u.referred_by::text, ''), COALESCE(ref.username, ''),
        COALESCE(ps.wins, 0), COALESCE(ps.longest_word, ''), COALESCE(ps.best_match_streak, 0),
        COALESCE(ps.daily_streak, 0), COALESCE(ps.longest_daily_streak, 0), ps.last_played_date,
@@ -246,7 +246,7 @@ SELECT u.id, COALESCE(u.username, ''), u.phone, u.coins, COALESCE(ps.xp, 0), COA
 FROM users u
 LEFT JOIN player_stats ps ON ps.user_id = u.id
 LEFT JOIN users ref ON ref.id = u.referred_by
-WHERE u.id = $1 AND u.phone_verified_at IS NOT NULL`
+WHERE u.id = $1 AND u.signed_up_at IS NOT NULL`
 
 	var (
 		d                         AdminUserDetail
@@ -277,7 +277,7 @@ WHERE u.id = $1 AND u.phone_verified_at IS NOT NULL`
 		d.BannedAt = &banned.Time
 	}
 	if verified.Valid {
-		d.PhoneVerifiedAt = &verified.Time
+		d.SignedUpAt = &verified.Time
 	}
 	if lastPlayed.Valid {
 		d.Stats.LastPlayedDate = &lastPlayed.Time

@@ -12,6 +12,16 @@ import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/auth/data/auth_repository.dart';
 
+/// What the server accepts as a username (`AuthService.UpdateUsername`):
+/// 3–20 letters, digits or `_`.
+class UsernameRules {
+  static const minLength = 3;
+  static const maxLength = 20;
+  static final chars = RegExp(r'^[\p{L}\p{N}_]+$', unicode: true);
+
+  const UsernameRules._();
+}
+
 /// Dialog for changing the signed-in user's username (canvas `ZDialogs`, 14b).
 Future<void> showEditUsernameDialog(BuildContext context) =>
     showZDialog<void>(context, builder: (_) => const EditUsernameDialog());
@@ -24,10 +34,9 @@ class EditUsernameDialog extends StatefulWidget {
 }
 
 class _EditUsernameDialogState extends State<EditUsernameDialog> {
-  // Mirrors the server (`AuthService.UpdateUsername`): 3–20 letters/digits/_.
-  static const _maxLength = 20;
-  static const _minLength = 3;
-  static final _charsRe = RegExp(r'^[\p{L}\p{N}_]+$', unicode: true);
+  static const _maxLength = UsernameRules.maxLength;
+  static const _minLength = UsernameRules.minLength;
+  static final _charsRe = UsernameRules.chars;
 
   late final TextEditingController _controller;
   late final String _current;
@@ -117,7 +126,7 @@ class _EditUsernameDialogState extends State<EditUsernameDialog> {
             child: Row(
               textDirection: TextDirection.ltr,
               children: [
-                _AtBadge(),
+                UsernameAtBadge(),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
@@ -170,12 +179,12 @@ class _EditUsernameDialogState extends State<EditUsernameDialog> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _RuleChip(
+              UsernameRuleChip(
                 label:
                     '${toPersianDigits(_minLength)} تا ${toPersianDigits(_maxLength)} نویسه',
                 pass: _saved || _lengthOk,
               ),
-              _RuleChip(label: 'حرف، عدد و _', pass: _saved || _charsOk),
+              UsernameRuleChip(label: 'حرف، عدد و _', pass: _saved || _charsOk),
             ],
           ),
           if (bad) ...[
@@ -212,7 +221,9 @@ class _EditUsernameDialogState extends State<EditUsernameDialog> {
   }
 }
 
-class _AtBadge extends StatelessWidget {
+class UsernameAtBadge extends StatelessWidget {
+  const UsernameAtBadge({super.key});
+
   @override
   Widget build(BuildContext context) {
     final z = context.z;
@@ -237,11 +248,11 @@ class _AtBadge extends StatelessWidget {
   }
 }
 
-class _RuleChip extends StatelessWidget {
+class UsernameRuleChip extends StatelessWidget {
   final String label;
   final bool pass;
 
-  const _RuleChip({required this.label, required this.pass});
+  const UsernameRuleChip({super.key, required this.label, required this.pass});
 
   @override
   Widget build(BuildContext context) {

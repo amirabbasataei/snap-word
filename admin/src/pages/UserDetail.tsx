@@ -83,7 +83,7 @@ function Loaded({ user }: { user: Detail }) {
                 <UserStatus user={user} />
               </div>
               <p className="text-sm text-muted" title={user.phone_masked ? 'شمارهٔ کامل فقط برای مالک نمایش داده می‌شود' : undefined}>
-                <span dir="ltr" className="inline-block">{toFa(user.phone)}</span>
+                <span dir="ltr" className="inline-block">{user.phone ? toFa(user.phone) : 'بدون شماره'}</span>
               </p>
               <p className="font-mono text-xs text-muted">
                 <span dir="ltr" className="inline-block">{user.id}</span>

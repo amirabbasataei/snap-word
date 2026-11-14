@@ -48,6 +48,11 @@ class FakeAuth extends Fake implements AuthCubit {
   final verifyAnswers = <Object>[];
   final sentTo = <String>[];
   final verifies = <({String phone, String code, String? referral})>[];
+
+  /// Username-only signups: each entry is an [AuthResult] to return or an
+  /// [Exception] to throw (consumed in order; empty means success).
+  final createAnswers = <Object>[];
+  final createdUsernames = <String>[];
   int guestTaps = 0;
 
   /// While set, send-otp waits for it (a request in flight).
@@ -78,6 +83,32 @@ class FakeAuth extends Fake implements AuthCubit {
     final a = sendAnswers.isEmpty ? defaultSend : _next(sendAnswers);
     if (a is Exception) throw a;
     return a as SendOtpResult;
+  }
+
+  @override
+  Future<AuthResult> createUsernameAccount(String username) async {
+    createdUsernames.add(username);
+    final a =
+        createAnswers.isEmpty
+            ? AuthResult(
+              userId: 'u3',
+              username: username,
+              coins: 0,
+              isNewUser: true,
+              hasPhone: false,
+            )
+            : _next(createAnswers);
+    if (a is Exception) throw a;
+    final r = a as AuthResult;
+    emitState(
+      AuthAuthenticated(
+        userId: r.userId,
+        username: r.username,
+        coins: r.coins,
+        hasPhone: r.hasPhone,
+      ),
+    );
+    return r;
   }
 
   @override

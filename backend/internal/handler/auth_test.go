@@ -39,6 +39,7 @@ func newTestRouter() *gin.Engine {
 	auth.POST("/send-otp", authHandler.SendOTP)
 	auth.POST("/verify-otp", authHandler.VerifyOTP)
 	auth.POST("/refresh", authHandler.Refresh)
+	auth.POST("/username-account", authHandler.CreateUsernameAccount)
 
 	protected := r.Group("/api/v1", middleware.RequireAuth(authSvc))
 	protected.POST("/referral/redeem", authHandler.RedeemReferral)
@@ -155,5 +156,17 @@ func TestProtectedRoute_MalformedHeader(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("got %d, want 401", w.Code)
+	}
+}
+
+func TestUsernameAccount_Validation(t *testing.T) {
+	r := newTestRouter()
+	// Rejected before any DB call: missing and malformed names.
+	if w := postJSON(r, "/api/v1/auth/username-account", map[string]string{}); w.Code != http.StatusBadRequest {
+		t.Errorf("missing username: status = %d, want 400", w.Code)
+	}
+	w := postJSON(r, "/api/v1/auth/username-account", map[string]string{"username": "a b"})
+	if w.Code != http.StatusBadRequest || !bytes.Contains(w.Body.Bytes(), []byte("invalid_username")) {
+		t.Errorf("bad username: status = %d body = %s", w.Code, w.Body.String())
 	}
 }

@@ -631,6 +631,73 @@ void main() {
     });
   });
 
+  group('username-only account', () {
+    const noPhone = AuthAuthenticated(
+      userId: 'me-2',
+      username: 'سارا',
+      coins: 0,
+      hasPhone: false,
+    );
+
+    testWidgets('offers to add the number; an account with one does not', (
+      tester,
+    ) async {
+      await open(tester, auth: noPhone);
+      await scrollTo(tester, find.text('ثبت شماره و گرفتن هدیه'));
+      await tester.tap(find.text('ثبت شماره و گرفتن هدیه'));
+      await _settle(tester);
+      expect(h.routes, ['/login?return=/profile']);
+    });
+
+    testWidgets('an account with a phone has no such button', (tester) async {
+      await open(tester);
+      expect(find.text('ثبت شماره و گرفتن هدیه'), findsNothing);
+    });
+
+    testWidgets('buying sends it to the phone page and starts nothing', (
+      tester,
+    ) async {
+      await open(tester, auth: noPhone);
+      await scrollTo(tester, find.text('اشتراک ویژه').last);
+      await tester.tap(find.text('اشتراک ویژه').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(h.money.bought, isEmpty);
+      expect(
+        find.text('برای خرید باید شمارهٔ موبایلت رو ثبت کنی'),
+        findsOneWidget,
+      );
+      await _waitForToastToGo(tester);
+      expect(h.routes, ['/login?return=%2Fprofile']);
+    });
+
+    testWidgets('logging out warns first; «ثبت شماره» goes to the phone page', (
+      tester,
+    ) async {
+      await open(tester, auth: noPhone);
+      await scrollTo(tester, find.text('خروج از حساب'));
+      await tester.tap(find.text('خروج از حساب'));
+      await _settle(tester);
+      expect(find.text('این حساب رو از دست می‌دی!'), findsOneWidget);
+      expect(h.auth.logouts, 0);
+
+      await tester.tap(find.text('ثبت شماره'));
+      await _settle(tester);
+      expect(h.auth.logouts, 0);
+      expect(h.routes, ['/login?return=/profile']);
+    });
+
+    testWidgets('logging out anyway works after the warning', (tester) async {
+      await open(tester, auth: noPhone);
+      await scrollTo(tester, find.text('خروج از حساب'));
+      await tester.tap(find.text('خروج از حساب'));
+      await _settle(tester);
+      await tester.tap(find.text('خروج').last);
+      await _settle(tester);
+      expect(h.auth.logouts, 1);
+    });
+  });
+
   group('states', () {
     testWidgets('loading → the mascot, then the profile', (tester) async {
       h.repo.statsGate = Completer<ProfileStats>();
@@ -720,14 +787,13 @@ void main() {
       expect(find.text('خروج از حساب'), findsNothing);
     });
 
-    testWidgets('the sign-up card goes to login and back to the profile', (
-      tester,
-    ) async {
+    testWidgets('the sign-up card asks for a username', (tester) async {
       await open(tester, auth: const AuthGuest());
-      await scrollTo(tester, find.text('ثبت‌نام رایگان'));
-      await tester.tap(find.text('ثبت‌نام رایگان'));
+      await scrollTo(tester, find.text('شروع'));
+      await tester.tap(find.text('شروع'));
       await _settle(tester);
-      expect(h.routes, ['/login?return=/profile']);
+      expect(find.text('اسمت چیه؟'), findsOneWidget);
+      expect(h.routes, isEmpty);
     });
 
     testWidgets('a guest with no games sees zeroes', (tester) async {

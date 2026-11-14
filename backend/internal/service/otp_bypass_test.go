@@ -78,10 +78,10 @@ func TestOTP_SMSOn_RealCodeRequired(t *testing.T) {
 	if err := h.users.SetOTP(ctx, u.ID, "4821", time.Now().Add(time.Minute), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", ""); !errors.Is(err, service.ErrInvalidOTP) {
+	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "", ""); !errors.Is(err, service.ErrInvalidOTP) {
 		t.Fatalf("1111 with SMS on: got %v, want ErrInvalidOTP", err)
 	}
-	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "4821", ""); err != nil {
+	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "4821", "", ""); err != nil {
 		t.Fatalf("real code: %v", err)
 	}
 }
@@ -99,10 +99,10 @@ func TestOTP_SMSOff_NoSendAndDevCodeAccepted(t *testing.T) {
 		t.Fatalf("SMS off must not call Kavenegar, sends = %d", h.sends.Load())
 	}
 	// Any other code is still wrong (checked first: a successful verify clears the code).
-	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "2222", ""); !errors.Is(err, service.ErrInvalidOTP) {
+	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "2222", "", ""); !errors.Is(err, service.ErrInvalidOTP) {
 		t.Fatalf("2222: got %v, want ErrInvalidOTP", err)
 	}
-	pair, res, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "")
+	pair, res, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "", "")
 	if err != nil || pair == nil || !res.IsNewUser {
 		t.Fatalf("1111 with SMS off: %v %+v", err, res)
 	}
@@ -118,7 +118,7 @@ func TestOTP_SMSOff_DevCodeBeatsEarlierRealCode(t *testing.T) {
 	if _, err := h.settings.SetOTPSMSEnabled(ctx, service.AuditActor{Name: "o"}, false, "تست"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", ""); err != nil {
+	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "", ""); err != nil {
 		t.Fatalf("1111 after switching off: %v", err)
 	}
 	// Switching back on closes the bypass again.
@@ -127,7 +127,7 @@ func TestOTP_SMSOff_DevCodeBeatsEarlierRealCode(t *testing.T) {
 	}
 	u, _ := h.users.GetUserByPhone(ctx, testPhone)
 	_ = h.users.SetOTP(ctx, u.ID, "4821", time.Now().Add(time.Minute), time.Now())
-	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", ""); !errors.Is(err, service.ErrInvalidOTP) {
+	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "", ""); !errors.Is(err, service.ErrInvalidOTP) {
 		t.Fatalf("1111 after switching on: got %v, want ErrInvalidOTP", err)
 	}
 }
@@ -138,7 +138,7 @@ func TestOTP_NoProvider_DevCodeWithoutSwitch(t *testing.T) {
 	if err := h.auth.SendOTP(ctx, testPhone); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", ""); err != nil {
+	if _, _, err := h.auth.VerifyOTP(ctx, testPhone, "1111", "", ""); err != nil {
 		t.Fatalf("1111 with no provider: %v", err)
 	}
 }

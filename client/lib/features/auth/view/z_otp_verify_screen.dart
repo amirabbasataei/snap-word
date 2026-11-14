@@ -134,7 +134,7 @@ class _ZOtpVerifyViewState extends State<_ZOtpVerifyView> {
   }
 
   /// What the player should hear about their sign-up gift, from the server's
-  /// own answer: the gift (the new account's whole balance), a referral code
+  /// own answer: the gift (what this sign-up just gave), a referral code
   /// that did not resolve, or a code an existing account cannot use.
   (String, ZToastKind)? _signupNotice(AuthResult result, String? referral) {
     if (!result.isNewUser) {
@@ -145,7 +145,7 @@ class _ZOtpVerifyViewState extends State<_ZOtpVerifyView> {
     if (referral != null && result.referralWarning != null) {
       return (referralNotFoundAtSignupMessage, ZToastKind.info);
     }
-    return (welcomeBonusMessage(result.coins), ZToastKind.success);
+    return (welcomeBonusMessage(result.giftCoins), ZToastKind.success);
   }
 
   void _back() {

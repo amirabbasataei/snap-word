@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -46,7 +47,13 @@ type verifyOTPResponse struct {
 	Username        string `json:"username"`
 	Coins           int    `json:"coins"`
 	IsNewUser       bool   `json:"is_new_user"`
+	GiftCoins       int    `json:"gift_coins,omitempty"`
 	ReferralWarning string `json:"referral_warning,omitempty"`
+	HasPhone        bool   `json:"has_phone"`
+}
+
+type usernameAccountRequest struct {
+	Username string `json:"username" binding:"required"`
 }
 
 type refreshRequest struct {
@@ -58,6 +65,7 @@ type tokenResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	UserID       string `json:"user_id"`
 	Username     string `json:"username"`
+	HasPhone     bool   `json:"has_phone"`
 }
 
 type redeemReferralRequest struct {
@@ -87,7 +95,34 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 	}})
 }
 
-// VerifyOTP handles POST /api/v1/auth/verify-otp.
+// CreateUsernameAccount handles POST /api/v1/auth/username-account: a player
+// signs up with a username alone. No phone, no code; the number is asked for
+// later, when they buy something, and verify-otp then attaches it.
+func (h *AuthHandler) CreateUsernameAccount(c *gin.Context) {
+	var req usernameAccountRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+
+	pair, err := h.authSvc.CreateUsernameAccount(c.Request.Context(), req.Username, c.ClientIP())
+	if err != nil {
+		respondAuthError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": verifyOTPResponse{
+		AccessToken:  pair.AccessToken,
+		RefreshToken: pair.RefreshToken,
+		UserID:       pair.UserID,
+		Username:     pair.Username,
+		IsNewUser:    true,
+	}})
+}
+
+// VerifyOTP handles POST /api/v1/auth/verify-otp. The route is public, but a
+// valid Bearer token marks the caller: a username-only account then gets the
+// verified number attached instead of a second account being created.
 func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 	var req verifyOTPRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -95,7 +130,14 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		return
 	}
 
-	pair, result, err := h.authSvc.VerifyOTP(c.Request.Context(), req.Phone, req.Code, req.ReferralCode)
+	callerID := ""
+	if parts := strings.SplitN(c.GetHeader("Authorization"), " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+		if id, _, perr := h.authSvc.ParseAccessToken(parts[1]); perr == nil {
+			callerID = id
+		}
+	}
+
+	pair, result, err := h.authSvc.VerifyOTP(c.Request.Context(), req.Phone, req.Code, req.ReferralCode, callerID)
 	if err != nil {
 		respondAuthError(c, err)
 		return
@@ -109,7 +151,9 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		Username:        result.Username,
 		Coins:           result.Coins,
 		IsNewUser:       result.IsNewUser,
+		GiftCoins:       result.GiftCoins,
 		ReferralWarning: result.ReferralWarning,
+		HasPhone:        pair.HasPhone,
 	}})
 }
 
@@ -132,6 +176,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		RefreshToken: pair.RefreshToken,
 		UserID:       pair.UserID,
 		Username:     pair.Username,
+		HasPhone:     pair.HasPhone,
 	}})
 }
 
@@ -275,6 +320,10 @@ func respondAuthError(c *gin.Context, err error) {
 		respondError(c, http.StatusBadRequest, "invalid_username", "username must be 3-20 letters, digits or underscores")
 	case errors.Is(err, service.ErrUsernameTaken):
 		respondError(c, http.StatusConflict, "username_taken", "this username is already taken")
+	case errors.Is(err, service.ErrTooManyAccounts):
+		respondError(c, http.StatusTooManyRequests, "too_many_accounts", "too many accounts were created from this connection, try again later")
+	case errors.Is(err, service.ErrPhoneTaken):
+		respondError(c, http.StatusConflict, "phone_taken", "this phone number could not be linked to the account")
 	case errors.Is(err, service.ErrSelfReferral):
 		respondError(c, http.StatusBadRequest, "self_referral", "you cannot use your own referral code")
 	case errors.Is(err, service.ErrReferralNotFound):

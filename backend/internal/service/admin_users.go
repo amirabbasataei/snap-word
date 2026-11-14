@@ -376,7 +376,7 @@ func (s *AdminUserService) Detail(ctx context.Context, role, id string) (*AdminU
 	out := &AdminUserDetail{
 		SameOpponent:  SameOpponentSignal(opponents),
 		AdminUserItem: s.item(d.AdminUserRow, role),
-		ReferralCode:  d.ReferralCode, BanReason: d.BanReason, JoinedAt: d.PhoneVerifiedAt,
+		ReferralCode:  d.ReferralCode, BanReason: d.BanReason, JoinedAt: d.SignedUpAt,
 		XPInLevel: d.XP - config.XPForLevel(level), XPForNext: config.XPForLevel(level+1) - config.XPForLevel(level),
 		Stats: userStatsView{
 			TotalMatches: d.Stats.TotalMatches, Wins: d.Stats.Wins, LongestWord: d.Stats.LongestWord,

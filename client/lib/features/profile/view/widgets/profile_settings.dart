@@ -14,6 +14,8 @@ import 'package:wordchain/features/profile/view/widgets/profile_parts.dart';
 /// The row of chunky controls at the bottom of the profile (canvas: «حالت شب»,
 /// «صدا و لرزش», «یادآور»). Only controls that do something are drawn:
 ///  * «حالت شب» — the theme switch (`ThemeCubit`), also for guests;
+///  * «ثبت شمارهٔ موبایل» — only for an account made with a username alone
+///    ([onAddPhone] non-null): adds the number that the purchases need;
 ///  * «کد دعوت داری؟» — redeem someone else's code, once (signed in);
 ///  * «اعلان‌ها» — the push on/off switch beside it (signed in; it also asks
 ///    for the OS permission, after the explainer, when switching on);
@@ -27,6 +29,9 @@ class ProfileSettings extends StatelessWidget {
   final VoidCallback onToggleTheme;
   final bool signedIn;
   final VoidCallback onRedeem;
+
+  /// Non-null only while the account has no phone number yet.
+  final VoidCallback? onAddPhone;
   final VoidCallback onLogout;
   final VoidCallback onTerms;
   final VoidCallback onPrivacy;
@@ -37,6 +42,7 @@ class ProfileSettings extends StatelessWidget {
     required this.onToggleTheme,
     required this.signedIn,
     required this.onRedeem,
+    this.onAddPhone,
     required this.onLogout,
     required this.onTerms,
     required this.onPrivacy,
@@ -60,6 +66,14 @@ class ProfileSettings extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         const ProfileSoundSwitches(),
+        if (onAddPhone != null) ...[
+          const SizedBox(height: 4),
+          ProfileChunkButton(
+            label: 'ثبت شماره و گرفتن هدیه',
+            semanticLabel: 'ثبت شمارهٔ موبایل و گرفتن هدیه',
+            onTap: onAddPhone!,
+          ),
+        ],
         if (signedIn) ...[
           const SizedBox(height: 4),
           ProfileChunkButton(label: 'کد دعوت داری؟', onTap: onRedeem),

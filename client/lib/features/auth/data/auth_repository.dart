@@ -38,6 +38,15 @@ class AuthResult {
   final int coins;
   final bool isNewUser;
 
+  /// Whether the account has a verified phone number (false right after a
+  /// username-only signup).
+  final bool hasPhone;
+
+  /// What the server gave this call as a gift (the welcome coins, plus the
+  /// referral bonus on a fresh signup). Differs from [coins], the whole
+  /// balance, when a username-only account adds its first phone number.
+  final int giftCoins;
+
   /// "referral_not_found" if a referral code was supplied at signup but
   /// didn't resolve — signup still succeeded, this is informational only.
   final String? referralWarning;
@@ -47,8 +56,10 @@ class AuthResult {
     required this.username,
     required this.coins,
     required this.isNewUser,
+    this.hasPhone = true,
+    int? giftCoins,
     this.referralWarning,
-  });
+  }) : giftCoins = giftCoins ?? coins;
 }
 
 class AuthRepository {
@@ -64,6 +75,11 @@ class AuthRepository {
   String? get storedUserId => _prefs.getString('user_id');
   String? get storedUsername => _prefs.getString('username');
   int get storedCoins => _prefs.getInt('coins') ?? 0;
+
+  /// False only for an account made with a username alone. A session stored
+  /// before username accounts existed has no flag, and every one of those
+  /// accounts has a phone.
+  bool get storedHasPhone => _prefs.getBool('has_phone') ?? true;
 
   Future<SendOtpResult> sendOtp({required String phone}) async {
     try {
@@ -87,6 +103,17 @@ class AuthRepository {
     required String code,
     String? referralCode,
   }) async {
+    // A signed-in username-only account has the number attached to it, which
+    // the server does by reading this request's token. An expired access token
+    // would read as "nobody" and silently open a second account, so renew it
+    // first.
+    if (!storedHasPhone && hasRefreshToken) {
+      try {
+        await refreshToken();
+      } catch (_) {
+        // The verify call below reports whatever is really wrong.
+      }
+    }
     try {
       final response = await _dio.post(
         ApiEndpoints.verifyOtp,
@@ -105,7 +132,32 @@ class AuthRepository {
         username: data['username'] as String,
         coins: data['coins'] as int? ?? 0,
         isNewUser: data['is_new_user'] as bool? ?? false,
+        hasPhone: data['has_phone'] as bool? ?? true,
+        giftCoins: data['gift_coins'] as int?,
         referralWarning: data['referral_warning'] as String?,
+      );
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Signs a new player up with a username alone (no phone, no code) and
+  /// stores the session. Throws AuthException (`invalid_username`,
+  /// `username_taken`, `too_many_accounts`) or NetworkException.
+  Future<AuthResult> createUsernameAccount(String username) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.usernameAccount,
+        data: {'username': username},
+      );
+      final data = response.data['data'] as Map<String, dynamic>;
+      await _saveSession(data);
+      return AuthResult(
+        userId: data['user_id'] as String,
+        username: data['username'] as String,
+        coins: data['coins'] as int? ?? 0,
+        isNewUser: true,
+        hasPhone: false,
       );
     } on DioException catch (e) {
       throw _mapError(e);
@@ -180,6 +232,8 @@ class AuthRepository {
         'jwt_access_token',
         data['access_token'] as String,
       );
+      final hasPhone = data['has_phone'] as bool?;
+      if (hasPhone != null) await _prefs.setBool('has_phone', hasPhone);
     } on DioException catch (e) {
       throw _mapError(e);
     }
@@ -192,6 +246,7 @@ class AuthRepository {
       _prefs.remove('user_id'),
       _prefs.remove('username'),
       _prefs.remove('coins'),
+      _prefs.remove('has_phone'),
     ]);
   }
 
@@ -202,6 +257,7 @@ class AuthRepository {
       _prefs.setString('user_id', data['user_id'] as String),
       _prefs.setString('username', data['username'] as String),
       _prefs.setInt('coins', data['coins'] as int? ?? 0),
+      _prefs.setBool('has_phone', data['has_phone'] as bool? ?? true),
     ]);
   }
 

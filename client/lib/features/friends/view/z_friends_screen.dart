@@ -18,6 +18,7 @@ import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_ribbon_title.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/auth/view/auth_gate.dart';
 import 'package:wordchain/features/friends/cubit/friends_cubit.dart';
 import 'package:wordchain/features/friends/cubit/invite_code_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
@@ -181,9 +182,9 @@ class _GuestBody extends StatelessWidget {
     return _StateCard(
       child: ZEmptyState(
         title: 'دوستات رو پیدا کن',
-        body: 'ثبت‌نام کن تا دوست اضافه کنی، چالش بفرستی و رقابت کنی!',
-        actionLabel: 'ثبت‌نام رایگان',
-        onAction: () => context.push('/login?return=/friends'),
+        body: 'یه نام کاربری بذار تا دوست اضافه کنی، چالش بفرستی و رقابت کنی!',
+        actionLabel: 'شروع',
+        onAction: () => ensureAccount(context, returnTo: '/friends'),
       ),
     );
   }

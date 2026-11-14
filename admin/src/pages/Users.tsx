@@ -99,7 +99,7 @@ export function Users() {
       className: 'hidden md:table-cell',
       cell: (u) => (
         <span dir="ltr" className="inline-block text-muted" title={u.phone_masked ? 'شمارهٔ کامل فقط برای مالک نمایش داده می‌شود' : undefined}>
-          {toFa(u.phone)}
+          {u.phone ? toFa(u.phone) : 'بدون شماره'}
         </span>
       ),
     },

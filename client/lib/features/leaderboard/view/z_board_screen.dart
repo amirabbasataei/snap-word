@@ -12,6 +12,7 @@ import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/core/widgets/z_ribbon_title.dart';
 import 'package:wordchain/core/widgets/z_state_card.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/auth/view/auth_gate.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/features/leaderboard/cubit/leaderboard_cubit.dart';
@@ -112,9 +113,9 @@ class _GuestBody extends StatelessWidget {
       child: ZStateCard(
         child: ZEmptyState(
           title: 'جدول رو ببین',
-          body: 'برای دیدن جدول امتیازها، ثبت‌نام کن',
-          actionLabel: 'ثبت‌نام رایگان',
-          onAction: () => context.push('/login?return=/leaderboard'),
+          body: 'برای دیدن جدول امتیازها، یه نام کاربری بذار',
+          actionLabel: 'شروع',
+          onAction: () => ensureAccount(context, returnTo: '/leaderboard'),
         ),
       ),
     );

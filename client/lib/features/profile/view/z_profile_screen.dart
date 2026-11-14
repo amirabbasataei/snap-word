@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/services/legal_links.dart';
 import 'package:wordchain/core/services/store_purchase_service.dart';
@@ -18,7 +17,9 @@ import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/z_empty_state.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
+import 'package:go_router/go_router.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/auth/view/auth_gate.dart';
 import 'package:wordchain/features/auth/view/widgets/edit_username_dialog.dart';
 import 'package:wordchain/features/auth/view/widgets/referral_dialog.dart';
 import 'package:wordchain/features/friends/cubit/invite_code_cubit.dart';
@@ -28,6 +29,7 @@ import 'package:wordchain/features/words/view/my_word_reports_dialog.dart';
 import 'package:wordchain/features/words/view/suggest_word_dialog.dart';
 import 'package:wordchain/features/profile/cubit/profile_cubit.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
+import 'package:wordchain/features/profile/view/widgets/logout_without_phone_dialog.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_header.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_invite_card.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_premium_card.dart';
@@ -188,7 +190,8 @@ class _LoadedView extends StatelessWidget {
   static bool _purchasing = false;
 
   /// Runs one purchase and toasts what is worth saying. Returns null when none
-  /// was started (a guest is sent to sign in; another one is still running).
+  /// was started (no phone number yet: the player is sent to give one; another
+  /// one is still running).
   /// [quietSuccess]: the caller already shows the success (the coin shop's own
   /// "coins added" state).
   Future<StorePurchaseResult?> _purchase(
@@ -198,10 +201,8 @@ class _LoadedView extends StatelessWidget {
   }) async {
     trackEvent(AnalyticsEvent.purchaseTap, {'product': productId});
     final profile = context.read<ProfileCubit>();
-    if (getIt<AuthCubit>().isGuest) {
-      context.push('/login?return=/profile');
-      return null;
-    }
+    // Buying is the one thing that needs a phone number (see ensurePhone).
+    if (!ensurePhone(context, returnTo: '/profile')) return null;
     if (_purchasing) return null;
     _purchasing = true;
     if (!quietSuccess) {
@@ -231,6 +232,19 @@ class _LoadedView extends StatelessWidget {
       );
     }
     return result;
+  }
+
+  Future<void> _logout(BuildContext context) async {
+    final auth = getIt<AuthCubit>().state;
+    if (auth is AuthAuthenticated && !auth.hasPhone) {
+      final choice = await showLogoutWithoutPhoneDialog(context);
+      if (choice == null || !context.mounted) return;
+      if (choice == LogoutWithoutPhoneChoice.addPhone) {
+        context.push('/login?return=/profile');
+        return;
+      }
+    }
+    await getIt<AuthCubit>().logout();
   }
 
   void _pickAvatar(BuildContext context) {
@@ -345,9 +359,10 @@ class _LoadedView extends StatelessWidget {
                     mascotSize: 80,
                     title: 'پیشرفتت رو ذخیره کن',
                     body:
-                        'ثبت‌نام کن تا پیشرفتت ذخیره بشه و آیتم‌های بیشتری باز بشه.',
-                    actionLabel: 'ثبت‌نام رایگان',
-                    onAction: () => context.push('/login?return=/profile'),
+                        'یه نام کاربری بذار تا پیشرفتت ذخیره بشه و آیتم‌های بیشتری باز بشه.',
+                    actionLabel: 'شروع',
+                    onAction:
+                        () => ensureAccount(context, returnTo: '/profile'),
                   ),
                 ),
               ),
@@ -372,7 +387,11 @@ class _LoadedView extends StatelessWidget {
                     onToggleTheme: () => getIt<ThemeCubit>().toggle(brightness),
                     signedIn: signedIn,
                     onRedeem: () => showReferralDialog(context),
-                    onLogout: () => getIt<AuthCubit>().logout(),
+                    onAddPhone:
+                        auth is AuthAuthenticated && !auth.hasPhone
+                            ? () => context.push('/login?return=/profile')
+                            : null,
+                    onLogout: () => _logout(context),
                     onTerms: () => openLegalDoc(context, LegalDoc.terms),
                     onPrivacy: () => openLegalDoc(context, LegalDoc.privacy),
                   );

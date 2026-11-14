@@ -12,6 +12,7 @@ import 'package:wordchain/core/widgets/z_hud_coin_pill.dart';
 import 'package:wordchain/core/widgets/z_ribbon_title.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/auth/view/auth_gate.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
@@ -224,9 +225,9 @@ class _Top extends StatelessWidget {
   }
 
   void _find(BuildContext context) {
-    // Direct navigation only: Home sends a guest to /login?return=/lobby.
+    // Direct navigation only: Home asks a guest for a username before this.
     if (guest) {
-      context.push('/login?return=/lobby');
+      _createAccount(context);
       return;
     }
     context.read<LobbyCubit>().startSearch(_LobbyView._mode);
@@ -281,11 +282,17 @@ class _Friends extends StatelessWidget {
         onNoticeAction: switch (notice) {
           LobbyFriendsNotice.error =>
             () => context.read<LobbyPlayersCubit>().load(),
-          LobbyFriendsNotice.guest =>
-            () => context.push('/login?return=/lobby'),
+          LobbyFriendsNotice.guest => () => _createAccount(context),
           _ => () => context.go('/friends'),
         },
       ),
     );
   }
+}
+
+/// Asks a guest for a username, then reopens the lobby as a signed-in player
+/// (it decided what to load while they were still a guest).
+Future<void> _createAccount(BuildContext context) async {
+  if (!await ensureAccount(context, returnTo: '/lobby')) return;
+  if (context.mounted) context.pushReplacement('/lobby');
 }

@@ -40,6 +40,7 @@ class AuthCubit extends Cubit<AuthState> {
             userId: userId,
             username: username,
             coins: _repo.storedCoins,
+            hasPhone: _repo.storedHasPhone,
           ),
         );
         unawaited(_syncService.sync());
@@ -57,6 +58,7 @@ class AuthCubit extends Cubit<AuthState> {
             userId: userId,
             username: username,
             coins: _repo.storedCoins,
+            hasPhone: _repo.storedHasPhone,
           ),
         );
         unawaited(_syncService.sync());
@@ -95,12 +97,32 @@ class AuthCubit extends Cubit<AuthState> {
         userId: result.userId,
         username: result.username,
         coins: result.coins,
+        hasPhone: result.hasPhone,
       ),
     );
     unawaited(_syncService.sync());
     // `identify` goes out with the fresh token, so the server links this
     // install (and the guest history before signup) to the account.
     trackEvent(result.isNewUser ? AnalyticsEvent.signup : AnalyticsEvent.login);
+    trackEvent(AnalyticsEvent.identify);
+    flushAnalytics();
+    return result;
+  }
+
+  /// Signs a new player up with a username alone and signs them in. Throws
+  /// AuthException / NetworkException so the dialog can show the reason.
+  Future<AuthResult> createUsernameAccount(String username) async {
+    final result = await _repo.createUsernameAccount(username);
+    emit(
+      AuthAuthenticated(
+        userId: result.userId,
+        username: result.username,
+        coins: result.coins,
+        hasPhone: false,
+      ),
+    );
+    unawaited(_syncService.sync());
+    trackEvent(AnalyticsEvent.signup);
     trackEvent(AnalyticsEvent.identify);
     flushAnalytics();
     return result;

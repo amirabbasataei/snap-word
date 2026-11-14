@@ -118,7 +118,18 @@ class ReferralTeaser extends StatelessWidget {
 class GuestOption extends StatelessWidget {
   final VoidCallback onTap;
 
-  const GuestOption({super.key, required this.onTap});
+  /// The button text and the line under it. A signed-in username-only account
+  /// reaching this page to add a number is no guest: it gets «بعداً» and no
+  /// caption.
+  final String label;
+  final String? caption;
+
+  const GuestOption({
+    super.key,
+    required this.onTap,
+    this.label = 'فعلاً مهمان می‌مونم',
+    this.caption = 'امتیاز مهمان فقط روی این گوشی می‌مونه',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +142,7 @@ class GuestOption extends StatelessWidget {
           ChunkyPressable(
             depth: ZGame.depthSm,
             onTap: onTap,
-            semanticLabel: 'فعلاً مهمان می‌مونم',
+            semanticLabel: label,
             builder:
                 (context, depth, _) => ChunkyBox(
                   fill: z.surface,
@@ -144,7 +155,7 @@ class GuestOption extends StatelessWidget {
                     widthFactor: 1,
                     child: ExcludeSemantics(
                       child: Text(
-                        'فعلاً مهمان می‌مونم',
+                        label,
                         style: ZTypography.button.copyWith(
                           fontSize: 14,
                           height: 1,
@@ -155,17 +166,19 @@ class GuestOption extends StatelessWidget {
                   ),
                 ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            'امتیاز مهمان فقط روی این گوشی می‌مونه',
-            textAlign: TextAlign.center,
-            style: ZTypography.metaLabel.copyWith(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              height: 1.8,
-              color: z.ink,
+          if (caption != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              caption!,
+              textAlign: TextAlign.center,
+              style: ZTypography.metaLabel.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.8,
+                color: z.ink,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

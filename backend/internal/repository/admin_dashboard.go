@@ -69,9 +69,9 @@ func (r *AdminRepository) DashboardCounts(ctx context.Context, now time.Time) (*
 
 	q := `WITH ` + matchKindCTE + `
 SELECT
-  (SELECT count(*) FROM users WHERE phone_verified_at IS NOT NULL AND id <> $4),
-  (SELECT count(*) FROM users WHERE phone_verified_at >= $1 AND id <> $4),
-  (SELECT count(*) FROM users WHERE phone_verified_at >= $2 AND id <> $4),
+  (SELECT count(*) FROM users WHERE signed_up_at IS NOT NULL AND id <> $4),
+  (SELECT count(*) FROM users WHERE signed_up_at >= $1 AND id <> $4),
+  (SELECT count(*) FROM users WHERE signed_up_at >= $2 AND id <> $4),
   (SELECT count(*) FROM users WHERE premium_until > $3),
   (SELECT COALESCE(SUM(coins), 0) FROM users WHERE id <> $4),
   (SELECT count(*) FROM match_kind WHERE at >= $1 AND kind = 'solo'),
@@ -102,8 +102,8 @@ func (r *AdminRepository) DashboardTimeseries(ctx context.Context, from, to time
 ),
 ` + matchKindCTE + `,
 signups AS (
-  SELECT ` + fmt.Sprintf(iranDay, "phone_verified_at") + ` AS day, count(*) AS n
-  FROM users WHERE phone_verified_at IS NOT NULL AND id <> $3 GROUP BY 1
+  SELECT ` + fmt.Sprintf(iranDay, "signed_up_at") + ` AS day, count(*) AS n
+  FROM users WHERE signed_up_at IS NOT NULL AND id <> $3 GROUP BY 1
 ),
 matches_by_day AS (
   SELECT ` + fmt.Sprintf(iranDay, "at") + ` AS day,
