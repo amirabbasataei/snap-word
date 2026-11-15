@@ -45,7 +45,7 @@ type LeagueEdition struct {
 	ReminderMinutesBefore int
 	DrawMinutesBefore     int
 	PrizeChampionCoins    int
-	PrizeChampionToman    int
+	PrizeChampionDataGB   int
 	PrizeFinalistCoins    int
 	PrizeSemiCoins        int
 	PrizeSemiBadge        bool
@@ -110,13 +110,13 @@ func (m LeagueMatch) Ready() bool { return m.SlotA != "" && m.SlotB != "" }
 
 // LeaguePrize is one row of league_prizes.
 type LeaguePrize struct {
-	EditionID   string
-	UserID      string
-	Tier        string
-	Coins       int
-	ChargeToman int
-	Badge       bool
-	Claimed     bool
+	EditionID string
+	UserID    string
+	Tier      string
+	Coins     int
+	DataGB    int
+	Badge     bool
+	Claimed   bool
 }
 
 // LeagueEditionInput is what an admin sets on an edition.
@@ -129,7 +129,7 @@ type LeagueEditionInput struct {
 	ReminderMinutesBefore int
 	DrawMinutesBefore     int
 	PrizeChampionCoins    int
-	PrizeChampionToman    int
+	PrizeChampionDataGB   int
 	PrizeFinalistCoins    int
 	PrizeSemiCoins        int
 	PrizeSemiBadge        bool
@@ -146,14 +146,14 @@ func NewLeagueRepository(db *sql.DB) *LeagueRepository { return &LeagueRepositor
 
 const leagueEditionColumns = `id, title, starts_at, registration_opens_at, capacity, round_minutes,
 	no_show_minutes, reminder_minutes_before, draw_minutes_before, prize_champion_coins,
-	prize_champion_toman, prize_finalist_coins, prize_semi_coins, prize_semi_badge, state,
+	prize_champion_data_gb, prize_finalist_coins, prize_semi_coins, prize_semi_badge, state,
 	drawn_at, finished_at, COALESCE(champion_id::text, ''), reminded_round, created_by, created_at`
 
 func scanLeagueEdition(row interface{ Scan(...any) error }) (*LeagueEdition, error) {
 	var e LeagueEdition
 	err := row.Scan(&e.ID, &e.Title, &e.StartsAt, &e.RegistrationOpensAt, &e.Capacity, &e.RoundMinutes,
 		&e.NoShowMinutes, &e.ReminderMinutesBefore, &e.DrawMinutesBefore, &e.PrizeChampionCoins,
-		&e.PrizeChampionToman, &e.PrizeFinalistCoins, &e.PrizeSemiCoins, &e.PrizeSemiBadge, &e.State,
+		&e.PrizeChampionDataGB, &e.PrizeFinalistCoins, &e.PrizeSemiCoins, &e.PrizeSemiBadge, &e.State,
 		&e.DrawnAt, &e.FinishedAt, &e.ChampionID, &e.RemindedRound, &e.CreatedBy, &e.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrLeagueNotFound
@@ -164,13 +164,13 @@ func scanLeagueEdition(row interface{ Scan(...any) error }) (*LeagueEdition, err
 func (r *LeagueRepository) CreateEdition(ctx context.Context, in LeagueEditionInput, createdBy string) (*LeagueEdition, error) {
 	const q = `INSERT INTO league_editions
 		(title, starts_at, registration_opens_at, round_minutes, no_show_minutes, reminder_minutes_before,
-		 draw_minutes_before, prize_champion_coins, prize_champion_toman, prize_finalist_coins,
+		 draw_minutes_before, prize_champion_coins, prize_champion_data_gb, prize_finalist_coins,
 		 prize_semi_coins, prize_semi_badge, created_by)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		RETURNING ` + leagueEditionColumns
 	e, err := scanLeagueEdition(r.db.QueryRowContext(ctx, q, in.Title, in.StartsAt, in.RegistrationOpensAt,
 		in.RoundMinutes, in.NoShowMinutes, in.ReminderMinutesBefore, in.DrawMinutesBefore,
-		in.PrizeChampionCoins, in.PrizeChampionToman, in.PrizeFinalistCoins, in.PrizeSemiCoins,
+		in.PrizeChampionCoins, in.PrizeChampionDataGB, in.PrizeFinalistCoins, in.PrizeSemiCoins,
 		in.PrizeSemiBadge, createdBy))
 	if err != nil {
 		return nil, fmt.Errorf("LeagueRepository.CreateEdition: %w", err)
@@ -182,13 +182,13 @@ func (r *LeagueRepository) CreateEdition(ctx context.Context, in LeagueEditionIn
 func (r *LeagueRepository) UpdateEdition(ctx context.Context, id string, in LeagueEditionInput) (*LeagueEdition, error) {
 	const q = `UPDATE league_editions SET title=$2, starts_at=$3, registration_opens_at=$4, round_minutes=$5,
 		no_show_minutes=$6, reminder_minutes_before=$7, draw_minutes_before=$8, prize_champion_coins=$9,
-		prize_champion_toman=$10, prize_finalist_coins=$11, prize_semi_coins=$12, prize_semi_badge=$13,
+		prize_champion_data_gb=$10, prize_finalist_coins=$11, prize_semi_coins=$12, prize_semi_badge=$13,
 		updated_at=now()
 		WHERE id=$1 AND state='scheduled'
 		RETURNING ` + leagueEditionColumns
 	e, err := scanLeagueEdition(r.db.QueryRowContext(ctx, q, id, in.Title, in.StartsAt, in.RegistrationOpensAt,
 		in.RoundMinutes, in.NoShowMinutes, in.ReminderMinutesBefore, in.DrawMinutesBefore,
-		in.PrizeChampionCoins, in.PrizeChampionToman, in.PrizeFinalistCoins, in.PrizeSemiCoins, in.PrizeSemiBadge))
+		in.PrizeChampionCoins, in.PrizeChampionDataGB, in.PrizeFinalistCoins, in.PrizeSemiCoins, in.PrizeSemiBadge))
 	if errors.Is(err, ErrLeagueNotFound) {
 		// Either no such edition or it is no longer editable.
 		if _, gerr := r.GetEdition(ctx, id); gerr == nil {
@@ -709,7 +709,7 @@ func (r *LeagueRepository) ApplyResult(ctx context.Context, in ResultInput, now 
 		}
 		out.Prizes = []LeaguePrize{
 			{EditionID: in.EditionID, UserID: in.WinnerID, Tier: LeagueTierChampion,
-				Coins: e.PrizeChampionCoins, ChargeToman: e.PrizeChampionToman, Badge: true},
+				Coins: e.PrizeChampionCoins, DataGB: e.PrizeChampionDataGB, Badge: true},
 			{EditionID: in.EditionID, UserID: finalist, Tier: LeagueTierFinalist, Coins: e.PrizeFinalistCoins},
 		}
 		semis, err := tx.QueryContext(ctx, `
@@ -730,9 +730,9 @@ func (r *LeagueRepository) ApplyResult(ctx context.Context, in ResultInput, now 
 		semis.Close()
 		for _, p := range out.Prizes {
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO league_prizes (edition_id, user_id, tier, coins, charge_toman, badge)
+				INSERT INTO league_prizes (edition_id, user_id, tier, coins, data_gb, badge)
 				VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
-				p.EditionID, p.UserID, p.Tier, p.Coins, p.ChargeToman, p.Badge); err != nil {
+				p.EditionID, p.UserID, p.Tier, p.Coins, p.DataGB, p.Badge); err != nil {
 				return err
 			}
 		}
@@ -750,9 +750,9 @@ func (r *LeagueRepository) Prize(ctx context.Context, editionID, userID string) 
 	}
 	var p LeaguePrize
 	err := r.db.QueryRowContext(ctx, `
-		SELECT edition_id::text, user_id::text, tier, coins, charge_toman, badge, claimed_at IS NOT NULL
+		SELECT edition_id::text, user_id::text, tier, coins, data_gb, badge, claimed_at IS NOT NULL
 		FROM league_prizes WHERE edition_id=$1 AND user_id=$2`, editionID, userID).
-		Scan(&p.EditionID, &p.UserID, &p.Tier, &p.Coins, &p.ChargeToman, &p.Badge, &p.Claimed)
+		Scan(&p.EditionID, &p.UserID, &p.Tier, &p.Coins, &p.DataGB, &p.Badge, &p.Claimed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -790,7 +790,7 @@ func (r *LeagueRepository) ClaimPrize(ctx context.Context, editionID, userID str
 // crash between creating them and creating the inbox rows.
 func (r *LeagueRepository) UnsettledPrizes(ctx context.Context) ([]LeaguePrize, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT edition_id::text, user_id::text, tier, coins, charge_toman, badge, FALSE
+		SELECT edition_id::text, user_id::text, tier, coins, data_gb, badge, FALSE
 		FROM league_prizes WHERE claimed_at IS NULL AND tier <> 'champion'`)
 	if err != nil {
 		return nil, fmt.Errorf("LeagueRepository.UnsettledPrizes: %w", err)
@@ -799,7 +799,7 @@ func (r *LeagueRepository) UnsettledPrizes(ctx context.Context) ([]LeaguePrize, 
 	var out []LeaguePrize
 	for rows.Next() {
 		var p LeaguePrize
-		if err := rows.Scan(&p.EditionID, &p.UserID, &p.Tier, &p.Coins, &p.ChargeToman, &p.Badge, &p.Claimed); err != nil {
+		if err := rows.Scan(&p.EditionID, &p.UserID, &p.Tier, &p.Coins, &p.DataGB, &p.Badge, &p.Claimed); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -925,25 +925,25 @@ func (r *LeagueRepository) AdminEntries(ctx context.Context, editionID string) (
 }
 
 // LeagueAdminPrize is a prize with the winner's identity and the state of the
-// by-hand phone top-up.
+// by-hand data package.
 type LeagueAdminPrize struct {
-	UserID      string
-	Username    string
-	Phone       string
-	Tier        string
-	Coins       int
-	ChargeToman int
-	Badge       bool
-	Claimed     bool
-	TomanPaidAt *time.Time
-	TomanPaidBy string
+	UserID     string
+	Username   string
+	Phone      string
+	Tier       string
+	Coins      int
+	DataGB     int
+	Badge      bool
+	Claimed    bool
+	DataPaidAt *time.Time
+	DataPaidBy string
 }
 
 // AdminPrizes lists an edition's prizes, champion first.
 func (r *LeagueRepository) AdminPrizes(ctx context.Context, editionID string) ([]LeagueAdminPrize, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT p.user_id::text, COALESCE(u.username,''), COALESCE(u.phone,''), p.tier, p.coins, p.charge_toman,
-		       p.badge, p.claimed_at IS NOT NULL, p.toman_paid_at, p.toman_paid_by
+		SELECT p.user_id::text, COALESCE(u.username,''), COALESCE(u.phone,''), p.tier, p.coins, p.data_gb,
+		       p.badge, p.claimed_at IS NOT NULL, p.data_paid_at, p.data_paid_by
 		FROM league_prizes p JOIN users u ON u.id = p.user_id
 		WHERE p.edition_id=$1
 		ORDER BY CASE p.tier WHEN 'champion' THEN 0 WHEN 'finalist' THEN 1 ELSE 2 END, u.username`, editionID)
@@ -954,8 +954,8 @@ func (r *LeagueRepository) AdminPrizes(ctx context.Context, editionID string) ([
 	out := []LeagueAdminPrize{}
 	for rows.Next() {
 		var p LeagueAdminPrize
-		if err := rows.Scan(&p.UserID, &p.Username, &p.Phone, &p.Tier, &p.Coins, &p.ChargeToman,
-			&p.Badge, &p.Claimed, &p.TomanPaidAt, &p.TomanPaidBy); err != nil {
+		if err := rows.Scan(&p.UserID, &p.Username, &p.Phone, &p.Tier, &p.Coins, &p.DataGB,
+			&p.Badge, &p.Claimed, &p.DataPaidAt, &p.DataPaidBy); err != nil {
 			return nil, fmt.Errorf("scan league prize: %w", err)
 		}
 		out = append(out, p)
@@ -963,22 +963,22 @@ func (r *LeagueRepository) AdminPrizes(ctx context.Context, editionID string) ([
 	return out, rows.Err()
 }
 
-// MarkTomanPaid records that a prize's phone top-up was paid by hand. The
+// MarkDataPaid records that a prize's data package was sent by hand. The
 // first call stamps it; a repeat changes nothing. ErrLeagueNotFound when the
-// player has no prize with a top-up in that edition.
-func (r *LeagueRepository) MarkTomanPaid(ctx context.Context, editionID, userID, paidBy string) (*LeagueAdminPrize, error) {
+// player has no prize with a data package in that edition.
+func (r *LeagueRepository) MarkDataPaid(ctx context.Context, editionID, userID, paidBy string) (*LeagueAdminPrize, error) {
 	_, err := r.db.ExecContext(ctx, `
-		UPDATE league_prizes SET toman_paid_at = now(), toman_paid_by = $3
-		WHERE edition_id=$1 AND user_id=$2 AND charge_toman > 0 AND toman_paid_at IS NULL`, editionID, userID, paidBy)
+		UPDATE league_prizes SET data_paid_at = now(), data_paid_by = $3
+		WHERE edition_id=$1 AND user_id=$2 AND data_gb > 0 AND data_paid_at IS NULL`, editionID, userID, paidBy)
 	if err != nil {
-		return nil, fmt.Errorf("LeagueRepository.MarkTomanPaid: %w", err)
+		return nil, fmt.Errorf("LeagueRepository.MarkDataPaid: %w", err)
 	}
 	ps, err := r.AdminPrizes(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
 	for i := range ps {
-		if ps[i].UserID == userID && ps[i].ChargeToman > 0 {
+		if ps[i].UserID == userID && ps[i].DataGB > 0 {
 			return &ps[i], nil
 		}
 	}

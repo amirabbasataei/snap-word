@@ -142,10 +142,10 @@ type LeagueRoundInfoView struct {
 }
 
 type LeaguePrizeView struct {
-	Tier        string `json:"tier"`
-	Coins       int    `json:"coins"`
-	ChargeToman *int   `json:"charge_toman,omitempty"`
-	Badge       bool   `json:"badge"`
+	Tier   string `json:"tier"`
+	Coins  int    `json:"coins"`
+	DataGB *int   `json:"data_gb,omitempty"`
+	Badge  bool   `json:"badge"`
 }
 
 type LeagueEditionView struct {
@@ -227,9 +227,9 @@ func initialOf(name string) string {
 
 func prizeViews(e *repository.LeagueEdition) []LeaguePrizeView {
 	champ := LeaguePrizeView{Tier: repository.LeagueTierChampion, Coins: e.PrizeChampionCoins, Badge: true}
-	if e.PrizeChampionToman > 0 {
-		t := e.PrizeChampionToman
-		champ.ChargeToman = &t
+	if e.PrizeChampionDataGB > 0 {
+		t := e.PrizeChampionDataGB
+		champ.DataGB = &t
 	}
 	return []LeaguePrizeView{
 		champ,
@@ -541,7 +541,7 @@ func (s *LeagueService) JoinMyMatch(ctx context.Context, userID string) (string,
 	return mine.RoomID, nil
 }
 
-// ClaimPrize pays the caller's prize (coins; the champion's phone top-up is
+// ClaimPrize pays the caller's prize (coins; the champion's data package is
 // paid by hand from the admin list). Idempotent: a second claim changes
 // nothing and returns the bracket.
 func (s *LeagueService) ClaimPrize(ctx context.Context, userID string) (*LeagueBracketView, error) {
@@ -832,7 +832,7 @@ type LeagueEditionInput struct {
 	ReminderMinutesBefore *int       `json:"reminder_minutes_before"`
 	DrawMinutesBefore     *int       `json:"draw_minutes_before"`
 	PrizeChampionCoins    *int       `json:"prize_champion_coins"`
-	PrizeChampionToman    *int       `json:"prize_champion_toman"`
+	PrizeChampionDataGB   *int       `json:"prize_champion_data_gb"`
 	PrizeFinalistCoins    *int       `json:"prize_finalist_coins"`
 	PrizeSemiCoins        *int       `json:"prize_semi_coins"`
 	PrizeSemiBadge        *bool      `json:"prize_semi_badge"`
@@ -856,7 +856,7 @@ func (in LeagueEditionInput) toRepo() (repository.LeagueEditionInput, error) {
 		ReminderMinutesBefore: orInt(in.ReminderMinutesBefore, 10),
 		DrawMinutesBefore:     orInt(in.DrawMinutesBefore, 5),
 		PrizeChampionCoins:    orInt(in.PrizeChampionCoins, 1000),
-		PrizeChampionToman:    orInt(in.PrizeChampionToman, 0),
+		PrizeChampionDataGB:   orInt(in.PrizeChampionDataGB, 30),
 		PrizeFinalistCoins:    orInt(in.PrizeFinalistCoins, 500),
 		PrizeSemiCoins:        orInt(in.PrizeSemiCoins, 200),
 		PrizeSemiBadge:        in.PrizeSemiBadge == nil || *in.PrizeSemiBadge,
@@ -867,7 +867,7 @@ func (in LeagueEditionInput) toRepo() (repository.LeagueEditionInput, error) {
 		out.RoundMinutes < leagueMinRoundMinutes || out.RoundMinutes > 240,
 		out.NoShowMinutes < 1 || out.NoShowMinutes >= out.RoundMinutes,
 		out.ReminderMinutesBefore < 0, out.DrawMinutesBefore < 0,
-		out.PrizeChampionCoins < 0, out.PrizeChampionToman < 0,
+		out.PrizeChampionCoins < 0, out.PrizeChampionDataGB < 0,
 		out.PrizeFinalistCoins < 0, out.PrizeSemiCoins < 0,
 		out.RegistrationOpensAt != nil && !out.RegistrationOpensAt.Before(in.StartsAt):
 		return out, ErrInvalidLeague
@@ -888,7 +888,7 @@ type LeagueAdminView struct {
 	ReminderMinutesBefore int        `json:"reminder_minutes_before"`
 	DrawMinutesBefore     int        `json:"draw_minutes_before"`
 	PrizeChampionCoins    int        `json:"prize_champion_coins"`
-	PrizeChampionToman    int        `json:"prize_champion_toman"`
+	PrizeChampionDataGB   int        `json:"prize_champion_data_gb"`
 	PrizeFinalistCoins    int        `json:"prize_finalist_coins"`
 	PrizeSemiCoins        int        `json:"prize_semi_coins"`
 	PrizeSemiBadge        bool       `json:"prize_semi_badge"`
@@ -896,8 +896,8 @@ type LeagueAdminView struct {
 	Waiting               int        `json:"waiting"`
 	ChampionID            string     `json:"champion_id,omitempty"`
 	ChampionUsername      string     `json:"champion_username,omitempty"`
-	// ChampionTomanPending: the champion's phone top-up is not yet recorded as paid.
-	ChampionTomanPending bool `json:"champion_toman_pending"`
+	// ChampionDataPending: the champion's data package is not yet recorded as paid.
+	ChampionDataPending bool `json:"champion_data_pending"`
 }
 
 func (s *LeagueService) adminView(ctx context.Context, e repository.LeagueEdition) LeagueAdminView {
@@ -906,7 +906,7 @@ func (s *LeagueService) adminView(ctx context.Context, e repository.LeagueEditio
 		RegistrationOpensAt: e.RegistrationOpensAt, RoundMinutes: e.RoundMinutes,
 		NoShowMinutes: e.NoShowMinutes, ReminderMinutesBefore: e.ReminderMinutesBefore,
 		DrawMinutesBefore: e.DrawMinutesBefore, PrizeChampionCoins: e.PrizeChampionCoins,
-		PrizeChampionToman: e.PrizeChampionToman, PrizeFinalistCoins: e.PrizeFinalistCoins,
+		PrizeChampionDataGB: e.PrizeChampionDataGB, PrizeFinalistCoins: e.PrizeFinalistCoins,
 		PrizeSemiCoins: e.PrizeSemiCoins, PrizeSemiBadge: e.PrizeSemiBadge, ChampionID: e.ChampionID,
 	}
 	if seats, err := s.repo.Seats(ctx, e.ID); err == nil {
@@ -917,12 +917,12 @@ func (s *LeagueService) adminView(ctx context.Context, e repository.LeagueEditio
 		if names, err := s.users.GetUsernames(ctx, []string{e.ChampionID}); err == nil {
 			v.ChampionUsername = names[e.ChampionID]
 		}
-		if e.PrizeChampionToman > 0 {
+		if e.PrizeChampionDataGB > 0 {
 			// Pending until an admin records the by-hand payment.
 			if ps, err := s.repo.AdminPrizes(ctx, e.ID); err == nil {
 				for _, p := range ps {
 					if p.Tier == repository.LeagueTierChampion {
-						v.ChampionTomanPending = p.TomanPaidAt == nil
+						v.ChampionDataPending = p.DataPaidAt == nil
 					}
 				}
 			}
@@ -1052,16 +1052,16 @@ type LeagueAdminRound struct {
 }
 
 type LeagueAdminPrize struct {
-	UserID      string     `json:"user_id"`
-	Username    string     `json:"username"`
-	Phone       string     `json:"phone"`
-	Tier        string     `json:"tier"`
-	Coins       int        `json:"coins"`
-	ChargeToman int        `json:"charge_toman"`
-	Badge       bool       `json:"badge"`
-	Claimed     bool       `json:"claimed"`
-	TomanPaidAt *time.Time `json:"toman_paid_at,omitempty"`
-	TomanPaidBy string     `json:"toman_paid_by,omitempty"`
+	UserID     string     `json:"user_id"`
+	Username   string     `json:"username"`
+	Phone      string     `json:"phone"`
+	Tier       string     `json:"tier"`
+	Coins      int        `json:"coins"`
+	DataGB     int        `json:"data_gb"`
+	Badge      bool       `json:"badge"`
+	Claimed    bool       `json:"claimed"`
+	DataPaidAt *time.Time `json:"data_paid_at,omitempty"`
+	DataPaidBy string     `json:"data_paid_by,omitempty"`
 }
 
 // LeagueAdminDetail is everything the admin sees on one edition's page.
@@ -1178,8 +1178,8 @@ func (s *LeagueService) AdminGet(ctx context.Context, id string) (*LeagueAdminDe
 	return d, nil
 }
 
-// AdminMarkTomanPaid records that the player's phone top-up was paid by hand.
-func (s *LeagueService) AdminMarkTomanPaid(ctx context.Context, actor AuditActor, editionID, userID, reason string) (*LeagueAdminPrize, error) {
+// AdminMarkDataPaid records that the player's data package was sent by hand.
+func (s *LeagueService) AdminMarkDataPaid(ctx context.Context, actor AuditActor, editionID, userID, reason string) (*LeagueAdminPrize, error) {
 	reason, err := ReasonFor(actor, reason)
 	if err != nil {
 		return nil, err
@@ -1187,12 +1187,12 @@ func (s *LeagueService) AdminMarkTomanPaid(ctx context.Context, actor AuditActor
 	if !validEditionID(editionID) || !validEditionID(userID) {
 		return nil, repository.ErrLeagueNotFound
 	}
-	p, err := s.repo.MarkTomanPaid(ctx, editionID, userID, actor.Name)
+	p, err := s.repo.MarkDataPaid(ctx, editionID, userID, actor.Name)
 	if err != nil {
 		return nil, err
 	}
-	s.audit.LogRecord(ctx, actor, "league.toman_paid", leagueTarget(editionID),
-		map[string]any{"reason": reason, "user_id": userID, "toman": p.ChargeToman})
+	s.audit.LogRecord(ctx, actor, "league.data_paid", leagueTarget(editionID),
+		map[string]any{"reason": reason, "user_id": userID, "data_gb": p.DataGB})
 	v := LeagueAdminPrize(*p)
 	return &v, nil
 }

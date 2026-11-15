@@ -45,8 +45,8 @@ export const RESULT_LABEL: Record<LeagueResult, string> = {
   timeout: 'پایان زمان دور',
 }
 
-export function toman(n: number): string {
-  return `${formatNumber(n)} تومان`
+export function dataPackage(gb: number): string {
+  return `بستهٔ اینترنت ${formatNumber(gb)} گیگابایتی`
 }
 
 /** Fields as the dialog holds them: strings, so a half-typed number is not lost. */
@@ -59,7 +59,7 @@ interface Draft {
   reminder: string
   draw: string
   champCoins: string
-  champToman: string
+  champData: string
   finalistCoins: string
   semiCoins: string
   semiBadge: boolean
@@ -76,7 +76,7 @@ function draftOf(e: LeagueEdition | null): Draft {
     reminder: n(e?.reminder_minutes_before ?? LEAGUE_DEFAULTS.reminder_minutes_before),
     draw: n(e?.draw_minutes_before ?? LEAGUE_DEFAULTS.draw_minutes_before),
     champCoins: n(e?.prize_champion_coins ?? LEAGUE_DEFAULTS.prize_champion_coins),
-    champToman: n(e?.prize_champion_toman ?? LEAGUE_DEFAULTS.prize_champion_toman),
+    champData: n(e?.prize_champion_data_gb ?? LEAGUE_DEFAULTS.prize_champion_data_gb),
     finalistCoins: n(e?.prize_finalist_coins ?? LEAGUE_DEFAULTS.prize_finalist_coins),
     semiCoins: n(e?.prize_semi_coins ?? LEAGUE_DEFAULTS.prize_semi_coins),
     semiBadge: e?.prize_semi_badge ?? LEAGUE_DEFAULTS.prize_semi_badge,
@@ -112,11 +112,11 @@ export function checkDraft(d: Draft, creating: boolean, now = Date.now()): { fie
   if (Number.isNaN(reminder)) errors.reminder = 'عددی صحیح و غیرمنفی.'
   if (Number.isNaN(draw)) errors.draw = 'عددی صحیح و غیرمنفی.'
   const champCoins = whole(d.champCoins)
-  const champToman = whole(d.champToman)
+  const champData = whole(d.champData)
   const finalistCoins = whole(d.finalistCoins)
   const semiCoins = whole(d.semiCoins)
   if (Number.isNaN(champCoins)) errors.champCoins = 'عددی صحیح و غیرمنفی.'
-  if (Number.isNaN(champToman)) errors.champToman = 'عددی صحیح و غیرمنفی.'
+  if (Number.isNaN(champData)) errors.champData = 'عددی صحیح و غیرمنفی.'
   if (Number.isNaN(finalistCoins)) errors.finalistCoins = 'عددی صحیح و غیرمنفی.'
   if (Number.isNaN(semiCoins)) errors.semiCoins = 'عددی صحیح و غیرمنفی.'
   if (Object.keys(errors).length > 0 || !startsIso) return { errors }
@@ -125,7 +125,7 @@ export function checkDraft(d: Draft, creating: boolean, now = Date.now()): { fie
     fields: {
       title, starts_at: startsIso, registration_opens_at: opensIso,
       round_minutes: round, no_show_minutes: noShow, reminder_minutes_before: reminder, draw_minutes_before: draw,
-      prize_champion_coins: champCoins, prize_champion_toman: champToman,
+      prize_champion_coins: champCoins, prize_champion_data_gb: champData,
       prize_finalist_coins: finalistCoins, prize_semi_coins: semiCoins, prize_semi_badge: d.semiBadge,
     },
   }
@@ -220,7 +220,7 @@ export function LeagueFormDialog({
         <legend className="px-1 text-sm font-medium text-text">جایزه‌ها</legend>
         <div className="grid grid-cols-2 gap-3">
           {num('champCoins', 'قهرمان (سکه)')}
-          {num('champToman', 'قهرمان (شارژ، تومان)', '۰ = بدون شارژ. دستی پرداخت می‌شود.')}
+          {num('champData', 'قهرمان (بستهٔ اینترنت، گیگابایت)', '۰ = بدون بسته. دستی ارسال می‌شود.')}
           {num('finalistCoins', 'نایب‌قهرمان (سکه)')}
           {num('semiCoins', 'هر نیمه‌نهایی (سکه)')}
         </div>

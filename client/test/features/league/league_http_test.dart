@@ -69,7 +69,7 @@ const _edition = {
     {'kind': 'final', 'starts_at': '2030-01-04T22:30:00Z', 'match_count': 1},
   ],
   'prizes': [
-    {'tier': 'champion', 'coins': 1000, 'charge_toman': 100000, 'badge': true},
+    {'tier': 'champion', 'coins': 1000, 'data_gb': 30, 'badge': true},
     {'tier': 'finalist', 'coins': 500, 'badge': false},
     {'tier': 'semi_finalist', 'coins': 200, 'badge': true},
   ],
@@ -119,7 +119,7 @@ Map<String, Object?> _bracket() => {
   'champion_prize': {
     'tier': 'champion',
     'coins': 1000,
-    'charge_toman': 100000,
+    'data_gb': 30,
     'badge': true,
   },
   'prize_claimed': true,
@@ -144,7 +144,7 @@ void main() {
     final e = r.edition;
     expect(e.startsAt.toUtc(), DateTime.utc(2030, 1, 4, 21));
     expect(e.rounds.map((x) => x.kind), LeagueRoundKind.values);
-    expect(e.prizes.first.chargeToman, 100000);
+    expect(e.prizes.first.dataGb, 30);
     expect(e.prizes[2].tier, LeaguePrizeTier.semiFinalist);
     expect(e.freeEntry, isTrue);
   });

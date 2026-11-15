@@ -38,8 +38,8 @@ class LeaguePrize extends Equatable {
   final LeaguePrizeTier tier;
   final int coins;
 
-  /// Phone top-up in Toman (champion only today), e.g. 100000.
-  final int? chargeToman;
+  /// Internet data package in GB (champion only today), e.g. 30.
+  final int? dataGb;
 
   /// Whether the tier also earns the «لیگ حذفی» badge.
   final bool badge;
@@ -47,12 +47,12 @@ class LeaguePrize extends Equatable {
   const LeaguePrize({
     required this.tier,
     required this.coins,
-    this.chargeToman,
+    this.dataGb,
     this.badge = false,
   });
 
   @override
-  List<Object?> get props => [tier, coins, chargeToman, badge];
+  List<Object?> get props => [tier, coins, dataGb, badge];
 }
 
 /// A league night as announced: shared by the registration page, the bracket

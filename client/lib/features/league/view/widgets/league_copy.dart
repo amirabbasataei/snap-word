@@ -65,17 +65,14 @@ String leagueRoundLong(LeagueRoundKind k) => switch (k) {
   LeagueRoundKind.final_ => 'فینال',
 };
 
-/// «۱۰۰ هزار تومانی» for 100000.
-String _tomanLabel(int toman) =>
-    toman % 1000 == 0
-        ? '${formatPersianNumber(toman ~/ 1000)} هزار تومانی'
-        : '${formatPersianNumber(toman)} تومانی';
+/// «بستهٔ اینترنت ۳۰ گیگی» for 30.
+String _dataLabel(int gb) => 'بستهٔ اینترنت ${formatPersianNumber(gb)} گیگی';
 
-/// «شارژ ۱۰۰ هزار تومانی + ۱٬۰۰۰ سکه» · «۵۰۰ سکه» · «۲۰۰ سکه · نشان «لیگ حذفی»»
+/// «بستهٔ اینترنت ۳۰ گیگی + ۱٬۰۰۰ سکه» · «۵۰۰ سکه» · «۲۰۰ سکه · نشان «لیگ حذفی»»
 String leaguePrizeLabel(LeaguePrize p) {
   final coins = '${formatPersianNumber(p.coins)} سکه';
-  if (p.chargeToman != null) {
-    return 'شارژ ${_tomanLabel(p.chargeToman!)} + $coins';
+  if (p.dataGb != null) {
+    return '${_dataLabel(p.dataGb!)} + $coins';
   }
   if (p.badge) return '$coins · نشان «لیگ حذفی»';
   return coins;

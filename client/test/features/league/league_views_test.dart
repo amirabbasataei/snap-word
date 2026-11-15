@@ -197,7 +197,7 @@ void main() {
         _bracketView(LeagueBracketState(load: LeagueLoad.loaded, bracket: await repo.fetchBracket()), log),
       );
       expect(find.text('تو قهرمان شدی!'), findsOneWidget);
-      expect(find.text('جایزه: شارژ ۱۰۰ هزار تومانی + ۱٬۰۰۰ سکه'), findsOneWidget);
+      expect(find.text('جایزه: بستهٔ اینترنت ۳۰ گیگی + ۱٬۰۰۰ سکه'), findsOneWidget);
       await t.tap(find.text('دریافت جایزه'));
       expect(log, ['claim']);
 

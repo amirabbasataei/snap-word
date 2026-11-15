@@ -10,7 +10,7 @@ import { roleAtLeast } from '@/layout/nav'
 import { messageOf } from '@/lib/errors'
 import { formatJalaliDateTime, formatNumber } from '@/lib/fa'
 import { useLeagueAction, useLeagues } from '@/lib/league'
-import { LeagueFormDialog, StateBadge, toman } from './league/parts'
+import { LeagueFormDialog, StateBadge, dataPackage } from './league/parts'
 
 export function League() {
   const { admin } = useAuth()
@@ -72,8 +72,8 @@ export function League() {
                       {e.waiting > 0 && <span>· {formatNumber(e.waiting)} در انتظار</span>}
                     </span>
                     {e.champion_username && <span>قهرمان: <b className="text-text">{e.champion_username}</b></span>}
-                    <span>جایزهٔ قهرمان: <b className="text-text">{formatNumber(e.prize_champion_coins)} سکه{e.prize_champion_toman > 0 ? ` + ${toman(e.prize_champion_toman)}` : ''}</b></span>
-                    {e.champion_toman_pending && <span className="text-orange">شارژ قهرمان باید پرداخت شود</span>}
+                    <span>جایزهٔ قهرمان: <b className="text-text">{formatNumber(e.prize_champion_coins)} سکه{e.prize_champion_data_gb > 0 ? ` + ${dataPackage(e.prize_champion_data_gb)}` : ''}</b></span>
+                    {e.champion_data_pending && <span className="text-orange">بستهٔ اینترنت قهرمان باید ارسال شود</span>}
                   </div>
                 </Link>
               </li>

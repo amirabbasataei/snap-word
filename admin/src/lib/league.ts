@@ -18,7 +18,7 @@ export interface LeagueEdition {
   reminder_minutes_before: number
   draw_minutes_before: number
   prize_champion_coins: number
-  prize_champion_toman: number
+  prize_champion_data_gb: number
   prize_finalist_coins: number
   prize_semi_coins: number
   prize_semi_badge: boolean
@@ -26,7 +26,7 @@ export interface LeagueEdition {
   waiting: number
   champion_id?: string
   champion_username?: string
-  champion_toman_pending: boolean
+  champion_data_pending: boolean
 }
 
 export interface LeaguePlayer {
@@ -74,11 +74,11 @@ export interface LeaguePrize {
   phone: string
   tier: LeagueTier
   coins: number
-  charge_toman: number
+  data_gb: number
   badge: boolean
   claimed: boolean
-  toman_paid_at?: string
-  toman_paid_by?: string
+  data_paid_at?: string
+  data_paid_by?: string
 }
 
 export interface LeagueDetail {
@@ -100,7 +100,7 @@ export interface LeagueFields {
   reminder_minutes_before: number
   draw_minutes_before: number
   prize_champion_coins: number
-  prize_champion_toman: number
+  prize_champion_data_gb: number
   prize_finalist_coins: number
   prize_semi_coins: number
   prize_semi_badge: boolean
@@ -115,7 +115,7 @@ export const LEAGUE_DEFAULTS = {
   reminder_minutes_before: 10,
   draw_minutes_before: 5,
   prize_champion_coins: 1000,
-  prize_champion_toman: 0,
+  prize_champion_data_gb: 30,
   prize_finalist_coins: 500,
   prize_semi_coins: 200,
   prize_semi_badge: true,

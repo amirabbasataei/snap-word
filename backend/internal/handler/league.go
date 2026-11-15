@@ -187,7 +187,7 @@ func (h *LeagueHandler) AdminMarkPaid(c *gin.Context) {
 	if !bindBody(c, &body) {
 		return
 	}
-	out, err := h.svc.AdminMarkTomanPaid(c.Request.Context(), middleware.AdminActor(c), c.Param("id"), c.Param("userId"), body.Reason)
+	out, err := h.svc.AdminMarkDataPaid(c.Request.Context(), middleware.AdminActor(c), c.Param("id"), c.Param("userId"), body.Reason)
 	h.adminRespond(c, out, err)
 }
 

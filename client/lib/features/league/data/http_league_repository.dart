@@ -166,7 +166,7 @@ DateTime _time(Object? v) => DateTime.parse(v as String).toLocal();
 LeaguePrize parseLeaguePrize(Map<String, dynamic> j) => LeaguePrize(
   tier: _tier(j['tier']),
   coins: (j['coins'] as num?)?.toInt() ?? 0,
-  chargeToman: (j['charge_toman'] as num?)?.toInt(),
+  dataGb: (j['data_gb'] as num?)?.toInt(),
   badge: j['badge'] == true,
 );
 

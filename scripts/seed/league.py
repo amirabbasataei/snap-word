@@ -52,7 +52,7 @@ def cmd_create(a):
         "title": a.title, "starts_at": start.isoformat().replace("+00:00", "Z"),
         "round_minutes": a.round_minutes, "no_show_minutes": a.no_show_minutes,
         "draw_minutes_before": a.draw_minutes_before, "reminder_minutes_before": 1,
-        "prize_champion_coins": a.champion_coins, "prize_champion_toman": a.champion_toman,
+        "prize_champion_coins": a.champion_coins, "prize_champion_data_gb": a.champion_data_gb,
         "prize_finalist_coins": 500, "prize_semi_coins": 200, "reason": "local test",
     }
     st, out = req("POST", "/admin/league/editions", body=body, admin=True)
@@ -132,7 +132,7 @@ c.add_argument("--round-minutes", type=int, default=6)
 c.add_argument("--no-show-minutes", type=int, default=2)
 c.add_argument("--draw-minutes-before", type=int, default=1)
 c.add_argument("--champion-coins", type=int, default=1000)
-c.add_argument("--champion-toman", type=int, default=100000)
+c.add_argument("--champion-data-gb", type=int, default=30)
 c.set_defaults(fn=cmd_create)
 s = sub.add_parser("seed")
 s.add_argument("--players", type=int, default=14)

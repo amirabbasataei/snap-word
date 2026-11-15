@@ -11,8 +11,8 @@ const E = (over: Partial<LeagueEdition> = {}): LeagueEdition => ({
   id: '11111111-1111-1111-1111-111111111111', title: 'لیگ جمعه', state: 'scheduled',
   starts_at: '2030-01-04T17:30:00Z', draw_at: '2030-01-04T17:25:00Z',
   round_minutes: 30, no_show_minutes: 5, reminder_minutes_before: 10, draw_minutes_before: 5,
-  prize_champion_coins: 1000, prize_champion_toman: 100000, prize_finalist_coins: 500, prize_semi_coins: 200, prize_semi_badge: true,
-  seated: 12, waiting: 2, champion_toman_pending: false, ...over,
+  prize_champion_coins: 1000, prize_champion_data_gb: 30, prize_finalist_coins: 500, prize_semi_coins: 200, prize_semi_badge: true,
+  seated: 12, waiting: 2, champion_data_pending: false, ...over,
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -29,14 +29,14 @@ describe('Iran wall clock helpers', () => {
 describe('checkDraft', () => {
   const base = {
     title: 'x', startsAt: '2030-01-04T21:00', opensAt: '', round: '30', noShow: '5', reminder: '10', draw: '5',
-    champCoins: '1000', champToman: '0', finalistCoins: '500', semiCoins: '200', semiBadge: true,
+    champCoins: '1000', champData: '30', finalistCoins: '500', semiCoins: '200', semiBadge: true,
   }
   it('accepts Persian digits and mirrors the server limits', () => {
     expect(checkDraft({ ...base, round: '۳۰' }, true, 0).fields?.round_minutes).toBe(30)
     expect(checkDraft({ ...base, round: '4' }, true, 0).errors.round).toBeTruthy()
     expect(checkDraft({ ...base, noShow: '30' }, true, 0).errors.noShow).toBeTruthy()
     expect(checkDraft({ ...base, title: '  ' }, true, 0).fields).toBeUndefined()
-    expect(checkDraft({ ...base, champToman: '-5' }, true, 0).errors.champToman).toBeTruthy()
+    expect(checkDraft({ ...base, champData: '-5' }, true, 0).errors.champData).toBeTruthy()
     expect(checkDraft({ ...base, opensAt: '2030-01-04T21:00' }, true, 0).errors.opensAt).toBeTruthy()
   })
   it('a new league must start in the future, an edited one may not', () => {
@@ -47,13 +47,13 @@ describe('checkDraft', () => {
 })
 
 describe('League list', () => {
-  const list = [E(), E({ id: '22222222-2222-2222-2222-222222222222', title: 'لیگ قبلی', state: 'finished', champion_username: 'علی', champion_toman_pending: true })]
+  const list = [E(), E({ id: '22222222-2222-2222-2222-222222222222', title: 'لیگ قبلی', state: 'finished', champion_username: 'علی', champion_data_pending: true })]
 
   it('lists editions; a viewer cannot create', async () => {
     mount('viewer', <League />, (url) => (url.includes('/league/editions') ? Response.json({ data: list }) : undefined))
     expect(await screen.findByText('لیگ جمعه')).toBeInTheDocument()
     expect(screen.getAllByText('۱۲ از ۱۶')).toHaveLength(2)
-    expect(screen.getByText('شارژ قهرمان باید پرداخت شود')).toBeInTheDocument()
+    expect(screen.getByText('بستهٔ اینترنت قهرمان باید ارسال شود')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'لیگ جدید' })).not.toBeInTheDocument()
   })
 
@@ -84,7 +84,7 @@ describe('League list', () => {
 
 describe('League detail', () => {
   const finished: Detail = {
-    edition: E({ state: 'finished', champion_id: 'u1', champion_username: 'ali', champion_toman_pending: true }),
+    edition: E({ state: 'finished', champion_id: 'u1', champion_username: 'ali', champion_data_pending: true }),
     players: [
       { user_id: 'u1', username: 'ali', phone: '09121111111', reminder: true, seat: 1, status: 'champion' },
       { user_id: 'u2', username: 'reza', phone: '', reminder: false, seat: 2, status: 'out' },
@@ -97,7 +97,7 @@ describe('League detail', () => {
       },
     ],
     prizes: [
-      { user_id: 'u1', username: 'ali', phone: '09121111111', tier: 'champion', coins: 1000, charge_toman: 100000, badge: true, claimed: true },
+      { user_id: 'u1', username: 'ali', phone: '09121111111', tier: 'champion', coins: 1000, data_gb: 30, badge: true, claimed: true },
     ],
   }
   const url = `/league/editions/${finished.edition.id}`
@@ -117,21 +117,21 @@ describe('League detail', () => {
     expect(screen.getByText('حذف‌شده')).toBeInTheDocument()
     expect(screen.getByText('sara')).toBeInTheDocument()
     expect(screen.getAllByText('بدون شماره').length).toBeGreaterThan(0)
-    expect(screen.queryByRole('button', { name: 'ثبت پرداخت شارژ' })).not.toBeInTheDocument()
-    expect(screen.getByText('پرداخت نشده')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ثبت ارسال بسته' })).not.toBeInTheDocument()
+    expect(screen.getByText('ارسال نشده')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /لغو لیگ/ })).not.toBeInTheDocument()
   })
 
-  it('an operator records the champion top-up with a reason', async () => {
+  it('an operator records the champion data package with a reason', async () => {
     const calls = setup('operator')
-    await userEvent.click(await screen.findByRole('button', { name: 'ثبت پرداخت شارژ' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'ثبت ارسال بسته' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText(/دلیل/), 'شارژ شد')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'پرداخت شد' }))
+    await userEvent.type(within(dialog).getByLabelText(/دلیل/), 'بسته ارسال شد')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'ارسال شد' }))
     await waitFor(() => expect(calls.some((c) => c.init?.method === 'POST')).toBe(true))
     const post = calls.find((c) => c.init?.method === 'POST')!
     expect(post.url).toContain(`${url}/prizes/u1/paid`)
-    expect(post.body).toEqual({ reason: 'شارژ شد' })
+    expect(post.body).toEqual({ reason: 'بسته ارسال شد' })
     // a finished league can be neither edited nor cancelled
     expect(screen.queryByRole('button', { name: 'ویرایش' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /لغو لیگ/ })).not.toBeInTheDocument()

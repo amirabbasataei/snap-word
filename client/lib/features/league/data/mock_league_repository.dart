@@ -207,7 +207,7 @@ class MockLeagueRepository implements LeagueRepository {
     LeaguePrize(
       tier: LeaguePrizeTier.champion,
       coins: 1000,
-      chargeToman: 100000,
+      dataGb: 30,
     ),
     LeaguePrize(tier: LeaguePrizeTier.finalist, coins: 500),
     LeaguePrize(tier: LeaguePrizeTier.semiFinalist, coins: 200, badge: true),

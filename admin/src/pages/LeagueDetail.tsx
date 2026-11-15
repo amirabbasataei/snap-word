@@ -15,7 +15,7 @@ import {
   canCancelLeague, canEditLeague, useLeague, useLeagueAction,
   type LeagueDetail as Detail, type LeagueMatch, type LeaguePlayer, type LeaguePrize,
 } from '@/lib/league'
-import { LeagueFormDialog, RESULT_LABEL, ROUND_LABEL, StateBadge, TIER_LABEL, toman } from './league/parts'
+import { LeagueFormDialog, RESULT_LABEL, ROUND_LABEL, StateBadge, TIER_LABEL, dataPackage } from './league/parts'
 import { NotFound } from './NotFound'
 
 type Dialog =
@@ -122,7 +122,7 @@ function Loaded({ detail }: { detail: Detail }) {
           <CardBody>
             <dl>
               <Fact label="قهرمان">
-                {formatNumber(e.prize_champion_coins)} سکه{e.prize_champion_toman > 0 ? ` + شارژ ${toman(e.prize_champion_toman)}` : ''}
+                {formatNumber(e.prize_champion_coins)} سکه{e.prize_champion_data_gb > 0 ? ` + ${dataPackage(e.prize_champion_data_gb)}` : ''}
               </Fact>
               <Fact label="نایب‌قهرمان">{formatNumber(e.prize_finalist_coins)} سکه</Fact>
               <Fact label="هر نیمه‌نهایی">
@@ -202,12 +202,12 @@ function Loaded({ detail }: { detail: Detail }) {
         <ReasonDialog
           open
           onOpenChange={(o) => !o && setDialog(null)}
-          title="ثبت پرداخت شارژ"
-          description={`شارژ ${toman(dialog.prize.charge_toman)} برای «${dialog.prize.username}»${dialog.prize.phone ? ` (${toFa(dialog.prize.phone)})` : ''} را دستی پرداخت کرده‌اید؟ این ثبت برگشت ندارد.`}
-          confirmLabel="پرداخت شد"
+          title="ثبت ارسال بستهٔ اینترنت"
+          description={`${dataPackage(dialog.prize.data_gb)} برای «${dialog.prize.username}»${dialog.prize.phone ? ` (${toFa(dialog.prize.phone)})` : ''} را دستی فعال کرده‌اید؟ این ثبت برگشت ندارد.`}
+          confirmLabel="ارسال شد"
           onSubmit={async (reason) => {
             await act.mutateAsync({ type: 'paid', id: e.id, userId: dialog.prize.user_id, reason })
-            toast({ title: 'پرداخت ثبت شد.' })
+            toast({ title: 'ارسال ثبت شد.' })
           }}
         />
       )}
@@ -227,20 +227,20 @@ function PrizeRow({ prize: p, canAct, onPaid }: { prize: LeaguePrize; canAct: bo
       <PlayerLink id={p.user_id} name={p.username} />
       <span className="tabular text-xs text-muted">{formatNumber(p.coins)} سکه{p.badge ? ' + نشان' : ''}</span>
       <span className="text-xs text-muted">{p.claimed ? 'سکه گرفته شد' : 'سکه هنوز گرفته نشده'}</span>
-      {p.charge_toman > 0 && (
+      {p.data_gb > 0 && (
         <div className="ms-auto flex flex-wrap items-center gap-2 text-xs">
           <span className="tabular text-text" dir="ltr">{p.phone || ''}</span>
           {!p.phone && <span className="text-orange">بدون شماره</span>}
-          <span className="text-muted">شارژ {toman(p.charge_toman)}</span>
-          {p.toman_paid_at ? (
+          <span className="text-muted">{dataPackage(p.data_gb)}</span>
+          {p.data_paid_at ? (
             <Badge tone="green">
               <Check className="me-1 size-3.5" aria-hidden />
-              پرداخت شد · {formatJalaliDateTime(p.toman_paid_at)}{p.toman_paid_by ? ` · ${p.toman_paid_by}` : ''}
+              ارسال شد · {formatJalaliDateTime(p.data_paid_at)}{p.data_paid_by ? ` · ${p.data_paid_by}` : ''}
             </Badge>
           ) : canAct ? (
-            <Button size="sm" onClick={onPaid}>ثبت پرداخت شارژ</Button>
+            <Button size="sm" onClick={onPaid}>ثبت ارسال بسته</Button>
           ) : (
-            <Badge tone="orange">پرداخت نشده</Badge>
+            <Badge tone="orange">ارسال نشده</Badge>
           )}
         </div>
       )}

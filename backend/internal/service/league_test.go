@@ -76,7 +76,7 @@ func newLeagueEnv(t *testing.T) *leagueEnv {
 	e.svc.SetShuffle(func([]string) {}) // draw order = seat order
 	in := repository.LeagueEditionInput{
 		Title: "لیگ تست", StartsAt: e.start, RoundMinutes: 30, NoShowMinutes: 5, ReminderMinutesBefore: 10,
-		DrawMinutesBefore: 5, PrizeChampionCoins: 1000, PrizeChampionToman: 100000,
+		DrawMinutesBefore: 5, PrizeChampionCoins: 1000, PrizeChampionDataGB: 30,
 		PrizeFinalistCoins: 500, PrizeSemiCoins: 200, PrizeSemiBadge: true,
 	}
 	ed, err := e.repo.CreateEdition(context.Background(), in, "test")
@@ -460,7 +460,7 @@ func TestLeagueProgressionAndPrizes(t *testing.T) {
 		t.Fatalf("champion coins: %d, want %d", got, before+1000)
 	}
 	b, _ := e.svc.Bracket(ctx, champ)
-	if !b.PrizeClaimed || b.ChampionPrize == nil || *b.ChampionPrize.ChargeToman != 100000 {
+	if !b.PrizeClaimed || b.ChampionPrize == nil || *b.ChampionPrize.DataGB != 30 {
 		t.Fatalf("bracket after claim: %+v", b)
 	}
 	// Someone who won nothing has nothing to claim; a non-champion prize is not claimable here either.
@@ -646,8 +646,8 @@ func TestLeagueAdminValidation(t *testing.T) {
 		t.Fatalf("create: %+v %v", v, err)
 	}
 	upd := good
-	upd.PrizeChampionToman = ptr(250000)
-	if v, err = svc.AdminUpdate(ctx, actor, v.ID, upd, ""); err != nil || v.PrizeChampionToman != 250000 {
+	upd.PrizeChampionDataGB = ptr(50)
+	if v, err = svc.AdminUpdate(ctx, actor, v.ID, upd, ""); err != nil || v.PrizeChampionDataGB != 50 {
 		t.Fatalf("update: %+v %v", v, err)
 	}
 	if _, err := svc.AdminCancel(ctx, actor, v.ID, ""); err != nil {
@@ -662,7 +662,7 @@ func TestLeagueAdminValidation(t *testing.T) {
 	}
 }
 
-func TestLeagueAdminDetailAndTomanPaid(t *testing.T) {
+func TestLeagueAdminDetailAndDataPaid(t *testing.T) {
 	e := newLeagueEnv(t)
 	ctx := context.Background()
 	actor := service.AuditActor{Name: "script"}
@@ -714,23 +714,23 @@ func TestLeagueAdminDetailAndTomanPaid(t *testing.T) {
 		t.Fatalf("match names: %+v", d.Rounds[0].Matches[0])
 	}
 	champ := d.Prizes[0]
-	if champ.ChargeToman != 100000 || champ.TomanPaidAt != nil || !d.Edition.ChampionTomanPending {
+	if champ.DataGB != 30 || champ.DataPaidAt != nil || !d.Edition.ChampionDataPending {
 		t.Fatalf("champion prize: %+v", champ)
 	}
 
-	paid, err := svc.AdminMarkTomanPaid(ctx, actor, e.ed, champ.UserID, "")
-	if err != nil || paid.TomanPaidAt == nil || paid.TomanPaidBy != "script" {
+	paid, err := svc.AdminMarkDataPaid(ctx, actor, e.ed, champ.UserID, "")
+	if err != nil || paid.DataPaidAt == nil || paid.DataPaidBy != "script" {
 		t.Fatalf("mark paid: %+v %v", paid, err)
 	}
-	if d2, _ := svc.AdminGet(ctx, e.ed); d2.Edition.ChampionTomanPending {
+	if d2, _ := svc.AdminGet(ctx, e.ed); d2.Edition.ChampionDataPending {
 		t.Fatal("still pending after payment")
 	}
-	again, err := svc.AdminMarkTomanPaid(ctx, actor, e.ed, champ.UserID, "")
-	if err != nil || !again.TomanPaidAt.Equal(*paid.TomanPaidAt) {
+	again, err := svc.AdminMarkDataPaid(ctx, actor, e.ed, champ.UserID, "")
+	if err != nil || !again.DataPaidAt.Equal(*paid.DataPaidAt) {
 		t.Fatalf("second mark must not restamp: %+v %v", again, err)
 	}
-	// A prize without a top-up (the finalist's) cannot be marked.
-	if _, err := svc.AdminMarkTomanPaid(ctx, actor, e.ed, d.Prizes[1].UserID, ""); !errors.Is(err, repository.ErrLeagueNotFound) {
+	// A prize without a data package (the finalist's) cannot be marked.
+	if _, err := svc.AdminMarkDataPaid(ctx, actor, e.ed, d.Prizes[1].UserID, ""); !errors.Is(err, repository.ErrLeagueNotFound) {
 		t.Fatalf("finalist: %v", err)
 	}
 	_ = ids
