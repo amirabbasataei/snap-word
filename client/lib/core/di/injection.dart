@@ -30,7 +30,7 @@ import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 import 'package:wordchain/features/rewards/data/rewards_repository.dart';
 import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart';
 import 'package:wordchain/features/league/data/league_repository.dart';
-import 'package:wordchain/features/league/data/mock_league_repository.dart';
+import 'package:wordchain/features/league/data/http_league_repository.dart';
 import 'package:wordchain/features/lobby/data/lobby_repository.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
 import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
@@ -213,9 +213,10 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
     () => ProfileRepository(dio: getIt<DioClient>().dio),
   );
 
-  // The league has no backend yet: the mock answers the same interface, and
-  // the real implementation replaces this one line.
-  getIt.registerLazySingleton<LeagueRepository>(() => MockLeagueRepository());
+  // League («لیگ حذفی»). MockLeagueRepository stays for widget and golden tests.
+  getIt.registerLazySingleton<LeagueRepository>(
+    () => HttpLeagueRepository(dio: getIt<DioClient>().dio),
+  );
 
   // Daily challenge
   getIt.registerLazySingleton<DailyRepository>(

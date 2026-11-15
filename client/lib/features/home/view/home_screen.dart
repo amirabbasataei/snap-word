@@ -9,6 +9,7 @@ import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
+import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/auth/view/auth_gate.dart';
 import 'package:wordchain/features/daily/data/daily_repository.dart';
@@ -16,7 +17,12 @@ import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
 import 'package:wordchain/features/home/view/widgets/home_daily_dialog.dart';
 import 'package:wordchain/features/home/view/widgets/home_level_dialog.dart';
+import 'package:wordchain/features/home/view/widgets/home_play_dialog.dart';
 import 'package:wordchain/features/home/view/widgets/home_view.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
+import 'package:wordchain/features/league/cubit/home_league_cubit.dart';
+import 'package:wordchain/features/league/data/home_league.dart';
+import 'package:wordchain/features/league/data/league_repository.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
@@ -42,6 +48,12 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<AuthState>? _authSub;
   StreamSubscription<int>? _tabSub;
 
+  /// The scheduled league night for the button that replaces «حریف هوشمند».
+  late final HomeLeagueCubit _league = HomeLeagueCubit(
+    getIt<LeagueRepository>(),
+    socket: getIt<UserSocketService>(),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -65,10 +77,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _authSub?.cancel();
     _tabSub?.cancel();
+    _league.close();
     super.dispose();
   }
 
   Future<void> _loadData() async {
+    _league.load();
     final match = await getIt<MatchDao>().getActiveMatch();
     final stats = await getIt<StatsDao>().getStats();
     if (mounted) {
@@ -145,6 +159,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// «بازی»: alone, or against the AI (whose level is asked next).
+  Future<void> _onPlay(BuildContext context) async {
+    final mode = await showHomePlayDialog(context);
+    if (mode == null || !context.mounted) return;
+    switch (mode) {
+      case HomePlayMode.solo:
+        _startSolo(context);
+      case HomePlayMode.ai:
+        await _startVsAi(context);
+    }
+  }
+
   Future<void> _startVsAi(BuildContext context) async {
     final opponentType = await showAiLevelDialog(context);
     if (opponentType == null || !context.mounted) return;
@@ -158,6 +184,17 @@ class _HomeScreenState extends State<HomeScreen> {
   // then carries on to the page they tapped.
   Future<void> _startOnline(BuildContext context) =>
       _openRoute(context, '/lobby');
+
+  // The registration and bracket pages are open to guests; they ask for a
+  // username themselves when the player takes a seat.
+  // With no league on the calendar the button stays and says so.
+  void _openLeague(BuildContext context, HomeLeagueModule? module) {
+    if (module == null) {
+      ZToast.show(context, 'فعلاً لیگی در کار نیست');
+      return;
+    }
+    context.push(module.route);
+  }
 
   Future<void> _openRoute(BuildContext context, String route) async {
     if (!await ensureAccount(context, returnTo: route)) return;
@@ -206,43 +243,51 @@ class _HomeScreenState extends State<HomeScreen> {
             (context, messages) => BlocBuilder<RewardsCubit, RewardsState>(
               bloc: getIt<RewardsCubit>(),
               builder:
-                  (context, rewards) => HomeView(
-                    data: HomeViewData(
-                      coins: _coins,
-                      streak: _stats?.dailyStreak ?? 0,
-                      level: _level,
-                      xpInLevel: _xpInLevel,
-                      xpForNext: _xpForNext,
-                      unclaimedRewards: rewards.unclaimedCount,
-                      pendingMessages: messages.count,
-                      // Any type played today clears the ribbon's dot (the
-                      // classic attempt alone missed a player who only plays
-                      // «حرف دوم»/«حرف سوم»).
-                      dailyAttempted:
-                          (_daily?.hasAttempted ?? false) ||
-                          (_daily?.playedVariants.isNotEmpty ?? false),
-                      hasActiveMatch: _checked && _activeMatch != null,
-                      // PLACEHOLDER: no endpoint reports players online. The
-                      // design's «۳٬۴۰۱» is shown in debug builds only so the
-                      // layout can be checked; release shows a real subtitle.
-                      onlineCount: kDebugMode ? 3401 : null,
-                    ),
-                    onPlay: () => _startSolo(context),
-                    onAi: () => _startVsAi(context),
-                    onOnline: () => _startOnline(context),
-                    onDaily: () => _openDaily(context),
-                    onChest: () => _openRoute(context, '/rewards'),
-                    onMessages: () => _openRoute(context, '/messages'),
-                    // Coin purchase lives in ZProfile's buy sheet.
-                    onCoins: () => context.go('/profile'),
-                    // The gear is the quick light/dark switch (same ThemeCubit as
-                    // ZProfile's حالت شب row).
-                    onSettings:
-                        () => getIt<ThemeCubit>().toggle(
-                          Theme.of(context).brightness,
+                  (
+                    context,
+                    rewards,
+                  ) => BlocBuilder<HomeLeagueCubit, HomeLeagueModule?>(
+                    bloc: _league,
+                    builder:
+                        (context, league) => HomeView(
+                          data: HomeViewData(
+                            coins: _coins,
+                            streak: _stats?.dailyStreak ?? 0,
+                            level: _level,
+                            xpInLevel: _xpInLevel,
+                            xpForNext: _xpForNext,
+                            unclaimedRewards: rewards.unclaimedCount,
+                            pendingMessages: messages.count,
+                            // Any type played today clears the ribbon's dot (the
+                            // classic attempt alone missed a player who only plays
+                            // «حرف دوم»/«حرف سوم»).
+                            dailyAttempted:
+                                (_daily?.hasAttempted ?? false) ||
+                                (_daily?.playedVariants.isNotEmpty ?? false),
+                            hasActiveMatch: _checked && _activeMatch != null,
+                            // PLACEHOLDER: no endpoint reports players online. The
+                            // design's «۳٬۴۰۱» is shown in debug builds only so the
+                            // layout can be checked; release shows a real subtitle.
+                            onlineCount: kDebugMode ? 3401 : null,
+                            league: league,
+                          ),
+                          onLeague: () => _openLeague(context, league),
+                          onPlay: () => _onPlay(context),
+                          onOnline: () => _startOnline(context),
+                          onDaily: () => _openDaily(context),
+                          onChest: () => _openRoute(context, '/rewards'),
+                          onMessages: () => _openRoute(context, '/messages'),
+                          // Coin purchase lives in ZProfile's buy sheet.
+                          onCoins: () => context.go('/profile'),
+                          // The gear is the quick light/dark switch (same ThemeCubit as
+                          // ZProfile's حالت شب row).
+                          onSettings:
+                              () => getIt<ThemeCubit>().toggle(
+                                Theme.of(context).brightness,
+                              ),
+                          onLevel: () => context.go('/profile'),
+                          onResume: () => _resume(context),
                         ),
-                    onLevel: () => context.go('/profile'),
-                    onResume: () => _resume(context),
                   ),
             ),
       ),

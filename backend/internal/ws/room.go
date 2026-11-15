@@ -261,6 +261,9 @@ type Room struct {
 	// fires if the room is still waiting for its second player after waitTimeout
 	waitTimer   *time.Timer
 	waitTimeout time.Duration
+
+	// league is set for a «لیگ حذفی» duel (see league.go); nil for every other room.
+	league *leagueRoom
 }
 
 func newRoom(id, mode string, hub *Hub, deps RoomDeps) *Room {
@@ -346,6 +349,9 @@ func (r *Room) Join(client *Client) error {
 	}
 	if len(r.playerOrder) >= maxPlayers {
 		return fmt.Errorf("room is full")
+	}
+	if r.league != nil && !r.league.allowed[client.userID] {
+		return fmt.Errorf("not a player of this league match")
 	}
 
 	r.playerOrder = append(r.playerOrder, client.userID)
@@ -845,8 +851,8 @@ func (r *Room) forfeit(client *Client) {
 // hasEntryFee reports whether this match charges an entry fee: two humans and
 // a configured ledger. Matches against the AI fallback are free.
 func (r *Room) hasEntryFee() bool {
-	if r.deps.Coins == nil || config.EntryFeeCoins <= 0 {
-		return false
+	if r.deps.Coins == nil || config.EntryFeeCoins <= 0 || r.league != nil {
+		return false // league duels are free entry
 	}
 	for _, pid := range r.playerOrder {
 		if pid == config.SystemAIUserID {
@@ -1152,8 +1158,8 @@ func (r *Room) resolveGame(winnerID string) {
 // and two human players. Draws and AI-fallback rooms are unrated; cancelled
 // rooms never reach resolveGame. Must be called with r.mu held.
 func (r *Room) isRatedResult(winnerID string) bool {
-	if r.deps.Rating == nil || winnerID == "" || len(r.playerOrder) != maxPlayers {
-		return false
+	if r.deps.Rating == nil || winnerID == "" || len(r.playerOrder) != maxPlayers || r.league != nil {
+		return false // a league duel never moves the «جام»
 	}
 	for _, pid := range r.playerOrder {
 		if pid == config.SystemAIUserID {
@@ -1168,6 +1174,7 @@ func (r *Room) isRatedResult(winnerID string) bool {
 // game_over as a rating_update event), then closing the connections, then the
 // rest of the bookkeeping.
 func (r *Room) afterGame(winnerID string, rated bool, chain []string, scores map[string]int) {
+	r.reportLeagueResult(winnerID, scores)
 	if rated {
 		r.applyRating(winnerID, r.opponentOf(winnerID))
 	}
@@ -1308,7 +1315,7 @@ func (r *Room) finalizeToDB(winnerID string, chain []string, scores map[string]i
 				slog.Error("ws: AddXP failed", "room", r.id, "player", playerID, "error", err)
 			}
 		}
-		if r.deps.LeaderboardSvc != nil && !vsAI {
+		if r.deps.LeaderboardSvc != nil && !vsAI && r.league == nil {
 			if err := r.deps.LeaderboardSvc.AddTotalScore(ctx, playerID, score); err != nil {
 				slog.Error("ws: AddTotalScore failed", "room", r.id, "player", playerID, "error", err)
 			}

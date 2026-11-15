@@ -65,6 +65,18 @@ RewardFace rewardFace(RewardItem item) {
         glyph: 'ز',
         accent: ZDialogAccent.coral,
       );
+    case 'league_prize':
+      // detail = the tier: finalist | semi_finalist.
+      final finalist = item.detail == 'finalist';
+      return RewardFace(
+        title: 'جایزهٔ لیگ حذفی',
+        body:
+            finalist
+                ? 'تو لیگ حذفی به فینال رسیدی! $coins سکه هدیه بگیر.'
+                : 'تو لیگ حذفی به نیمه‌نهایی رسیدی! $coins سکه هدیه بگیر.',
+        glyph: 'ل',
+        accent: ZDialogAccent.indigo,
+      );
     case 'word_suggestion':
       // detail = the approved word (may be anything Persian; isolate it).
       final word = item.detail.isEmpty ? '' : ' «\u2068${item.detail}\u2069»';

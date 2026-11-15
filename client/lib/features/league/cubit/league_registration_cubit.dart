@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/league/cubit/league_state.dart';
 import 'package:wordchain/features/league/data/league_models.dart';
@@ -10,7 +13,23 @@ import 'package:wordchain/features/league/data/league_repository.dart';
 class LeagueRegistrationCubit extends Cubit<LeagueRegistrationState> {
   final LeagueRepository _repo;
 
-  LeagueRegistrationCubit(this._repo) : super(const LeagueRegistrationState());
+  /// [socket] keeps the page live: `league_changed` (a seat came free, the
+  /// draw, a round opened, a result) and every socket (re)connect reload it
+  /// silently, since events missed while offline are never replayed.
+  LeagueRegistrationCubit(this._repo, {UserSocketService? socket})
+    : super(const LeagueRegistrationState()) {
+    _subs.addAll(leagueSocketReloads(socket, () => load(silent: true)));
+  }
+
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  @override
+  Future<void> close() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    return super.close();
+  }
 
   /// [silent] keeps what is on screen while it reloads, and keeps it when the
   /// reload fails.

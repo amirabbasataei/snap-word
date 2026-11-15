@@ -571,6 +571,30 @@ class LeagueRegistrationBar extends StatelessWidget {
           ],
         ),
       ],
+      // Not drawn on the canvas: once on the list the join button gives way
+      // to a note and a way out (same chunky surface button as «لغو ثبت‌نام»).
+      LeagueRegistrationStatus.full when r.onWaitingList => [
+        note(
+          icon: LeagueIcons.hourglass(z.ink60, size: 15),
+          text:
+              'توی لیست انتظاری · ${toPersianDigits(r.waitingCount)} نفر در لیست انتظارند',
+        ),
+        LeagueButton(
+          fill: z.surface,
+          deep: zs.tileDeep,
+          depth: 4,
+          radius: 18,
+          highlight: false,
+          height: 56,
+          onTap: actions.onCancel,
+          semanticLabel: 'خروج از لیست انتظار',
+          child: Text(
+            'خروج از لیست انتظار',
+            maxLines: 1,
+            style: leagueText(16, FontWeight.w900, z.ink),
+          ),
+        ),
+      ],
       LeagueRegistrationStatus.full => [
         note(
           icon: LeagueIcons.people(z.ink60, size: 15),

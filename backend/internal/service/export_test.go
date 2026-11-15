@@ -27,3 +27,9 @@ func NewMatchmakingForTest(r RatingLookup) *MatchmakingService {
 func (s *MatchmakingService) FallbackDifficulty(ctx context.Context, userID string) string {
 	return s.fallbackDifficulty(ctx, userID)
 }
+
+// SetNow lets tests move the league clock.
+func (s *LeagueService) SetNow(f func() time.Time) { s.now = f }
+
+// SetShuffle makes the league draw deterministic.
+func (s *LeagueService) SetShuffle(f func([]string)) { s.shuffle = f }

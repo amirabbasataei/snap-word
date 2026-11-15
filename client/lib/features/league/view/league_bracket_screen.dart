@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/widgets/z_empty_state.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
@@ -27,7 +28,11 @@ class LeagueBracketScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => LeagueBracketCubit(getIt<LeagueRepository>())..load(),
+      create:
+          (_) => LeagueBracketCubit(
+            getIt<LeagueRepository>(),
+            socket: getIt<UserSocketService>(),
+          )..load(),
       child: const _Connected(),
     );
   }

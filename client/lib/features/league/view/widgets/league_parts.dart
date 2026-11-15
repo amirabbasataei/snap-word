@@ -140,6 +140,9 @@ class LeagueChip extends StatelessWidget {
   final double border;
   final Widget? icon;
 
+  /// Tabular digits (the countdown pills).
+  final bool tabular;
+
   const LeagueChip({
     super.key,
     required this.text,
@@ -150,6 +153,7 @@ class LeagueChip extends StatelessWidget {
     this.hPad = 9,
     this.border = 0,
     this.icon,
+    this.tabular = false,
   });
 
   @override
@@ -171,7 +175,13 @@ class LeagueChip extends StatelessWidget {
           if (icon != null) ...[icon!, const SizedBox(width: 5)],
           Text(
             text,
-            style: leagueText(fontSize, FontWeight.w900, color, height: 1),
+            style: leagueText(
+              fontSize,
+              FontWeight.w900,
+              color,
+              height: 1,
+              tabular: tabular,
+            ),
           ),
         ],
       ),

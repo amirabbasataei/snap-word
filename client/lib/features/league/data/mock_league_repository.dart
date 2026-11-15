@@ -135,6 +135,12 @@ class MockLeagueRepository implements LeagueRepository {
   @override
   Future<LeagueRegistration> cancelRegistration() => _call(() {
     final r = _registration;
+    if (r.onWaitingList) {
+      return _registration = r.copyWith(
+        waitingCount: r.waitingCount - 1,
+        onWaitingList: false,
+      );
+    }
     final mine = r.mySeat;
     if (mine == null) return r;
     return _registration = r.copyWith(
@@ -151,8 +157,11 @@ class MockLeagueRepository implements LeagueRepository {
   @override
   Future<LeagueRegistration> joinWaitingList() => _call(() {
     final r = _registration;
-    if (r.status != LeagueRegistrationStatus.full) return r;
-    return _registration = r.copyWith(waitingCount: r.waitingCount + 1);
+    if (r.status != LeagueRegistrationStatus.full || r.onWaitingList) return r;
+    return _registration = r.copyWith(
+      waitingCount: r.waitingCount + 1,
+      onWaitingList: true,
+    );
   });
 
   @override

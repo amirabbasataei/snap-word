@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/league/cubit/league_state.dart';
 import 'package:wordchain/features/league/data/league_repository.dart';
@@ -8,7 +11,21 @@ import 'package:wordchain/features/league/data/league_repository.dart';
 class LeagueBracketCubit extends Cubit<LeagueBracketState> {
   final LeagueRepository _repo;
 
-  LeagueBracketCubit(this._repo) : super(const LeagueBracketState());
+  /// [socket]: see `LeagueRegistrationCubit`.
+  LeagueBracketCubit(this._repo, {UserSocketService? socket})
+    : super(const LeagueBracketState()) {
+    _subs.addAll(leagueSocketReloads(socket, () => load(silent: true)));
+  }
+
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  @override
+  Future<void> close() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    return super.close();
+  }
 
   Future<void> load({bool silent = false}) async {
     if (!silent) emit(const LeagueBracketState());

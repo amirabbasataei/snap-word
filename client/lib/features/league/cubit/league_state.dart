@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/features/league/data/league_models.dart';
 
 /// Where a league page's data is: the first load, no league at all, a failed
@@ -83,4 +86,19 @@ class LeagueActionFailed extends LeagueActionResult {
   final String message;
 
   const LeagueActionFailed(this.message);
+}
+
+/// The subscriptions that reload a league page: the server's `league_changed`
+/// event and every (re)connect of the user socket. Empty without a [socket].
+List<StreamSubscription<dynamic>> leagueSocketReloads(
+  UserSocketService? socket,
+  void Function() reload,
+) {
+  if (socket == null) return const [];
+  return [
+    socket.events.listen((e) {
+      if (e.type == 'league_changed') reload();
+    }),
+    socket.connected.listen((_) => reload()),
+  ];
 }

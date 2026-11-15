@@ -40,6 +40,15 @@ abstract final class ApiEndpoints {
   static const String myWordSuggestions = '$_base/words/suggestions/mine';
   static const String dictionaryDelta = '$_base/dictionary/delta';
 
+  // League («لیگ حذفی»)
+  static const String league = '$_base/league';
+  static const String leagueRegister = '$_base/league/register';
+  static const String leagueWaiting = '$_base/league/waiting';
+  static const String leagueReminder = '$_base/league/reminder';
+  static const String leagueBracket = '$_base/league/bracket';
+  static const String leagueMatchJoin = '$_base/league/match/join';
+  static const String leaguePrizeClaim = '$_base/league/prize/claim';
+
   // Matchmaking
   static const String matchQueue = '$_base/match/queue';
   static const String matchAi = '$_base/match/ai';

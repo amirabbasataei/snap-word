@@ -1477,6 +1477,19 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       emit(const GameError('حریف وارد بازی نشد. سکه‌ای از تو کم نشد.'));
       return;
     }
+    // A league duel nobody (or only one player) turned up for in time: the
+    // server already gave it to whoever was there (docs/league.md § Rules).
+    if (data['reason'] == 'league_walkover') {
+      final won = (data['winner'] as String? ?? '') == _myPlayerId;
+      emit(
+        GameError(
+          won
+              ? 'حریفت سر وقت نیومد و بازی رو بردی. جدول لیگ رو ببین.'
+              : 'وقت ورود به این بازی تموم شد و بازی به حریفت رسید.',
+        ),
+      );
+      return;
+    }
     final broke = (data['player_id'] as String? ?? '') == _myPlayerId;
     emit(
       GameError(

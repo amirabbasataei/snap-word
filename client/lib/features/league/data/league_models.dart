@@ -150,6 +150,11 @@ class LeagueRegistration extends Equatable {
   /// The player's own seat number (1-based) while [status] is `registered`.
   final int? mySeat;
   final int waitingCount;
+
+  /// The player is on the waiting list of a full league (the canvas draws no
+  /// state for this: the bar shows a note and a way out, see
+  /// `LeagueRegistrationBar`).
+  final bool onWaitingList;
   final bool reminderOn;
 
   /// While `closed`: the round that is being played right now.
@@ -161,6 +166,7 @@ class LeagueRegistration extends Equatable {
     required this.seats,
     this.mySeat,
     this.waitingCount = 0,
+    this.onWaitingList = false,
     this.reminderOn = false,
     this.liveRound,
   });
@@ -175,6 +181,7 @@ class LeagueRegistration extends Equatable {
     int? mySeat,
     bool clearMySeat = false,
     int? waitingCount,
+    bool? onWaitingList,
     bool? reminderOn,
   }) => LeagueRegistration(
     edition: edition,
@@ -182,6 +189,7 @@ class LeagueRegistration extends Equatable {
     seats: seats ?? this.seats,
     mySeat: clearMySeat ? null : (mySeat ?? this.mySeat),
     waitingCount: waitingCount ?? this.waitingCount,
+    onWaitingList: onWaitingList ?? this.onWaitingList,
     reminderOn: reminderOn ?? this.reminderOn,
     liveRound: liveRound,
   );
@@ -193,6 +201,7 @@ class LeagueRegistration extends Equatable {
     seats,
     mySeat,
     waitingCount,
+    onWaitingList,
     reminderOn,
     liveRound,
   ];
