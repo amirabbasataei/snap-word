@@ -1,0 +1,56 @@
+# League — «لیگ حذفی» (Phase 30, client only)
+
+Friday-night single-elimination night for 16 players: register, a draw, four 30-minute rounds
+(یک‌هشتم 21:00 · یک‌چهارم 21:30 · نیمه‌نهایی 22:00 · فینال 22:30), 1v1 duels, free entry, prizes
+for a verified phone. Source of truth: the Claude Design artifact "Persian Word Chain Game"
+(`claude.ai/artifact/83Qwp95jeqhvd1U2CrWRHB`, project files `ZKnockoutReg.dc.html` and
+`ZKnockout.dc.html`; canvas pages in `Zanjir.dc.html`). **Built: pages 21a–21e (registration) and
+21g–21k (bracket); there is no 21f.** Not built: 21l (knocked out, live — data and copy are
+supported, no golden), 21m (legend sheet; the header's info button is drawn but inert), 21p–21s
+(Home league module, keep `LeagueEdition` ready for it). The `ZLeague*` files in the same
+artifact are the older weekly-league/Yalda design (pages 18) and are **not** this feature.
+
+## Code (`client/lib/features/league/`)
+- `data/league_models.dart` — pure models: `LeagueEdition` (schedule, prizes, rules numbers),
+  `LeagueRegistration` (status `open|registered|full|closed|needsVerification`, seats, own seat,
+  waiting count, reminder), `LeagueBracket` (16 players + 4 rounds of matches; `stage`, `live`,
+  `column(k)`, `myExitRound`, `championId` are derived, so the server only sends matches).
+- `data/league_repository.dart` — the interface the UI knows; throws `LeagueException` (Persian
+  message). `data/mock_league_repository.dart` is a small state machine (register takes seat 12,
+  cancel frees it, waiting list, reminder, claim) with `failNext`, `noLeague`, a fixed schedule
+  option and an injectable clock. Registered in `injection.dart` — swap that line for the backend.
+- `cubit/` — `LeagueRegistrationCubit`, `LeagueBracketCubit` (load / silent reload, actions
+  return `LeagueActionOk|Failed`, screens toast failures).
+- `view/` — `LeagueRegistrationScreen` (`/league/register`) and `LeagueBracketScreen`
+  (`/league/bracket`); each has a pure `…View` driven only by state (what the goldens render).
+  Widgets in `view/widgets/` (`league_parts` shared chunky pieces, `league_copy` all Persian copy
+  and formatters, `league_icons` the canvas SVGs, `league_bracket_tree` the 334×454 tree).
+- New tokens in `ZScene`: `onTealSm`, `muted`, `mutedInk` (canvas `--onTealSm/--muted/--mutedInk`).
+  `ZRibbonTitle` got an optional `horizontalPadding` (league plate is 22).
+
+## Flows as designed
+Home (later) → registration; registered → «جدول لیگ» → bracket; closed → «تماشای جدول زنده» →
+bracket; unverified → «تأیید شماره‌ی موبایل» → `/login?return=/league/register`; a guest tapping
+register gets `ensureAccount` first. Bracket «شروع بازی» → `joinMyMatch()` → `/game` with the room.
+
+## Decisions / gaps
+- Copy is the canvas' verbatim, which is a little more formal than the app's spoken voice in a few
+  strings («باخته‌ای», «داده می‌شود», «می‌رود»): run `/persian-copy-review` on `league_copy.dart` and
+  `league_registration_info.dart` when the voice should win.
+- States the canvas does not draw, kept minimal: joining the waiting list only toasts and bumps the
+  count; a claimed prize shows the muted bar button «جایزه‌ات رو گرفتی»; a spectator (not in the
+  draw) sees the tree without strip/button; «تماشای زنده» / «یادآوری …» for a player who is out
+  toast «تماشای زنده هنوز آماده نیست» (no spectating yet); the mock's `joinMyMatch` fails on purpose.
+- Round times and counts come from the edition; countdowns tick locally every second
+  (`LeagueTicker`), nothing polls. Live updates of the bracket should arrive as a user-socket event
+  (add it to § User event socket when the backend exists).
+- Line heights: CSS `normal` is 1.5625 em for Vazirmatn in Chrome; Flutter rounds line boxes to whole
+  dp, so some cards are ≤ 1.5 dp off the canvas.
+
+## Tests
+`test/features/league/`: `league_registration_golden_test.dart` and `league_bracket_golden_test.dart`
+(one golden per artboard, 396×812 @2×, file names start with the page id: `21aL_…`, `21aD_…`),
+`league_data_test.dart` (models, mock, cubits), `league_views_test.dart` (states, taps, copy).
+Each golden was compared against a headless-Chrome render of the same artboard and fixed until the
+difference was only text anti-aliasing. Run `flutter test --update-goldens test/features/league`
+only when the design changes.

@@ -58,6 +58,14 @@ class ZScene extends ThemeExtension<ZScene> {
   /// Text on a small coral chip (nav badge) — `--onCoralSm`.
   final Color onCoralSm;
 
+  /// Text on a small teal chip or a teal banner — `--onTealSm`.
+  final Color onTealSm;
+
+  /// Disabled / "not yet" control: fill and its label — `--muted`,
+  /// `--mutedInk` (the waiting button of the league bracket).
+  final Color muted;
+  final Color mutedInk;
+
   /// Flat (no blur) backdrop behind dialogs and sheets — `--scrim`.
   final Color scrim;
 
@@ -89,6 +97,9 @@ class ZScene extends ThemeExtension<ZScene> {
     required this.onDock,
     required this.onDock60,
     required this.onCoralSm,
+    required this.onTealSm,
+    required this.muted,
+    required this.mutedInk,
     required this.scrim,
   });
 
@@ -120,6 +131,9 @@ class ZScene extends ThemeExtension<ZScene> {
     onDock: Color(0xFFFFFFFF),
     onDock60: Color(0xFFCFC6E0),
     onCoralSm: Color(0xFF3A0B06),
+    onTealSm: Color(0xFF0B3B34),
+    muted: Color(0xFFECE4D6),
+    mutedInk: Color(0xFF6B6780),
     scrim: Color(0x731E1B2E),
   );
 
@@ -151,6 +165,9 @@ class ZScene extends ThemeExtension<ZScene> {
     onDock: Color(0xFFF2EDE3),
     onDock60: Color(0xFFC5B9D4),
     onCoralSm: Color(0xFF2C0E09),
+    onTealSm: Color(0xFF0C2A25),
+    muted: Color(0xFF38313F),
+    mutedInk: Color(0xFFB9B2C2),
     scrim: Color(0x9908060C),
   );
 
@@ -183,6 +200,9 @@ class ZScene extends ThemeExtension<ZScene> {
     Color? onDock,
     Color? onDock60,
     Color? onCoralSm,
+    Color? onTealSm,
+    Color? muted,
+    Color? mutedInk,
     Color? scrim,
   }) {
     return ZScene(
@@ -213,6 +233,9 @@ class ZScene extends ThemeExtension<ZScene> {
       onDock: onDock ?? this.onDock,
       onDock60: onDock60 ?? this.onDock60,
       onCoralSm: onCoralSm ?? this.onCoralSm,
+      onTealSm: onTealSm ?? this.onTealSm,
+      muted: muted ?? this.muted,
+      mutedInk: mutedInk ?? this.mutedInk,
       scrim: scrim ?? this.scrim,
     );
   }
@@ -249,6 +272,9 @@ class ZScene extends ThemeExtension<ZScene> {
       onDock: c(onDock, other.onDock),
       onDock60: c(onDock60, other.onDock60),
       onCoralSm: c(onCoralSm, other.onCoralSm),
+      onTealSm: c(onTealSm, other.onTealSm),
+      muted: c(muted, other.muted),
+      mutedInk: c(mutedInk, other.mutedInk),
       scrim: c(scrim, other.scrim),
     );
   }

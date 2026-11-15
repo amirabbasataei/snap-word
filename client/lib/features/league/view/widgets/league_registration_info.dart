@@ -1,0 +1,656 @@
+import 'package:flutter/material.dart';
+import 'package:wordchain/core/theme/app_scene_tokens.dart';
+import 'package:wordchain/core/theme/app_tokens.dart';
+import 'package:wordchain/core/utils/persian_digits.dart';
+import 'package:wordchain/core/widgets/chunky.dart';
+import 'package:wordchain/features/league/data/league_models.dart';
+import 'package:wordchain/features/league/view/widgets/league_copy.dart';
+import 'package:wordchain/features/league/view/widgets/league_icons.dart';
+import 'package:wordchain/features/league/view/widgets/league_parts.dart';
+
+/// «برنامه‌ی شب» — the four rounds as four small cards.
+class LeagueScheduleCard extends StatelessWidget {
+  final LeagueEdition edition;
+
+  const LeagueScheduleCard({super.key, required this.edition});
+
+  static const _tints = [
+    LeagueTint.indigo,
+    LeagueTint.teal,
+    LeagueTint.amber,
+    LeagueTint.coral,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    return LeagueCard(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'برنامه‌ی شب',
+                  style: leagueText(16, FontWeight.w900, z.ink),
+                ),
+              ),
+              LeagueChip(
+                text: 'هر دور ${toPersianDigits(edition.roundMinutes)} دقیقه',
+                fill: z.wash,
+                color: z.ink,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < edition.rounds.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: _RoundTile(
+                      index: i,
+                      round: edition.rounds[i],
+                      tint: _tints[i % _tints.length],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundTile extends StatelessWidget {
+  final int index;
+  final LeagueRoundInfo round;
+  final LeagueTint tint;
+
+  const _RoundTile({
+    required this.index,
+    required this.round,
+    required this.tint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(2, 8, 2, 7),
+      decoration: BoxDecoration(
+        color: z.wash,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.zs.outline, width: 2.5),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LeagueDisc(
+            size: 26,
+            tint: tint,
+            text: toPersianDigits(index + 1),
+            fontSize: 13,
+          ),
+          const SizedBox(height: 5),
+          Text(
+            leagueRoundShort(round.kind),
+            maxLines: 1,
+            style: leagueText(11.5, FontWeight.w900, z.ink, height: 1.2),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            leagueClockLabel(round.startsAt),
+            style: leagueText(
+              13,
+              FontWeight.w900,
+              z.ink,
+              height: 1.1,
+              tabular: true,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '${toPersianDigits(round.matchCount)} بازی',
+            style: leagueText(10.5, FontWeight.w700, z.ink60, height: 1.1),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «جایزه‌ها» — what each finish wins.
+class LeaguePrizesCard extends StatelessWidget {
+  final LeagueEdition edition;
+
+  const LeaguePrizesCard({super.key, required this.edition});
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    return LeagueCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'جایزه‌ها',
+                  style: leagueText(16, FontWeight.w900, z.ink),
+                ),
+              ),
+              if (edition.freeEntry)
+                LeagueChip(
+                  text: 'بدون ورودی · رایگان',
+                  fill: z.teal,
+                  color: context.zs.onTealSm,
+                  border: 2,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < edition.prizes.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _PrizeRow(prize: edition.prizes[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PrizeRow extends StatelessWidget {
+  final LeaguePrize prize;
+
+  const _PrizeRow({required this.prize});
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final zs = context.zs;
+    final semi = prize.tier == LeaguePrizeTier.semiFinalist;
+    final Widget icon = switch (prize.tier) {
+      LeaguePrizeTier.champion => LeagueIcons.bolt(z.surface, zs.outline),
+      LeaguePrizeTier.finalist => const _CoinPair(),
+      LeaguePrizeTier.semiFinalist => LeagueIcons.shieldStar(
+        z.surface,
+        zs.outline,
+        z.amber,
+      ),
+    };
+    return Row(
+      children: [
+        ChunkyBox(
+          fill: semi ? z.indigo : z.amber,
+          deep: semi ? z.indigoDeep : z.amberDeep,
+          depth: 4,
+          radius: 13,
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          child: icon,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                leaguePrizeTitle(prize.tier),
+                style: leagueText(14, FontWeight.w900, z.ink, height: 1.3),
+              ),
+              Text(
+                leaguePrizeLabel(prize),
+                style: leagueText(12, FontWeight.w700, z.ink60, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Two overlapping amber coins (the finalist's prize icon).
+class _CoinPair extends StatelessWidget {
+  const _CoinPair();
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    Widget coin() => LeagueCoin(size: 22, fill: z.amber, ring: z.amberDeep);
+    // Two 22 dp coins overlapping by 7.
+    return SizedBox(
+      width: 37,
+      height: 22,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          PositionedDirectional(start: 0, top: 0, child: coin()),
+          PositionedDirectional(start: 15, top: 0, child: coin()),
+        ],
+      ),
+    );
+  }
+}
+
+/// An outlined amber coin with an inner ring.
+class LeagueCoin extends StatelessWidget {
+  final double size;
+  final Color fill;
+  final Color ring;
+
+  const LeagueCoin({
+    super.key,
+    required this.size,
+    required this.fill,
+    required this.ring,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChunkyBox(
+      fill: fill,
+      circle: true,
+      depth: 0,
+      width: size,
+      height: size,
+      borderWidth: 2.5,
+      alignment: Alignment.center,
+      child: Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: ring, width: 2.2),
+        ),
+      ),
+    );
+  }
+}
+
+/// The four rule cards under the prizes; the last one carries the reminder
+/// switch.
+class LeagueRulesList extends StatelessWidget {
+  final LeagueEdition edition;
+  final bool reminderOn;
+  final ValueChanged<bool> onReminder;
+
+  const LeagueRulesList({
+    super.key,
+    required this.edition,
+    required this.reminderOn,
+    required this.onReminder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final zs = context.zs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Rule(
+          tint: LeagueTint.indigo,
+          icon: LeagueIcons.people(z.onIndigo),
+          title: 'هر بازی یک رویارویی ۱ به ۱',
+          body: 'برنده به دور بعد می‌رود، بازنده حذف می‌شود',
+        ),
+        const SizedBox(height: 12),
+        _Rule(
+          tint: LeagueTint.amber,
+          icon: LeagueIcons.hourglass(z.onAmber),
+          title: 'سر وقت حاضر باش',
+          body:
+              'اگر ${toPersianDigits(edition.noShowMinutes)} دقیقه بعد از شروع دور نیایی، بازی را باخته‌ای',
+        ),
+        const SizedBox(height: 12),
+        _Rule(
+          tint: LeagueTint.teal,
+          icon: LeagueIcons.shieldCheck(zs.onTealSm),
+          title: 'یک جایزه برای هر شماره',
+          body: 'جایزه‌ی نقدی فقط با شماره‌ی تأییدشده داده می‌شود',
+        ),
+        const SizedBox(height: 12),
+        _Rule(
+          tint: LeagueTint.coral,
+          icon: LeagueIcons.bell(zs.onCoralSm),
+          title: 'یادآوری شروع دور',
+          body:
+              '${toPersianDigits(edition.reminderMinutesBefore)} دقیقه قبل از بازی‌ات خبرت می‌کنیم',
+          trailing: _Switch(on: reminderOn, onChanged: onReminder),
+        ),
+      ],
+    );
+  }
+}
+
+class _Rule extends StatelessWidget {
+  final LeagueTint tint;
+  final Widget icon;
+  final String title;
+  final String body;
+  final Widget? trailing;
+
+  const _Rule({
+    required this.tint,
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final (fill, deep, _) = context.leagueTint(tint);
+    return ChunkyBox(
+      fill: z.surface,
+      depth: 4,
+      radius: 18,
+      highlight: false,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          ChunkyBox(
+            fill: fill,
+            deep: deep,
+            depth: 3,
+            radius: 13,
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            child: icon,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: leagueText(14.5, FontWeight.w900, z.ink, height: 1.3),
+                ),
+                Text(
+                  body,
+                  style: leagueText(12, FontWeight.w700, z.ink60, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
+/// The 54×32 reminder switch: teal when on, `muted` when off.
+class _Switch extends StatelessWidget {
+  final bool on;
+  final ValueChanged<bool> onChanged;
+
+  const _Switch({required this.on, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final zs = context.zs;
+    return Semantics(
+      toggled: on,
+      label: 'یادآوری شروع دور',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!on),
+        child: Container(
+          width: 54,
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          alignment:
+              on
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
+          decoration: BoxDecoration(
+            color: on ? z.teal : zs.muted,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: zs.outline, width: 3),
+          ),
+          child: Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: z.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: zs.outline, width: 2.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the registration page's bottom bar does with a tap.
+class LeagueRegistrationActions {
+  final VoidCallback onRegister;
+  final VoidCallback onCancel;
+  final VoidCallback onWaitingList;
+  final VoidCallback onOpenBracket;
+  final VoidCallback onVerifyPhone;
+
+  const LeagueRegistrationActions({
+    required this.onRegister,
+    required this.onCancel,
+    required this.onWaitingList,
+    required this.onOpenBracket,
+    required this.onVerifyPhone,
+  });
+}
+
+/// The bar under the cards: a one-line note and the state's button(s).
+class LeagueRegistrationBar extends StatelessWidget {
+  final LeagueRegistration registration;
+  final LeagueRegistrationActions actions;
+
+  const LeagueRegistrationBar({
+    super.key,
+    required this.registration,
+    required this.actions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final zs = context.zs;
+    final r = registration;
+
+    Widget note({Widget? icon, Widget? dot, required String text}) => Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (dot != null) dot,
+        if (icon != null) icon,
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: leagueText(12.5, FontWeight.w800, z.ink60, height: 1.3),
+          ),
+        ),
+      ],
+    );
+
+    final List<Widget> children = switch (r.status) {
+      LeagueRegistrationStatus.open => [
+        note(
+          dot: Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: z.coral, shape: BoxShape.circle),
+          ),
+          text: 'فقط ${toPersianDigits(r.free)} جای خالی مانده · ورود رایگان',
+        ),
+        LeagueButton(
+          fill: z.teal,
+          deep: z.tealDeep,
+          height: 58,
+          onTap: actions.onRegister,
+          semanticLabel: 'ثبت‌نام در لیگ',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChunkyBox(
+                fill: z.surface,
+                circle: true,
+                depth: 0,
+                highlight: false,
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                child: LeagueIcons.chevronStart(z.teal),
+              ),
+              const SizedBox(width: 10),
+              leagueButtonLabel(
+                'ثبت‌نام در لیگ',
+                21,
+                z.onTeal,
+                shadow: z.tealDeep,
+              ),
+            ],
+          ),
+        ),
+      ],
+      LeagueRegistrationStatus.registered => [
+        Row(
+          children: [
+            Expanded(
+              flex: 10,
+              child: LeagueButton(
+                fill: z.indigo,
+                deep: z.indigoDeep,
+                onTap: actions.onOpenBracket,
+                semanticLabel: 'جدول لیگ',
+                child: leagueButtonLabel(
+                  'جدول لیگ',
+                  18,
+                  z.onIndigo,
+                  shadow: z.indigoDeep,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 7,
+              child: LeagueButton(
+                fill: z.surface,
+                deep: zs.tileDeep,
+                depth: 4,
+                radius: 18,
+                highlight: false,
+                onTap: actions.onCancel,
+                semanticLabel: 'لغو ثبت‌نام',
+                child: Text(
+                  'لغو ثبت‌نام',
+                  maxLines: 1,
+                  style: leagueText(15, FontWeight.w900, z.ink),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      LeagueRegistrationStatus.full => [
+        note(
+          icon: LeagueIcons.people(z.ink60, size: 15),
+          text:
+              'ظرفیت تکمیل شد · ${toPersianDigits(r.waitingCount)} نفر در لیست انتظارند',
+        ),
+        LeagueButton(
+          fill: z.amber,
+          deep: z.amberDeep,
+          height: 56,
+          onTap: actions.onWaitingList,
+          semanticLabel: 'ورود به لیست انتظار',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LeagueIcons.hourglass(z.onAmber, size: 22),
+              const SizedBox(width: 10),
+              leagueButtonLabel('ورود به لیست انتظار', 19, z.onAmber),
+            ],
+          ),
+        ),
+      ],
+      LeagueRegistrationStatus.closed => [
+        note(
+          icon: LeagueIcons.lock(z.ink60),
+          text: 'ثبت‌نام بسته شد · دور بعد جمعه‌ی آینده',
+        ),
+        LeagueButton(
+          fill: z.indigo,
+          deep: z.indigoDeep,
+          height: 56,
+          onTap: actions.onOpenBracket,
+          semanticLabel: 'تماشای جدول زنده',
+          child: leagueButtonLabel(
+            'تماشای جدول زنده',
+            19,
+            z.onIndigo,
+            shadow: z.indigoDeep,
+          ),
+        ),
+      ],
+      LeagueRegistrationStatus.needsVerification => [
+        note(
+          icon: LeagueIcons.phone(z.ink60),
+          text: 'برای شرکت در لیگ شماره‌ی موبایلت باید تأیید شده باشد',
+        ),
+        LeagueButton(
+          fill: z.coral,
+          deep: z.coralDeep,
+          height: 56,
+          onTap: actions.onVerifyPhone,
+          semanticLabel: 'تأیید شماره‌ی موبایل',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LeagueIcons.phone(z.onCoral, size: 22),
+              const SizedBox(width: 10),
+              leagueButtonLabel(
+                'تأیید شماره‌ی موبایل',
+                19,
+                z.onCoral,
+                shadow: z.coralDeep,
+              ),
+            ],
+          ),
+        ),
+      ],
+    };
+
+    return LeagueBottomBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}

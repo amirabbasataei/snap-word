@@ -23,11 +23,16 @@ class ZRibbonTitle extends StatelessWidget {
   final ZDialogAccent accent;
   final bool expand;
 
+  /// Space between the plate's edge and its text. Null keeps the default
+  /// (18 when [expand], 24 when hugging); the league pages draw 22.
+  final double? horizontalPadding;
+
   const ZRibbonTitle(
     this.text, {
     super.key,
     this.accent = ZDialogAccent.coral,
     this.expand = true,
+    this.horizontalPadding,
   });
 
   static const height = 44.0;
@@ -94,7 +99,9 @@ class ZRibbonTitle extends StatelessWidget {
                 depth: depth,
                 radius: 12,
                 height: height,
-                padding: EdgeInsets.symmetric(horizontal: expand ? 18 : 24),
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding ?? (expand ? 18 : 24),
+                ),
                 alignment: expand ? Alignment.center : null,
                 child: Center(
                   widthFactor: expand ? null : 1,

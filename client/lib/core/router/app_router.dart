@@ -21,6 +21,8 @@ import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
 import 'package:wordchain/features/home/view/home_screen.dart';
 import 'package:wordchain/features/leaderboard/view/z_board_screen.dart';
+import 'package:wordchain/features/league/view/league_bracket_screen.dart';
+import 'package:wordchain/features/league/view/league_registration_screen.dart';
 import 'package:wordchain/features/lobby/view/lobby_screen.dart';
 import 'package:wordchain/features/profile/view/z_profile_screen.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
@@ -197,6 +199,14 @@ GoRouter buildAppRouter() {
         },
       ),
       GoRoute(path: '/lobby', builder: (context, state) => const LobbyScreen()),
+      GoRoute(
+        path: LeagueRegistrationScreen.route,
+        builder: (context, state) => const LeagueRegistrationScreen(),
+      ),
+      GoRoute(
+        path: LeagueBracketScreen.route,
+        builder: (context, state) => const LeagueBracketScreen(),
+      ),
       GoRoute(
         path: '/daily',
         builder:
