@@ -28,6 +28,10 @@ import 'package:wordchain/core/widgets/z_disc_avatar.dart';
 import 'package:wordchain/core/widgets/z_hud_coin_pill.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
+import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
+import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
+import 'package:wordchain/features/app_update/data/app_version_models.dart';
+import 'package:wordchain/features/app_update/data/app_version_repository.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/auth/data/auth_repository.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
@@ -252,7 +256,16 @@ class _FakeNotifications extends Fake implements NotificationService {
   }
 }
 
+class _FakeVersions extends Fake implements AppVersionRepository {
+  VersionCheck answer = VersionCheck.upToDate;
+
+  @override
+  Future<VersionCheck> check(int build) async => answer;
+}
+
 class _Harness {
+  final versions = _FakeVersions();
+  final storeOpened = <Uri>[];
   final notifications = _FakeNotifications();
   final repo = _FakeRepo();
   final dao = _FakeStatsDao();
@@ -286,6 +299,17 @@ class _Harness {
         AudioService(prefs: prefs, output: SilentAudioOutput()),
       )
       ..registerSingleton<AuthCubit>(auth)
+      ..registerSingleton<AppUpdateCubit>(
+        AppUpdateCubit(repo: versions, prefs: prefs)..start(8),
+      )
+      ..registerSingleton<AppStoreLauncher>(
+        AppStoreLauncher(
+          opener: (u) async {
+            storeOpened.add(u);
+            return true;
+          },
+        ),
+      )
       ..registerSingleton<ProfileRepository>(repo)
       ..registerSingleton<StatsDao>(dao)
       ..registerSingleton<PowerupCacheDao>(_FakePowerups())
@@ -414,6 +438,43 @@ void main() {
     );
     await tester.pump();
   }
+
+  group('app update', () {
+    testWidgets('no newer version: no card', (tester) async {
+      await open(tester);
+      expect(find.text('آپدیت'), findsNothing);
+    });
+
+    testWidgets('a newer version shows the card; «آپدیت» opens the store', (
+      tester,
+    ) async {
+      h.versions.answer = const VersionCheck(
+        updateAvailable: true,
+        latest: ReleaseNotes(
+          buildNumber: 9,
+          versionName: '1.0.4',
+          changelog: 'چالش روزانه سه‌حالته شد',
+        ),
+      );
+      await open(tester);
+      expect(find.text('نسخهٔ ۱.۰.۴ آماده‌ست'), findsOneWidget);
+      expect(find.text('چالش روزانه سه‌حالته شد'), findsOneWidget);
+      await tester.tap(find.text('آپدیت'));
+      await tester.pump();
+      expect(h.storeOpened, [AppStoreLauncher.bazaarApp]);
+    });
+
+    testWidgets('a guest sees it too: updating needs no account', (
+      tester,
+    ) async {
+      h.versions.answer = const VersionCheck(
+        updateAvailable: true,
+        latest: ReleaseNotes(buildNumber: 9, versionName: '1.0.4'),
+      );
+      await open(tester, auth: const AuthGuest());
+      expect(find.text('نسخهٔ ۱.۰.۴ آماده‌ست'), findsOneWidget);
+    });
+  });
 
   group('signed in, free', () {
     testWidgets('shows the real pieces', (tester) async {

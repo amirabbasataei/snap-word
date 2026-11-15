@@ -166,6 +166,7 @@ func main() {
 	settingsSvc := service.NewSettingsService(repository.NewSettingsRepository(db), auditSvc, kavenegarClient.Configured)
 	authSvc.WithSettings(settingsSvc)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsSvc)
+	appVersionHandler := handler.NewAppVersionHandler(service.NewAppVersionService(repository.NewAppReleaseRepository(db), auditSvc))
 	catalogHandler := handler.NewCatalogHandler(catalogSvc, auditSvc)
 	adminAuthHandler := handler.NewAdminAuthHandler(adminAuthSvc, auditSvc, cfg.AdminAPIKey)
 	dashboardHandler := handler.NewAdminDashboardHandler(service.NewAdminDashboardService(adminRepo, hub, rdb, notifSvc))
@@ -238,6 +239,9 @@ func main() {
 	api.GET("/perks/catalog", catalogHandler.Get)
 	api.GET("/avatars/:id/image", catalogHandler.AvatarImage)
 
+	// Update check (public: guests are asked to update too).
+	api.GET("/app/version", appVersionHandler.Check)
+
 	// Product analytics ingest: public so guests are tracked; a Bearer token
 	// only fills user_id server-side.
 	api.POST("/analytics/events", analyticsHandler.Ingest)
@@ -279,6 +283,7 @@ func main() {
 	admin.GET("/notifications/:id", adminNotifHandler.Get)
 	admin.POST("/notifications/preview", adminNotifHandler.Preview)
 	admin.GET("/settings/otp", adminSettingsHandler.OTP)
+	admin.GET("/app-releases", appVersionHandler.AdminList)
 	admin.GET("/taunts", adminContentHandler.Taunts)
 	admin.GET("/avatars", adminContentHandler.Avatars)
 	admin.GET("/avatars/:id/usage", adminContentHandler.AvatarUsage)
@@ -303,6 +308,9 @@ func main() {
 	operator.POST("/users/:id/avatar/clear", adminUsersHandler.ClearAvatar)
 	operator.POST("/users/:id/ban", adminUsersHandler.Ban)
 	operator.POST("/users/:id/unban", adminUsersHandler.Unban)
+	operator.POST("/app-releases", appVersionHandler.AdminCreate)
+	operator.PUT("/app-releases/:build", appVersionHandler.AdminUpdate)
+	operator.DELETE("/app-releases/:build", appVersionHandler.AdminDelete)
 	operator.PUT("/taunts/:id", catalogHandler.PutTaunt)
 	operator.DELETE("/taunts/:id", catalogHandler.DeleteTaunt)
 	operator.PUT("/avatars/:id", catalogHandler.PutAvatar)

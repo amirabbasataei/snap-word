@@ -29,6 +29,9 @@ abstract final class ApiEndpoints {
   static const String rewardedAdClaim = '$_base/rewarded-ad/claim';
   static const String bazaarVerify = '$_base/payments/bazaar/verify';
 
+  // App version check (public: guests are asked to update too)
+  static const String appVersion = '$_base/app/version';
+
   // Product analytics (public; the token, when present, only links the install)
   static const String analyticsEvents = '$_base/analytics/events';
 

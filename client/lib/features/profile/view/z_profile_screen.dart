@@ -25,6 +25,10 @@ import 'package:wordchain/features/auth/view/widgets/referral_dialog.dart';
 import 'package:wordchain/features/friends/cubit/invite_code_cubit.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_word_card.dart';
+import 'package:wordchain/features/profile/view/widgets/profile_update_card.dart';
+import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
+import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
+import 'package:wordchain/features/app_update/view/open_store_page.dart';
 import 'package:wordchain/features/words/view/my_word_reports_dialog.dart';
 import 'package:wordchain/features/words/view/suggest_word_dialog.dart';
 import 'package:wordchain/features/profile/cubit/profile_cubit.dart';
@@ -97,6 +101,7 @@ class ZProfileScreen extends StatelessWidget {
           child: TabRefreshListener(
             index: MainTab.profile,
             onRefresh: (ctx) {
+              unawaited(getIt<AppUpdateCubit>().check());
               ctx.read<ProfileCubit>().load(silent: true);
               if (!isGuest) {
                 final code = ctx.read<InviteCodeCubit>();
@@ -293,6 +298,27 @@ class _LoadedView extends StatelessWidget {
                     onBuy: (id) => _purchase(context, id, quietSuccess: true),
                   ),
               onEdit: () => showEditUsernameDialog(context),
+            ),
+            BlocBuilder<AppUpdateCubit, AppUpdateState>(
+              bloc: getIt<AppUpdateCubit>(),
+              builder: (context, update) {
+                final latest = update.latest;
+                if (!update.updateAvailable || latest == null) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: ProfileUpdateCard(
+                    latest: latest,
+                    onUpdate:
+                        () => openStorePage(
+                          context,
+                          getIt<AppStoreLauncher>(),
+                          storeUrl: latest.storeUrl,
+                        ),
+                  ),
+                );
+              },
             ),
             if (signedIn)
               Padding(

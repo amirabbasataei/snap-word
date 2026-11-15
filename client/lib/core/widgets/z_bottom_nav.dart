@@ -33,7 +33,12 @@ class ZBottomNav extends StatelessWidget {
   /// is not selected (the canvas hides it on the selected tile).
   final int friendsBadge;
 
+  /// A newer app version exists: a dot on the profile tab while it is not
+  /// selected (the profile screen carries the «آپدیت» button).
+  final bool profileBadge;
+
   static const friendsIndex = 2;
+  static const profileIndex = 3;
 
   static const _items = [
     _ZBottomNavItem(glyph: _Glyph.home, label: 'خانه'),
@@ -47,6 +52,7 @@ class ZBottomNav extends StatelessWidget {
     required this.currentIndex,
     required this.onTap,
     this.friendsBadge = 0,
+    this.profileBadge = false,
   });
 
   @override
@@ -110,6 +116,7 @@ class ZBottomNav extends StatelessWidget {
                       item: _items[i],
                       selected: i == currentIndex,
                       badge: i == friendsIndex ? friendsBadge : 0,
+                      dot: i == profileIndex && profileBadge,
                       onTap: () => onTap(i),
                     ),
                   ),
@@ -126,12 +133,16 @@ class _DockTab extends StatefulWidget {
   final _ZBottomNavItem item;
   final bool selected;
   final int badge;
+
+  /// A count-less badge (something new here); [badge] wins when both are set.
+  final bool dot;
   final VoidCallback onTap;
 
   const _DockTab({
     required this.item,
     required this.selected,
     required this.badge,
+    this.dot = false,
     required this.onTap,
   });
 
@@ -163,7 +174,10 @@ class _DockTabState extends State<_DockTab> {
     return Semantics(
       button: true,
       selected: widget.selected,
-      label: item.label,
+      label:
+          widget.dot && !widget.selected
+              ? '${item.label}، آپدیت جدید'
+              : item.label,
       onTap: widget.onTap,
       excludeSemantics: true,
       child: GestureDetector(
@@ -274,6 +288,22 @@ class _DockTabState extends State<_DockTab> {
                             ),
                           ),
                         ),
+                        if (widget.dot && widget.badge == 0 && !widget.selected)
+                          Positioned.fill(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: Transform.translate(
+                                offset: Offset(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? -15
+                                      : 15,
+                                  -4,
+                                ),
+                                child: const _Dot(),
+                              ),
+                            ),
+                          ),
                         if (widget.badge > 0 && !widget.selected)
                           Positioned.fill(
                             child: Align(
@@ -328,6 +358,27 @@ class _DockTabState extends State<_DockTab> {
         ),
         BoxShadow(color: deep, offset: Offset(0, depth)),
       ],
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot();
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final zs = context.zs;
+    return Container(
+      key: const ValueKey('nav-update-dot'),
+      width: ZGame.dockBadge - 4,
+      height: ZGame.dockBadge - 4,
+      decoration: BoxDecoration(
+        color: z.coral,
+        shape: BoxShape.circle,
+        border: Border.all(color: zs.outline, width: ZGame.outlineInner),
+        boxShadow: [BoxShadow(color: zs.outline, offset: const Offset(0, 2))],
+      ),
     );
   }
 }

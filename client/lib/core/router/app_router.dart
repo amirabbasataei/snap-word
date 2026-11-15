@@ -23,6 +23,7 @@ import 'package:wordchain/features/home/view/home_screen.dart';
 import 'package:wordchain/features/leaderboard/view/z_board_screen.dart';
 import 'package:wordchain/features/lobby/view/lobby_screen.dart';
 import 'package:wordchain/features/profile/view/z_profile_screen.dart';
+import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
 import 'package:wordchain/features/splash/view/splash_screen.dart';
 
 /// Notifies GoRouter when the auth *kind* changes (the only thing the redirect
@@ -239,17 +240,23 @@ class _MainShellState extends State<_MainShell> {
         bloc: getIt<MessagesCubit>(),
         buildWhen: (a, b) => a.count != b.count,
         builder:
-            (context, messages) => ZBottomNav(
-              currentIndex: shell.currentIndex,
-              friendsBadge: messages.count,
-              onTap: (index) {
-                Sfx.play(Sound.tab);
-                shell.goBranch(
-                  index,
-                  initialLocation: index == shell.currentIndex,
-                );
-                getIt<TabRefreshBus>().notify(index);
-              },
+            (context, messages) => BlocBuilder<AppUpdateCubit, AppUpdateState>(
+              bloc: getIt<AppUpdateCubit>(),
+              buildWhen: (a, b) => a.updateAvailable != b.updateAvailable,
+              builder:
+                  (context, update) => ZBottomNav(
+                    currentIndex: shell.currentIndex,
+                    friendsBadge: messages.count,
+                    profileBadge: update.updateAvailable,
+                    onTap: (index) {
+                      Sfx.play(Sound.tab);
+                      shell.goBranch(
+                        index,
+                        initialLocation: index == shell.currentIndex,
+                      );
+                      getIt<TabRefreshBus>().notify(index);
+                    },
+                  ),
             ),
       ),
     );

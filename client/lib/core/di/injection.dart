@@ -30,6 +30,9 @@ import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 import 'package:wordchain/features/rewards/data/rewards_repository.dart';
 import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart';
 import 'package:wordchain/features/lobby/data/lobby_repository.dart';
+import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
+import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
+import 'package:wordchain/features/app_update/data/app_version_repository.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/words/data/word_suggestions_repository.dart';
 
@@ -191,6 +194,16 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
   // Premium taunt / avatar catalogue (server-managed)
   getIt.registerLazySingleton<PerksCatalogService>(
     () => PerksCatalogService(dio: getIt<DioClient>().dio, prefs: prefs),
+  );
+
+  // App updates: «a newer version exists» (profile badge/button, mandatory
+  // dialog) and the notes shown once after updating.
+  getIt.registerLazySingleton<AppVersionRepository>(
+    () => AppVersionRepository(dio: getIt<DioClient>().dio),
+  );
+  getIt.registerLazySingleton<AppStoreLauncher>(() => AppStoreLauncher());
+  getIt.registerLazySingleton<AppUpdateCubit>(
+    () => AppUpdateCubit(repo: getIt<AppVersionRepository>(), prefs: prefs),
   );
 
   // Profile

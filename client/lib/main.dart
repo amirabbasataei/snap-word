@@ -13,6 +13,7 @@ import 'package:wordchain/core/router/app_router.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/core/services/ad_service.dart';
 import 'package:wordchain/core/services/analytics_service.dart';
+import 'package:wordchain/core/services/app_version.dart';
 import 'package:wordchain/core/services/audio_service.dart';
 import 'package:wordchain/core/services/challenge_watcher.dart';
 import 'package:wordchain/core/services/dictionary_delta_service.dart';
@@ -22,6 +23,9 @@ import 'package:wordchain/core/services/store_purchase_service.dart';
 import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/theme/app_theme.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
+import 'package:wordchain/features/app_update/app_update_prompter.dart';
+import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
+import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
@@ -95,6 +99,16 @@ Future<void> main() async {
   userSocket.events
       .where((e) => e.type == 'rewards_changed')
       .listen((_) => unawaited(getIt<RewardsCubit>().refresh()));
+
+  // A mandatory update blocks the game with a dialog, the notes of the
+  // version just installed are shown once; neither gates the first frame.
+  AppUpdatePrompter(
+    cubit: getIt<AppUpdateCubit>(),
+    router: getIt<GoRouter>(),
+    launcher: getIt<AppStoreLauncher>(),
+    build: AppVersion.buildNumber,
+    context: () => rootNavigatorKey.currentState?.overlay?.context,
+  ).start();
 
   // Firebase must never gate the first frame: on a device without push
   // config (e.g. the iOS simulator) its calls can hang rather than throw.

@@ -22,6 +22,15 @@ abstract final class AppVersion {
     }
   }
 
+  /// The build number alone (the `N` of `version+N`), the number the update
+  /// check compares; null when unknown.
+  static Future<int?> buildNumber() async {
+    final full = await load();
+    final plus = full?.indexOf('+') ?? -1;
+    if (full == null || plus < 0) return null;
+    return int.tryParse(full.substring(plus + 1));
+  }
+
   @visibleForTesting
   static void reset() => _cached = null;
 }
