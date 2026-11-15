@@ -1,4 +1,4 @@
-# League — «لیگ حذفی» (Phase 30, client only)
+# League — «لیگ حذفی» (Phase 30)
 
 Friday-night single-elimination night for 16 players: register, a draw, four 30-minute rounds
 (یک‌هشتم 21:00 · یک‌چهارم 21:30 · نیمه‌نهایی 22:00 · فینال 22:30), 1v1 duels, free entry, prizes
@@ -86,3 +86,11 @@ read as a guest: `my_id` came back empty, the page took the spectator layout (no
 refreshed its token, because `DioClient` only refreshes on a **401**. `LeagueHandler.optionalUID` now answers
 `401 invalid_token` for a Bearer token that is sent but invalid/expired (no header = guest, as before), so the
 interceptor refreshes and retries. Test: `handler/league_auth_test.go`. Not verified on a device.
+
+## Admin panel (2026-11-15)
+
+Panel pages `/admin/league` (editions list + «لیگ جدید») and `/admin/league/:id` (nav «لیگ حذفی», group «عملیات زنده»); code in `admin/src/pages/League*.tsx`, `pages/league/parts.tsx` (labels + the create/edit dialog, `checkDraft` mirrors the server's validation), `lib/league.ts`. All times are typed as **Jalali** date + 24 h time (`components/ui/JalaliDateTimeInput.tsx`, two text fields, Persian digits accepted; not the browser's `datetime-local`, which follows the OS calendar) and shown on the **Iran wall clock** (`iranLocalToIso` / `isoToIranLocal`, fixed UTC+3:30); the dialog previews the night's clock (draw + the four round starts).
+- **API (admin):** `GET /admin/league/editions` · `GET /admin/league/editions/:id` (new: `{edition, players (seat order, phone, status alive|out|champion once drawn), waiting, rounds (matches with names, scores, result, room_id), prizes}`) · `POST` create · `PUT :id` (only while `scheduled`; `409 league_not_editable`) · `POST :id/cancel` (scheduled/drawn/running) · `POST :id/prizes/:userId/paid` (new, role ≥ operator). A malformed id answers `404`. Every mutation needs a `reason` and writes an audit entry (`league.create|update|cancel|toman_paid`).
+- **Champion's phone top-up (`charge_toman`)** is paid by hand: the detail page shows the champion's phone and a «ثبت پرداخت شارژ» button; migration **026** adds `league_prizes.toman_paid_at` / `toman_paid_by` (a repeat click never re-stamps). `champion_toman_pending` on the list = a top-up is set and not yet marked paid; the list flags it in orange.
+- A running/drawn edition's detail page refetches every 15 s. The «مسابقه» link of a duel goes to `/matches/<room_id>` and is shown only for `played` duels.
+- Tests: `service/league_test.go` `TestLeagueAdminDetailAndTomanPaid` (real Postgres), `admin/src/pages/League.test.tsx`. Verified against the local Docker backend through the admin API (create → get → bad id → cancel); **the panel pages were not opened in a browser**, and nothing is deployed to prod (`bash scripts/deploy_backend.sh`; it applies migration 026).

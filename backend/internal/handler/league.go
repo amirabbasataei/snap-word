@@ -173,6 +173,24 @@ func (h *LeagueHandler) AdminList(c *gin.Context) {
 	h.adminRespond(c, out, err)
 }
 
+// AdminGet handles GET /api/v1/admin/league/editions/:id.
+func (h *LeagueHandler) AdminGet(c *gin.Context) {
+	out, err := h.svc.AdminGet(c.Request.Context(), c.Param("id"))
+	h.adminRespond(c, out, err)
+}
+
+// AdminMarkPaid handles POST /api/v1/admin/league/editions/:id/prizes/:userId/paid.
+func (h *LeagueHandler) AdminMarkPaid(c *gin.Context) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if !bindBody(c, &body) {
+		return
+	}
+	out, err := h.svc.AdminMarkTomanPaid(c.Request.Context(), middleware.AdminActor(c), c.Param("id"), c.Param("userId"), body.Reason)
+	h.adminRespond(c, out, err)
+}
+
 // AdminCreate handles POST /api/v1/admin/league/editions.
 func (h *LeagueHandler) AdminCreate(c *gin.Context) {
 	var body leagueBody

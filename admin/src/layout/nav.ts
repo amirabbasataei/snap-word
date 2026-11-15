@@ -1,5 +1,5 @@
 import {
-  Activity, Bell, BookA, Rocket, LayoutDashboard, MessagesSquare, Medal, Radio, ScrollText, Settings, Shield, Smile, Swords, Trophy, UserRound, Users,
+  Activity, Bell, BookA, Crown, Rocket, LayoutDashboard, MessagesSquare, Medal, Radio, ScrollText, Settings, Shield, Smile, Swords, Trophy, UserRound, Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { AdminRole } from '@/auth/AuthContext'
@@ -42,6 +42,7 @@ export const NAV: NavGroup[] = [
       { to: '/matches', label: 'مسابقه‌ها', icon: Swords },
       { to: '/messages', label: 'پیام‌های بازیکنان', icon: MessagesSquare },
       { to: '/notifications', label: 'اعلان‌ها', icon: Bell },
+      { to: '/league', label: 'لیگ حذفی', icon: Crown },
       { to: '/releases', label: 'نسخه‌های برنامه', icon: Rocket },
     ],
   },

@@ -896,7 +896,7 @@ type LeagueAdminView struct {
 	Waiting               int        `json:"waiting"`
 	ChampionID            string     `json:"champion_id,omitempty"`
 	ChampionUsername      string     `json:"champion_username,omitempty"`
-	// ChampionTomanClaimed lists champion top-ups still to be paid by hand.
+	// ChampionTomanPending: the champion's phone top-up is not yet recorded as paid.
 	ChampionTomanPending bool `json:"champion_toman_pending"`
 }
 
@@ -917,7 +917,16 @@ func (s *LeagueService) adminView(ctx context.Context, e repository.LeagueEditio
 		if names, err := s.users.GetUsernames(ctx, []string{e.ChampionID}); err == nil {
 			v.ChampionUsername = names[e.ChampionID]
 		}
-		v.ChampionTomanPending = e.PrizeChampionToman > 0
+		if e.PrizeChampionToman > 0 {
+			// Pending until an admin records the by-hand payment.
+			if ps, err := s.repo.AdminPrizes(ctx, e.ID); err == nil {
+				for _, p := range ps {
+					if p.Tier == repository.LeagueTierChampion {
+						v.ChampionTomanPending = p.TomanPaidAt == nil
+					}
+				}
+			}
+		}
 	}
 	return v
 }
@@ -968,6 +977,9 @@ func (s *LeagueService) AdminUpdate(ctx context.Context, actor AuditActor, id st
 	if err != nil {
 		return nil, err
 	}
+	if !validEditionID(id) {
+		return nil, repository.ErrLeagueNotFound
+	}
 	e, err := s.repo.UpdateEdition(ctx, id, ri)
 	if errors.Is(err, repository.ErrLeagueClosed) {
 		return nil, ErrLeagueNotEditable
@@ -985,6 +997,9 @@ func (s *LeagueService) AdminCancel(ctx context.Context, actor AuditActor, id, r
 	if err != nil {
 		return nil, err
 	}
+	if !validEditionID(id) {
+		return nil, repository.ErrLeagueNotFound
+	}
 	e, err := s.repo.CancelEdition(ctx, id)
 	if err != nil {
 		return nil, err
@@ -994,5 +1009,190 @@ func (s *LeagueService) AdminCancel(ctx context.Context, actor AuditActor, id, r
 	}
 	s.audit.LogRecord(ctx, actor, "league.cancel", leagueTarget(id), map[string]any{"reason": reason})
 	v := s.adminView(ctx, *e)
+	return &v, nil
+}
+
+// ─── admin detail ──────────────────────────────────────────────────────────
+
+type LeagueAdminPlayer struct {
+	UserID   string `json:"user_id"`
+	Username string `json:"username"`
+	Phone    string `json:"phone"`
+	Reminder bool   `json:"reminder"`
+	// Seat is the seat number; 0 on the waiting list.
+	Seat         int        `json:"seat"`
+	WaitingSince *time.Time `json:"waiting_since,omitempty"`
+	// Status: alive | out | champion once the bracket exists, else "".
+	Status string `json:"status,omitempty"`
+}
+
+type LeagueAdminSide struct {
+	UserID   string `json:"user_id,omitempty"`
+	Username string `json:"username,omitempty"`
+}
+
+type LeagueAdminMatch struct {
+	Idx       int             `json:"idx"`
+	A         LeagueAdminSide `json:"a"`
+	B         LeagueAdminSide `json:"b"`
+	WinnerID  string          `json:"winner_id,omitempty"`
+	ScoreA    *int            `json:"score_a,omitempty"`
+	ScoreB    *int            `json:"score_b,omitempty"`
+	Result    string          `json:"result,omitempty"`
+	DecidedAt *time.Time      `json:"decided_at,omitempty"`
+	// RoomID links to the match in /matches once played.
+	RoomID string `json:"room_id"`
+}
+
+type LeagueAdminRound struct {
+	Kind     string             `json:"kind"`
+	StartsAt time.Time          `json:"starts_at"`
+	EndsAt   time.Time          `json:"ends_at"`
+	Matches  []LeagueAdminMatch `json:"matches"`
+}
+
+type LeagueAdminPrize struct {
+	UserID      string     `json:"user_id"`
+	Username    string     `json:"username"`
+	Phone       string     `json:"phone"`
+	Tier        string     `json:"tier"`
+	Coins       int        `json:"coins"`
+	ChargeToman int        `json:"charge_toman"`
+	Badge       bool       `json:"badge"`
+	Claimed     bool       `json:"claimed"`
+	TomanPaidAt *time.Time `json:"toman_paid_at,omitempty"`
+	TomanPaidBy string     `json:"toman_paid_by,omitempty"`
+}
+
+// LeagueAdminDetail is everything the admin sees on one edition's page.
+type LeagueAdminDetail struct {
+	Edition LeagueAdminView     `json:"edition"`
+	Players []LeagueAdminPlayer `json:"players"`
+	Waiting []LeagueAdminPlayer `json:"waiting"`
+	Rounds  []LeagueAdminRound  `json:"rounds"`
+	Prizes  []LeagueAdminPrize  `json:"prizes"`
+}
+
+// validEditionID guards the UUID column: a malformed id is "not found", not a
+// database error.
+func validEditionID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i, c := range id {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'):
+			return false
+		}
+	}
+	return true
+}
+
+func (s *LeagueService) AdminGet(ctx context.Context, id string) (*LeagueAdminDetail, error) {
+	if !validEditionID(id) {
+		return nil, repository.ErrLeagueNotFound
+	}
+	e, err := s.repo.GetEdition(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := s.repo.AdminEntries(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	ms, err := s.repo.Matches(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	prizes, err := s.repo.AdminPrizes(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	// Who is still alive: lost = decided duel whose winner is the other side.
+	out := map[string]bool{}
+	ids := []string{}
+	for _, m := range ms {
+		for _, p := range []string{m.SlotA, m.SlotB} {
+			if p != "" {
+				ids = append(ids, p)
+			}
+		}
+		if m.WinnerID != "" {
+			loser := m.SlotA
+			if m.WinnerID == m.SlotA {
+				loser = m.SlotB
+			}
+			out[loser] = true
+		}
+	}
+	names, err := s.users.GetUsernames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	d := &LeagueAdminDetail{
+		Edition: s.adminView(ctx, *e),
+		Players: []LeagueAdminPlayer{}, Waiting: []LeagueAdminPlayer{},
+		Rounds: []LeagueAdminRound{}, Prizes: make([]LeagueAdminPrize, 0, len(prizes)),
+	}
+	for _, en := range entries {
+		p := LeagueAdminPlayer{UserID: en.UserID, Username: en.Username, Phone: en.Phone, Reminder: en.Reminder, Seat: en.Seat, WaitingSince: en.WaitingSince}
+		if en.Seat == 0 {
+			d.Waiting = append(d.Waiting, p)
+			continue
+		}
+		if len(ms) > 0 {
+			switch {
+			case en.UserID == e.ChampionID:
+				p.Status = "champion"
+			case out[en.UserID]:
+				p.Status = "out"
+			default:
+				p.Status = "alive"
+			}
+		}
+		d.Players = append(d.Players, p)
+	}
+	for k := 0; k < 4 && len(ms) > 0; k++ {
+		r := LeagueAdminRound{Kind: leagueRoundKindNames[k], StartsAt: e.RoundStart(k), EndsAt: e.RoundEnd(k), Matches: []LeagueAdminMatch{}}
+		for _, m := range ms {
+			if m.Round != k {
+				continue
+			}
+			am := LeagueAdminMatch{
+				Idx: m.Idx, A: LeagueAdminSide{UserID: m.SlotA, Username: names[m.SlotA]}, B: LeagueAdminSide{UserID: m.SlotB, Username: names[m.SlotB]},
+				WinnerID: m.WinnerID, ScoreA: m.ScoreA, ScoreB: m.ScoreB, Result: m.Result, DecidedAt: m.DecidedAt, RoomID: m.RoomID,
+			}
+			r.Matches = append(r.Matches, am)
+		}
+		d.Rounds = append(d.Rounds, r)
+	}
+	for _, p := range prizes {
+		d.Prizes = append(d.Prizes, LeagueAdminPrize(p))
+	}
+	return d, nil
+}
+
+// AdminMarkTomanPaid records that the player's phone top-up was paid by hand.
+func (s *LeagueService) AdminMarkTomanPaid(ctx context.Context, actor AuditActor, editionID, userID, reason string) (*LeagueAdminPrize, error) {
+	reason, err := ReasonFor(actor, reason)
+	if err != nil {
+		return nil, err
+	}
+	if !validEditionID(editionID) || !validEditionID(userID) {
+		return nil, repository.ErrLeagueNotFound
+	}
+	p, err := s.repo.MarkTomanPaid(ctx, editionID, userID, actor.Name)
+	if err != nil {
+		return nil, err
+	}
+	s.audit.LogRecord(ctx, actor, "league.toman_paid", leagueTarget(editionID),
+		map[string]any{"reason": reason, "user_id": userID, "toman": p.ChargeToman})
+	v := LeagueAdminPrize(*p)
 	return &v, nil
 }

@@ -1,0 +1,320 @@
+import { ArrowRight, Ban, Check, Pencil } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '@/auth/AuthContext'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Card, CardBody, CardHeader } from '@/components/ui/Card'
+import { ReasonDialog } from '@/components/ui/ReasonDialog'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { useToast } from '@/components/ui/Toast'
+import { roleAtLeast } from '@/layout/nav'
+import { ApiError, messageOf } from '@/lib/errors'
+import { formatJalaliDateTime, formatNumber, toFa } from '@/lib/fa'
+import {
+  canCancelLeague, canEditLeague, useLeague, useLeagueAction,
+  type LeagueDetail as Detail, type LeagueMatch, type LeaguePlayer, type LeaguePrize,
+} from '@/lib/league'
+import { LeagueFormDialog, RESULT_LABEL, ROUND_LABEL, StateBadge, TIER_LABEL, toman } from './league/parts'
+import { NotFound } from './NotFound'
+
+type Dialog =
+  | { kind: 'edit' }
+  | { kind: 'cancel' }
+  | { kind: 'paid'; prize: LeaguePrize }
+
+export function LeagueDetail() {
+  const { id = '' } = useParams()
+  const query = useLeague(id)
+
+  if (query.isPending) {
+    return (
+      <div className="space-y-4" aria-busy>
+        <BackLink />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+  if (query.isError) {
+    if (query.error instanceof ApiError && query.error.status === 404) return <NotFound />
+    return (
+      <div className="space-y-4">
+        <BackLink />
+        <Card>
+          <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+            <p className="text-sm text-pink">{messageOf(query.error)}</p>
+            <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>تلاش دوباره</Button>
+          </div>
+        </Card>
+      </div>
+    )
+  }
+  return <Loaded detail={query.data} />
+}
+
+function BackLink() {
+  return (
+    <Link to="/league" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-text">
+      <ArrowRight className="size-4" aria-hidden />
+      لیگ حذفی
+    </Link>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0">
+      <dt className="shrink-0 text-sm text-muted">{label}</dt>
+      <dd className="tabular min-w-0 break-words text-end text-sm text-text">{children}</dd>
+    </div>
+  )
+}
+
+function Loaded({ detail }: { detail: Detail }) {
+  const { admin } = useAuth()
+  const canAct = admin ? roleAtLeast(admin.role, 'operator') : false
+  const act = useLeagueAction()
+  const { toast } = useToast()
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const e = detail.edition
+
+  return (
+    <div className="space-y-6">
+      <BackLink />
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-xl font-semibold text-text">{e.title}</h1>
+        <StateBadge state={e.state} />
+        {canAct && (
+          <div className="ms-auto flex gap-2">
+            {canEditLeague(e) && (
+              <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'edit' })}>
+                <Pencil className="size-4" aria-hidden />
+                ویرایش
+              </Button>
+            )}
+            {canCancelLeague(e) && (
+              <Button size="sm" variant="danger" onClick={() => setDialog({ kind: 'cancel' })}>
+                <Ban className="size-4" aria-hidden />
+                لغو لیگ
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="برنامه" />
+          <CardBody>
+            <dl>
+              <Fact label="باز شدن ثبت‌نام">{e.registration_opens_at ? formatJalaliDateTime(e.registration_opens_at) : 'از همان لحظهٔ ساخت'}</Fact>
+              <Fact label="قرعه‌کشی">{formatJalaliDateTime(e.draw_at)} ({formatNumber(e.draw_minutes_before)} دقیقه قبل از شروع)</Fact>
+              <Fact label="شروع دور اول">{formatJalaliDateTime(e.starts_at)}</Fact>
+              <Fact label="طول هر دور">{formatNumber(e.round_minutes)} دقیقه</Fact>
+              <Fact label="مهلت حضور">{formatNumber(e.no_show_minutes)} دقیقه</Fact>
+              <Fact label="یادآوری">{formatNumber(e.reminder_minutes_before)} دقیقه قبل از هر دور</Fact>
+            </dl>
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="جایزه‌ها" />
+          <CardBody>
+            <dl>
+              <Fact label="قهرمان">
+                {formatNumber(e.prize_champion_coins)} سکه{e.prize_champion_toman > 0 ? ` + شارژ ${toman(e.prize_champion_toman)}` : ''}
+              </Fact>
+              <Fact label="نایب‌قهرمان">{formatNumber(e.prize_finalist_coins)} سکه</Fact>
+              <Fact label="هر نیمه‌نهایی">
+                {formatNumber(e.prize_semi_coins)} سکه{e.prize_semi_badge ? ' + نشان' : ''}
+              </Fact>
+              <Fact label="ثبت‌نام‌شده">{formatNumber(e.seated)} از ۱۶{e.waiting > 0 ? ` · ${formatNumber(e.waiting)} در انتظار` : ''}</Fact>
+            </dl>
+          </CardBody>
+        </Card>
+      </div>
+
+      {detail.prizes.length > 0 && (
+        <Card>
+          <CardHeader title="برندگان" />
+          <ul className="divide-y divide-border">
+            {detail.prizes.map((p) => (
+              <PrizeRow key={p.user_id} prize={p} canAct={canAct} onPaid={() => setDialog({ kind: 'paid', prize: p })} />
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {detail.rounds.length > 0 && (
+        <Card>
+          <CardHeader title="جدول" />
+          <div className="divide-y divide-border">
+            {detail.rounds.map((r) => (
+              <section key={r.kind} className="px-5 py-4">
+                <h3 className="mb-3 flex flex-wrap items-baseline gap-x-3 text-sm font-semibold text-text">
+                  {ROUND_LABEL[r.kind]}
+                  <span className="tabular text-xs font-normal text-muted">
+                    {formatJalaliDateTime(r.starts_at)} تا {formatJalaliDateTime(r.ends_at)}
+                  </span>
+                </h3>
+                <ul className="grid gap-2 md:grid-cols-2">
+                  {r.matches.map((m) => <MatchRow key={m.idx} m={m} />)}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <PlayersCard title="بازیکنان" players={detail.players} empty="هنوز کسی ثبت‌نام نکرده است." />
+      {detail.waiting.length > 0 && <PlayersCard title="لیست انتظار" players={detail.waiting} waiting />}
+
+      {dialog?.kind === 'edit' && (
+        <LeagueFormDialog
+          edition={e}
+          onClose={() => setDialog(null)}
+          onSubmit={async (fields, reason) => {
+            await act.mutateAsync({ type: 'update', id: e.id, fields, reason })
+            toast({ title: 'لیگ ذخیره شد.' })
+          }}
+        />
+      )}
+      {dialog?.kind === 'cancel' && (
+        <ReasonDialog
+          open
+          onOpenChange={(o) => !o && setDialog(null)}
+          title="لغو لیگ"
+          description={
+            e.state === 'scheduled'
+              ? 'ثبت‌نام‌شده‌ها خبردار می‌شوند و لیگ برگزار نمی‌شود.'
+              : 'جدول همین‌جا می‌ماند و دورهای بعدی برگزار نمی‌شوند. این کار برگشت ندارد.'
+          }
+          confirmLabel="لغو لیگ"
+          danger
+          requireText={e.title}
+          onSubmit={async (reason) => {
+            await act.mutateAsync({ type: 'cancel', id: e.id, reason })
+            toast({ title: 'لیگ لغو شد.' })
+          }}
+        />
+      )}
+      {dialog?.kind === 'paid' && (
+        <ReasonDialog
+          open
+          onOpenChange={(o) => !o && setDialog(null)}
+          title="ثبت پرداخت شارژ"
+          description={`شارژ ${toman(dialog.prize.charge_toman)} برای «${dialog.prize.username}»${dialog.prize.phone ? ` (${toFa(dialog.prize.phone)})` : ''} را دستی پرداخت کرده‌اید؟ این ثبت برگشت ندارد.`}
+          confirmLabel="پرداخت شد"
+          onSubmit={async (reason) => {
+            await act.mutateAsync({ type: 'paid', id: e.id, userId: dialog.prize.user_id, reason })
+            toast({ title: 'پرداخت ثبت شد.' })
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PlayerLink({ id, name }: { id?: string; name?: string }) {
+  if (!id) return <span className="text-muted">—</span>
+  return <Link to={`/users/${id}`} className="text-blue hover:underline">{name || 'بدون نام'}</Link>
+}
+
+function PrizeRow({ prize: p, canAct, onPaid }: { prize: LeaguePrize; canAct: boolean; onPaid: () => void }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
+      <Badge tone={p.tier === 'champion' ? 'yellow' : p.tier === 'finalist' ? 'blue' : 'neutral'}>{TIER_LABEL[p.tier]}</Badge>
+      <PlayerLink id={p.user_id} name={p.username} />
+      <span className="tabular text-xs text-muted">{formatNumber(p.coins)} سکه{p.badge ? ' + نشان' : ''}</span>
+      <span className="text-xs text-muted">{p.claimed ? 'سکه گرفته شد' : 'سکه هنوز گرفته نشده'}</span>
+      {p.charge_toman > 0 && (
+        <div className="ms-auto flex flex-wrap items-center gap-2 text-xs">
+          <span className="tabular text-text" dir="ltr">{p.phone || ''}</span>
+          {!p.phone && <span className="text-orange">بدون شماره</span>}
+          <span className="text-muted">شارژ {toman(p.charge_toman)}</span>
+          {p.toman_paid_at ? (
+            <Badge tone="green">
+              <Check className="me-1 size-3.5" aria-hidden />
+              پرداخت شد · {formatJalaliDateTime(p.toman_paid_at)}{p.toman_paid_by ? ` · ${p.toman_paid_by}` : ''}
+            </Badge>
+          ) : canAct ? (
+            <Button size="sm" onClick={onPaid}>ثبت پرداخت شارژ</Button>
+          ) : (
+            <Badge tone="orange">پرداخت نشده</Badge>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function MatchRow({ m }: { m: LeagueMatch }) {
+  const side = (s: LeagueMatch['a'], score?: number) => (
+    <div className={`flex items-center justify-between gap-2 ${m.winner_id && s.user_id === m.winner_id ? 'font-semibold text-text' : 'text-muted'}`}>
+      {s.user_id ? <PlayerLink id={s.user_id} name={s.username} /> : <span>منتظر برنده</span>}
+      {score !== undefined && <span className="tabular">{formatNumber(score)}</span>}
+    </div>
+  )
+  return (
+    <li className="space-y-1 rounded-lg border border-border bg-raised px-3 py-2 text-sm">
+      {side(m.a, m.score_a)}
+      {side(m.b, m.score_b)}
+      {m.result && (
+        <p className="flex items-center justify-between text-xs text-muted">
+          <span>{RESULT_LABEL[m.result]}</span>
+          {m.result === 'played' && (
+            <Link to={`/matches/${m.room_id}`} className="text-blue hover:underline">مسابقه</Link>
+          )}
+        </p>
+      )}
+    </li>
+  )
+}
+
+const STATUS: Record<NonNullable<LeaguePlayer['status']>, { label: string; tone: 'green' | 'neutral' | 'yellow' }> = {
+  alive: { label: 'در رقابت', tone: 'green' },
+  out: { label: 'حذف‌شده', tone: 'neutral' },
+  champion: { label: 'قهرمان', tone: 'yellow' },
+}
+
+function PlayersCard({ title, players, empty, waiting }: { title: string; players: LeaguePlayer[]; empty?: string; waiting?: boolean }) {
+  return (
+    <Card>
+      <CardHeader title={`${title} (${formatNumber(players.length)})`} />
+      {players.length === 0 ? (
+        <p className="px-4 py-8 text-center text-sm text-muted">{empty}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-muted">
+              <tr className="border-b border-border text-start">
+                <th scope="col" className="px-5 py-2 text-start font-medium">{waiting ? 'نوبت' : 'جایگاه'}</th>
+                <th scope="col" className="px-3 py-2 text-start font-medium">بازیکن</th>
+                <th scope="col" className="px-3 py-2 text-start font-medium">موبایل</th>
+                <th scope="col" className="px-3 py-2 text-start font-medium">{waiting ? 'از' : 'وضعیت'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {players.map((p, i) => (
+                <tr key={p.user_id}>
+                  <td className="tabular px-5 py-2 text-muted">{formatNumber(waiting ? i + 1 : p.seat)}</td>
+                  <td className="px-3 py-2"><PlayerLink id={p.user_id} name={p.username} /></td>
+                  <td className="tabular px-3 py-2 text-muted" dir="ltr">{p.phone ? toFa(p.phone) : <span dir="rtl">بدون شماره</span>}</td>
+                  <td className="px-3 py-2">
+                    {waiting ? (
+                      <span className="tabular text-xs text-muted">{formatJalaliDateTime(p.waiting_since)}</span>
+                    ) : p.status ? (
+                      <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
+                    ) : (
+                      <span className="text-xs text-muted">{p.reminder ? 'یادآوری روشن' : '—'}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}

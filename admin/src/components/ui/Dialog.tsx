@@ -20,9 +20,9 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         <RD.Overlay className="fixed inset-0 z-50 animate-[fade-in_150ms_ease-out] bg-scrim" />
         <RD.Content
           dir="rtl"
-          className="fixed inset-x-0 top-1/2 z-50 mx-auto w-[calc(100%-2rem)] max-w-md -translate-y-1/2 animate-[pop-in_150ms_ease-out] rounded-card border border-border bg-surface shadow-pop"
+          className="fixed inset-x-0 top-1/2 z-50 mx-auto w-[calc(100%-2rem)] flex max-h-[calc(100dvh-2rem)] max-w-md -translate-y-1/2 flex-col animate-[pop-in_150ms_ease-out] rounded-card border border-border bg-surface shadow-pop"
         >
-          <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div>
               <RD.Title className="text-base font-semibold text-text">{title}</RD.Title>
               {description ? (
@@ -38,8 +38,8 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <X className="size-4" aria-hidden />
             </RD.Close>
           </header>
-          {children && <div className="px-5 py-4">{children}</div>}
-          {footer && <footer className="flex justify-end gap-2 border-t border-border px-5 py-3.5">{footer}</footer>}
+          {children && <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>}
+          {footer && <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-3.5">{footer}</footer>}
         </RD.Content>
       </RD.Portal>
     </RD.Root>

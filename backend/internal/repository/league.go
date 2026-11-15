@@ -887,3 +887,100 @@ func (r *LeagueRepository) SeatOf(ctx context.Context, editionID string, userIDs
 	}
 	return out, nil
 }
+
+// ─── admin reads ───────────────────────────────────────────────────────────
+
+// LeagueAdminEntry is one row of league_entries with the player's identity,
+// for the admin panel.
+type LeagueAdminEntry struct {
+	UserID       string
+	Username     string
+	Phone        string // "" for a username-only account
+	Seat         int    // 0 on the waiting list
+	WaitingSince *time.Time
+	Reminder     bool
+}
+
+// AdminEntries lists the seat holders (in seat order) and then the waiting
+// list (first come first).
+func (r *LeagueRepository) AdminEntries(ctx context.Context, editionID string) ([]LeagueAdminEntry, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT e.user_id::text, COALESCE(u.username,''), COALESCE(u.phone,''), COALESCE(e.seat,0), e.waiting_since, e.reminder
+		FROM league_entries e JOIN users u ON u.id = e.user_id
+		WHERE e.edition_id=$1
+		ORDER BY (e.seat IS NULL), e.seat, e.waiting_since`, editionID)
+	if err != nil {
+		return nil, fmt.Errorf("LeagueRepository.AdminEntries: %w", err)
+	}
+	defer rows.Close()
+	out := []LeagueAdminEntry{}
+	for rows.Next() {
+		var e LeagueAdminEntry
+		if err := rows.Scan(&e.UserID, &e.Username, &e.Phone, &e.Seat, &e.WaitingSince, &e.Reminder); err != nil {
+			return nil, fmt.Errorf("scan league entry: %w", err)
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// LeagueAdminPrize is a prize with the winner's identity and the state of the
+// by-hand phone top-up.
+type LeagueAdminPrize struct {
+	UserID      string
+	Username    string
+	Phone       string
+	Tier        string
+	Coins       int
+	ChargeToman int
+	Badge       bool
+	Claimed     bool
+	TomanPaidAt *time.Time
+	TomanPaidBy string
+}
+
+// AdminPrizes lists an edition's prizes, champion first.
+func (r *LeagueRepository) AdminPrizes(ctx context.Context, editionID string) ([]LeagueAdminPrize, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT p.user_id::text, COALESCE(u.username,''), COALESCE(u.phone,''), p.tier, p.coins, p.charge_toman,
+		       p.badge, p.claimed_at IS NOT NULL, p.toman_paid_at, p.toman_paid_by
+		FROM league_prizes p JOIN users u ON u.id = p.user_id
+		WHERE p.edition_id=$1
+		ORDER BY CASE p.tier WHEN 'champion' THEN 0 WHEN 'finalist' THEN 1 ELSE 2 END, u.username`, editionID)
+	if err != nil {
+		return nil, fmt.Errorf("LeagueRepository.AdminPrizes: %w", err)
+	}
+	defer rows.Close()
+	out := []LeagueAdminPrize{}
+	for rows.Next() {
+		var p LeagueAdminPrize
+		if err := rows.Scan(&p.UserID, &p.Username, &p.Phone, &p.Tier, &p.Coins, &p.ChargeToman,
+			&p.Badge, &p.Claimed, &p.TomanPaidAt, &p.TomanPaidBy); err != nil {
+			return nil, fmt.Errorf("scan league prize: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// MarkTomanPaid records that a prize's phone top-up was paid by hand. The
+// first call stamps it; a repeat changes nothing. ErrLeagueNotFound when the
+// player has no prize with a top-up in that edition.
+func (r *LeagueRepository) MarkTomanPaid(ctx context.Context, editionID, userID, paidBy string) (*LeagueAdminPrize, error) {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE league_prizes SET toman_paid_at = now(), toman_paid_by = $3
+		WHERE edition_id=$1 AND user_id=$2 AND charge_toman > 0 AND toman_paid_at IS NULL`, editionID, userID, paidBy)
+	if err != nil {
+		return nil, fmt.Errorf("LeagueRepository.MarkTomanPaid: %w", err)
+	}
+	ps, err := r.AdminPrizes(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ps {
+		if ps[i].UserID == userID && ps[i].ChargeToman > 0 {
+			return &ps[i], nil
+		}
+	}
+	return nil, ErrLeagueNotFound
+}

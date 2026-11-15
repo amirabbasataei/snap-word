@@ -28,6 +28,8 @@ const DailyDetail = lazy(() => import('@/pages/DailyDetail').then((m) => ({ defa
 const Words = lazy(() => import('@/pages/Words').then((m) => ({ default: m.Words })))
 const Notifications = lazy(() => import('@/pages/Notifications').then((m) => ({ default: m.Notifications })))
 const Releases = lazy(() => import('@/pages/Releases').then((m) => ({ default: m.Releases })))
+const League = lazy(() => import('@/pages/League').then((m) => ({ default: m.League })))
+const LeagueDetail = lazy(() => import('@/pages/LeagueDetail').then((m) => ({ default: m.LeagueDetail })))
 const Leaderboards = lazy(() => import('@/pages/Leaderboards').then((m) => ({ default: m.Leaderboards })))
 
 // Dev-only: `import.meta.env.DEV` is a build-time constant, so the gallery is dropped from prod bundles.
@@ -54,6 +56,8 @@ export function App() {
           <Route path="/content/daily" element={<Suspense fallback={null}><Daily /></Suspense>} />
           <Route path="/content/daily/:date" element={<Suspense fallback={null}><DailyDetail /></Suspense>} />
           <Route path="/content/leaderboards" element={<Suspense fallback={null}><Leaderboards /></Suspense>} />
+          <Route path="/league" element={<Suspense fallback={null}><League /></Suspense>} />
+          <Route path="/league/:id" element={<Suspense fallback={null}><LeagueDetail /></Suspense>} />
           <Route path="/releases" element={<Suspense fallback={null}><Releases /></Suspense>} />
           <Route path="/notifications" element={<Suspense fallback={null}><Notifications /></Suspense>} />
           {PLACEHOLDERS.map((p) => (

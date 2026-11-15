@@ -662,4 +662,78 @@ func TestLeagueAdminValidation(t *testing.T) {
 	}
 }
 
+func TestLeagueAdminDetailAndTomanPaid(t *testing.T) {
+	e := newLeagueEnv(t)
+	ctx := context.Background()
+	actor := service.AuditActor{Name: "script"}
+	svc := service.NewLeagueService(e.repo, e.users, e.rooms, nil, service.NewAuditService(testutil.NewFakeAdminStore()))
+	svc.SetNow(func() time.Time { return e.now })
+
+	// Before the draw: seats and a waiting list, no bracket.
+	ids := e.fill(t, 16)
+	late := e.user(t, "late", true)
+	if _, err := e.svc.JoinWaiting(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	d, err := svc.AdminGet(ctx, e.ed)
+	if err != nil || len(d.Players) != 16 || len(d.Waiting) != 1 || d.Waiting[0].Username != "late" || len(d.Rounds) != 0 {
+		t.Fatalf("pre-draw detail: %+v %v", d, err)
+	}
+	if d.Players[0].Phone == "" || d.Players[0].Status != "" {
+		t.Fatalf("first player: %+v", d.Players[0])
+	}
+	if _, err := svc.AdminGet(ctx, "not-a-uuid"); !errors.Is(err, repository.ErrLeagueNotFound) {
+		t.Fatalf("malformed id: %v", err)
+	}
+
+	// After the whole night: statuses, bracket and the champion's prize.
+	e.now = e.start.Add(-5 * time.Minute)
+	e.svc.Tick(ctx)
+	for round := 0; round < 4; round++ {
+		e.playRound(t, round)
+	}
+	d, err = svc.AdminGet(ctx, e.ed)
+	if err != nil || len(d.Rounds) != 4 || len(d.Rounds[0].Matches) != 8 || len(d.Rounds[3].Matches) != 1 {
+		t.Fatalf("detail: %+v %v", d, err)
+	}
+	alive, out, champs := 0, 0, 0
+	for _, p := range d.Players {
+		switch p.Status {
+		case "alive":
+			alive++
+		case "out":
+			out++
+		case "champion":
+			champs++
+		}
+	}
+	if alive != 0 || out != 15 || champs != 1 || len(d.Prizes) != 4 || d.Prizes[0].Tier != "champion" {
+		t.Fatalf("statuses alive=%d out=%d champ=%d prizes=%+v", alive, out, champs, d.Prizes)
+	}
+	if d.Rounds[0].Matches[0].A.Username == "" {
+		t.Fatalf("match names: %+v", d.Rounds[0].Matches[0])
+	}
+	champ := d.Prizes[0]
+	if champ.ChargeToman != 100000 || champ.TomanPaidAt != nil || !d.Edition.ChampionTomanPending {
+		t.Fatalf("champion prize: %+v", champ)
+	}
+
+	paid, err := svc.AdminMarkTomanPaid(ctx, actor, e.ed, champ.UserID, "")
+	if err != nil || paid.TomanPaidAt == nil || paid.TomanPaidBy != "script" {
+		t.Fatalf("mark paid: %+v %v", paid, err)
+	}
+	if d2, _ := svc.AdminGet(ctx, e.ed); d2.Edition.ChampionTomanPending {
+		t.Fatal("still pending after payment")
+	}
+	again, err := svc.AdminMarkTomanPaid(ctx, actor, e.ed, champ.UserID, "")
+	if err != nil || !again.TomanPaidAt.Equal(*paid.TomanPaidAt) {
+		t.Fatalf("second mark must not restamp: %+v %v", again, err)
+	}
+	// A prize without a top-up (the finalist's) cannot be marked.
+	if _, err := svc.AdminMarkTomanPaid(ctx, actor, e.ed, d.Prizes[1].UserID, ""); !errors.Is(err, repository.ErrLeagueNotFound) {
+		t.Fatalf("finalist: %v", err)
+	}
+	_ = ids
+}
+
 func ptr[T any](v T) *T { return &v }
