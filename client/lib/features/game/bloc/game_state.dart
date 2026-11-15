@@ -422,12 +422,27 @@ class GameError extends GameState {
   /// as its timeout state.
   final bool opponentUnavailable;
 
+  /// Heading of the error screen; null falls back to a generic one.
+  final String? title;
+
+  /// The outcome is good news for this player (a league walkover win): the
+  /// error screen shows the happy mascot instead of the sad one.
+  final bool positive;
+
   const GameError(
     this.message, {
     this.insufficientCoins = false,
     this.opponentUnavailable = false,
+    this.title,
+    this.positive = false,
   });
 
   @override
-  List<Object?> get props => [message, insufficientCoins, opponentUnavailable];
+  List<Object?> get props => [
+    message,
+    insufficientCoins,
+    opponentUnavailable,
+    title,
+    positive,
+  ];
 }

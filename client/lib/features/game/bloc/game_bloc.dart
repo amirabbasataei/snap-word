@@ -1491,6 +1491,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           won
               ? 'حریفت سر وقت نیومد و بازی رو بردی. جدول لیگ رو ببین.'
               : 'وقت ورود به این بازی تموم شد و بازی به حریفت رسید.',
+          title: won ? 'بازی رو بردی!' : 'بازی از دست رفت',
+          positive: won,
         ),
       );
       return;

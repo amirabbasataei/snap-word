@@ -8,7 +8,11 @@ import 'package:wordchain/core/theme/app_spacing.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/app_typography.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
-import 'package:wordchain/core/widgets/z_buttons.dart';
+import 'package:wordchain/core/theme/app_scene_tokens.dart';
+import 'package:wordchain/core/widgets/z_empty_state.dart';
+import 'package:wordchain/core/widgets/z_mascot.dart';
+import 'package:wordchain/core/widgets/z_state_card.dart';
+import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/game/audio/game_sound_listener.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
@@ -235,32 +239,15 @@ class _GameView extends StatelessWidget {
     }
 
     if (state is GameError) {
-      return Scaffold(
-        backgroundColor: z.paper,
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(ZSpacing.xxl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.error_outline_rounded, color: z.coral, size: 44),
-                  const SizedBox(height: ZSpacing.lg),
-                  Text(
-                    state.message,
-                    textAlign: TextAlign.center,
-                    style: ZTypography.body.copyWith(color: z.ink60),
-                  ),
-                  const SizedBox(height: ZSpacing.xxl),
-                  NeutralButton(
-                    label: 'بازگشت',
-                    onPressed: () => context.pop(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      return ZGameErrorView(
+        error: state,
+        onBack: () {
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/home');
+          }
+        },
       );
     }
 
@@ -322,6 +309,46 @@ class _DisconnectedBanner extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A match that could not run (cancelled room, league walkover, …): the
+/// mascot-led state card on the calm sky scene, like the other no-list screens.
+class ZGameErrorView extends StatelessWidget {
+  final GameError error;
+  final VoidCallback onBack;
+
+  const ZGameErrorView({super.key, required this.error, required this.onBack});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.zs.sky3,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: HomeSceneBackground(calm: true)),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ZSpacing.screenGutter,
+                ),
+                child: ZStateCard(
+                  child: ZEmptyState(
+                    mood:
+                        error.positive ? ZMascotMood.happy : ZMascotMood.sad,
+                    title: error.title ?? 'یه مشکلی پیش اومد',
+                    body: error.message,
+                    actionLabel: 'بازگشت',
+                    onAction: onBack,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
