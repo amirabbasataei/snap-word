@@ -40,6 +40,10 @@ class GameRouteArgs {
   /// the harder variants).
   final int linkPosition;
 
+  /// A «لیگ حذفی» duel (opened from the bracket): the result screen leads
+  /// back to the bracket instead of a rematch.
+  final bool league;
+
   const GameRouteArgs({
     required this.mode,
     required this.opponentType,
@@ -49,6 +53,7 @@ class GameRouteArgs {
     this.startLetter,
     this.opponentName,
     this.linkPosition = 1,
+    this.league = false,
   });
 
   bool get isMultiplayer => roomId != null;
@@ -252,7 +257,9 @@ class _GameView extends StatelessWidget {
     }
 
     // ZOver handles solo, vs-AI and true multiplayer (see its dispatch).
-    if (state is GameOver) return ZOverScreen(state: state);
+    if (state is GameOver) {
+      return ZOverScreen(state: state, league: args.league);
+    }
 
     if (state is GameActive) {
       // The system back button / gesture asks the same question as the

@@ -219,6 +219,7 @@ class _Harness {
     GameOver over, {
     Brightness brightness = Brightness.light,
     bool reduceMotion = false,
+    bool league = false,
   }) {
     final router = GoRouter(
       routes: [
@@ -227,7 +228,7 @@ class _Harness {
           builder:
               (context, _) => BlocProvider<GameBloc>.value(
                 value: bloc,
-                child: ZOverScreen(state: over),
+                child: ZOverScreen(state: over, league: league),
               ),
         ),
         GoRoute(
@@ -235,6 +236,13 @@ class _Harness {
           builder: (context, _) {
             routes.add('/home');
             return const Text('HOME');
+          },
+        ),
+        GoRoute(
+          path: '/league/bracket',
+          builder: (context, _) {
+            routes.add('/league/bracket');
+            return const Text('BRACKET');
           },
         ),
         GoRoute(
@@ -298,12 +306,18 @@ void main() {
     GameOver over, {
     Brightness brightness = Brightness.light,
     bool reduceMotion = false,
+    bool league = false,
     double w = 396,
     double hgt = 812,
   }) async {
     await _size(t, w, hgt);
     await t.pumpWidget(
-      h.app(over, brightness: brightness, reduceMotion: reduceMotion),
+      h.app(
+        over,
+        brightness: brightness,
+        reduceMotion: reduceMotion,
+        league: league,
+      ),
     );
     await _settle(t);
   }
@@ -667,6 +681,16 @@ void main() {
       await t.tap(find.text('حریف جدید'));
       await t.pumpAndSettle();
       expect(find.text('LOBBY'), findsOneWidget);
+    });
+
+    testWidgets('league duel: «جدول لیگ» replaces the rematch', (t) async {
+      h.register();
+      await show(t, _versusLoss(), league: true);
+      expect(find.text('حریف جدید'), findsNothing);
+      await t.tap(find.text('جدول لیگ'));
+      await t.pumpAndSettle();
+      expect(find.text('BRACKET'), findsOneWidget);
+      expect(h.routes, isNot(contains('/lobby')));
     });
 
     testWidgets('play again waits for the save', (t) async {

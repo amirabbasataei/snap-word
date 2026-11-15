@@ -65,6 +65,7 @@ class _Connected extends StatelessWidget {
                     opponentType: 'multiplayer',
                     roomId: r.roomId,
                     myPlayerId: auth is AuthAuthenticated ? auth.userId : '',
+                    league: true,
                   ),
                 );
               }

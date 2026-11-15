@@ -44,7 +44,10 @@ const _aiLevels = {'ai_easy': 'آسان', 'ai_medium': 'متوسط', 'ai_hard': 
 class ZOverScreen extends StatefulWidget {
   final GameOver state;
 
-  const ZOverScreen({super.key, required this.state});
+  /// A «لیگ حذفی» duel: there is no rematch, the way on is the bracket.
+  final bool league;
+
+  const ZOverScreen({super.key, required this.state, this.league = false});
 
   @override
   State<ZOverScreen> createState() => _ZOverScreenState();
@@ -85,6 +88,11 @@ class _ZOverScreenState extends State<ZOverScreen> {
   /// Same opponent again for solo / vs-AI; multiplayer has no rematch, so it
   /// goes back to the lobby for a new one.
   void _playAgain(BuildContext context, GameOver s) {
+    if (widget.league) {
+      // `go`, not push: the bracket under the game would show the old round.
+      context.go('/league/bracket');
+      return;
+    }
     final type = s.opponentType;
     if (type == null) {
       context.pushReplacement('/lobby');
@@ -210,7 +218,10 @@ class _ZOverScreenState extends State<ZOverScreen> {
                             context.read<GameBloc>().add(const AcceptDefeat()),
                   )
                   : ZOverFinalActions(
-                    playLabel: isVersus ? 'حریف جدید' : 'بازی دوباره',
+                    playLabel:
+                        widget.league
+                            ? 'جدول لیگ'
+                            : (isVersus ? 'حریف جدید' : 'بازی دوباره'),
                     onPlay:
                         state.isSaved ? () => _playAgain(context, state) : null,
                     onHome: () => _home(context),

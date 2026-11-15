@@ -47,6 +47,12 @@ register gets `ensureAccount` first. Bracket «شروع بازی» → `joinMyMa
 - Line heights: CSS `normal` is 1.5625 em for Vazirmatn in Chrome; Flutter rounds line boxes to whole
   dp, so some cards are ≤ 1.5 dp off the canvas.
 
+## Result screen of a duel (2026-11-15, found on two emulators)
+The bracket opens the game with `GameRouteArgs(league: true)`; `ZOverScreen(league: true)` swaps the
+1v1 «حریف جدید» (it led to the matchmaking lobby) for «جدول لیگ» (`go('/league/bracket')`, so the
+bracket reloads). Known, not league-specific: the 1v1 result's «مقابل حریف» / «ح» avatar never shows
+the opponent's name.
+
 ## Tests
 `test/features/league/`: `league_registration_golden_test.dart` and `league_bracket_golden_test.dart`
 (one golden per artboard, 396×812 @2×, file names start with the page id: `21aL_…`, `21aD_…`),
