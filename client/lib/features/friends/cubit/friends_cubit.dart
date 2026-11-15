@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
+import 'package:wordchain/core/services/websocket_service.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
@@ -13,15 +15,51 @@ class FriendsCubit extends Cubit<FriendsState> {
 
   /// [accepted] emits the id of a friend who accepted our challenge; their
   /// «دعوت شد» mark is dropped then, since that invitation is spent.
+  ///
+  /// [socket] keeps the list live: `presence` flips a friend's online dot,
+  /// `friends_changed` (someone accepted / removed us) and every socket
+  /// (re)connect reload the list, since events missed while offline are never
+  /// replayed.
   FriendsCubit({
     required FriendsRepository repository,
     Stream<String>? accepted,
+    UserSocketService? socket,
   }) : _repo = repository,
        super(const FriendsInitial()) {
     _acceptedSub = accepted?.listen(_clearInvited);
+    if (socket != null) {
+      _socketSubs
+        ..add(socket.events.listen(_onSocketEvent))
+        ..add(socket.connected.listen((_) => load(silent: true)));
+    }
   }
 
   StreamSubscription<String>? _acceptedSub;
+  final List<StreamSubscription<dynamic>> _socketSubs = [];
+
+  void _onSocketEvent(WebSocketEvent e) {
+    if (isClosed) return;
+    switch (e.type) {
+      case 'presence':
+        final id = e.data['user_id'];
+        final online = e.data['online'] == true;
+        final current = state;
+        if (id is! String || current is! FriendsLoaded) return;
+        if (!current.friends.any((f) => f.userId == id && f.online != online)) {
+          return;
+        }
+        emit(
+          current.copyWith(
+            friends: [
+              for (final f in current.friends)
+                f.userId == id ? f.copyWith(online: online) : f,
+            ],
+          ),
+        );
+      case 'friends_changed':
+        load(silent: true);
+    }
+  }
 
   bool _hasLoaded = false;
 
@@ -190,6 +228,9 @@ class FriendsCubit extends Cubit<FriendsState> {
   @override
   Future<void> close() {
     _acceptedSub?.cancel();
+    for (final sub in _socketSubs) {
+      sub.cancel();
+    }
     for (final t in _invitedTimers.values) {
       t.cancel();
     }

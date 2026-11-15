@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/services/share_service.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
@@ -65,6 +66,10 @@ class ZFriendsScreen extends StatelessWidget {
                   (_) => FriendsCubit(
                     repository: getIt<FriendsRepository>(),
                     accepted: getIt<FriendsRepository>().challengeAccepted,
+                    socket:
+                        getIt.isRegistered<UserSocketService>()
+                            ? getIt<UserSocketService>()
+                            : null,
                   )..load(),
             ),
             BlocProvider(

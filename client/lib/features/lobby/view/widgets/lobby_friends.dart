@@ -9,6 +9,7 @@ import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_disc_avatar.dart';
 import 'package:wordchain/core/widgets/z_invite_button.dart';
+import 'package:wordchain/core/widgets/z_presence_badge.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 
 /// What the friends card shows instead of rows.
@@ -149,11 +150,15 @@ class _FriendRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ZDiscAvatar(
-            fill: fill,
-            onFill: on,
-            letter: avatarInitial(friend.username, fallback: '؟'),
+          ZPresenceBadge(
+            online: friend.online,
             size: 40,
+            child: ZDiscAvatar(
+              fill: fill,
+              onFill: on,
+              letter: avatarInitial(friend.username, fallback: '؟'),
+              size: 40,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(

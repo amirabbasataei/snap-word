@@ -15,8 +15,17 @@ import (
 
 // FriendHandler exposes the friend management endpoints.
 type FriendHandler struct {
-	svc *service.FriendService
+	svc      *service.FriendService
+	presence PresenceChecker // optional
 }
+
+// PresenceChecker says whether a player has the app open (ws.UserHub).
+type PresenceChecker interface {
+	IsOnline(userID string) bool
+}
+
+// SetPresence adds the `online` flag to the friends list.
+func (h *FriendHandler) SetPresence(p PresenceChecker) { h.presence = p }
 
 func NewFriendHandler(svc *service.FriendService) *FriendHandler {
 	return &FriendHandler{svc: svc}
@@ -32,9 +41,10 @@ type respondFriendRequestBody struct {
 }
 
 type friendResponse struct {
-	UserID    string    `json:"user_id"`
-	Username  string    `json:"username"`
+	UserID      string    `json:"user_id"`
+	Username    string    `json:"username"`
 	FriendSince time.Time `json:"friend_since"`
+	Online      bool      `json:"online"`
 }
 
 type pendingRequestResponse struct {
@@ -92,6 +102,7 @@ func (h *FriendHandler) ListFriends(c *gin.Context) {
 			UserID:      f.UserID,
 			Username:    f.Username,
 			FriendSince: f.CreatedAt,
+			Online:      h.presence != nil && h.presence.IsOnline(f.UserID),
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": resp})

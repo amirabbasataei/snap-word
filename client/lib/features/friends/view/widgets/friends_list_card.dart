@@ -155,6 +155,7 @@ class _FriendRow extends StatelessWidget {
                 index: index,
                 size: 42,
                 avatarId: friend.avatarId,
+                online: friend.online,
               ),
               const SizedBox(width: 10),
               Expanded(

@@ -48,8 +48,14 @@ const userColumns = `id, phone, username, coins, referral_code, referred_by,
 	otp_code, otp_expires_at, otp_attempts, otp_sent_at, phone_verified_at, signed_up_at, created_at, banned_at`
 
 type UserRepository struct {
-	db *sql.DB
+	db       *sql.DB
+	onReward func(userID string) // optional; see SetRewardHook
 }
+
+// SetRewardHook registers a callback run after a new inbox reward row is
+// created for a player (the app is told to reload its prizes). Call once at
+// startup, before serving.
+func (r *UserRepository) SetRewardHook(f func(userID string)) { r.onReward = f }
 
 func NewUserRepository(db *sql.DB) *UserRepository {
 	return &UserRepository{db: db}
@@ -421,6 +427,9 @@ func (r *UserRepository) CreateInboxReward(ctx context.Context, userID, kind, re
 	n, err := res.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("CreateInboxReward rows: %w", err)
+	}
+	if n > 0 && r.onReward != nil {
+		r.onReward(userID)
 	}
 	return n > 0, nil
 }

@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"sync"
@@ -13,14 +14,31 @@ import (
 // client that falls this far behind is dropped; it reconnects and re-fetches.
 const userSendBuffer = 32
 
+// presenceGrace is how long a player stays "online" after their last socket
+// drops. The app closes the socket whenever it is backgrounded and reopens it
+// on return, so without it every app switch would flash the player offline.
+const presenceGrace = 8 * time.Second
+
+// FriendSource lists the ids of a player's accepted friends. The hub uses it to
+// tell friends when someone comes online or goes offline.
+type FriendSource func(ctx context.Context, userID string) ([]string, error)
+
 // UserHub keeps one WebSocket per signed-in app instance, outside any game
 // room, so the server can push events that used to be polled for (a friend
 // accepted the challenge, a new invitation arrived). It is in-memory: with a
 // single server instance that is enough, and a client that was offline simply
 // re-fetches the REST lists when it reconnects.
+//
+// It is also the presence registry: a player is online while they have a socket
+// (the app holds one only in the foreground), and their friends are told when
+// that changes.
 type UserHub struct {
-	mu    sync.RWMutex
-	conns map[string]map[*userConn]struct{}
+	mu            sync.RWMutex
+	conns         map[string]map[*userConn]struct{}
+	online        map[string]bool // published presence, lags a drop by the grace
+	offlineTimers map[string]*time.Timer
+	friends       FriendSource
+	grace         time.Duration
 }
 
 type userConn struct {
@@ -32,7 +50,59 @@ type userConn struct {
 }
 
 func NewUserHub() *UserHub {
-	return &UserHub{conns: make(map[string]map[*userConn]struct{})}
+	return &UserHub{
+		conns:         make(map[string]map[*userConn]struct{}),
+		online:        make(map[string]bool),
+		offlineTimers: make(map[string]*time.Timer),
+		grace:         presenceGrace,
+	}
+}
+
+// SetFriendSource enables presence broadcasts to friends. Call before serving.
+func (h *UserHub) SetFriendSource(f FriendSource) { h.friends = f }
+
+// SetPresenceGrace overrides presenceGrace (tests). Call before serving.
+func (h *UserHub) SetPresenceGrace(d time.Duration) { h.grace = d }
+
+// IsOnline reports whether the player has the app open right now.
+func (h *UserHub) IsOnline(userID string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.online[userID]
+}
+
+// Broadcast delivers an event to every connected player (e.g. an announcement
+// an admin just sent).
+func (h *UserHub) Broadcast(eventType string, payload map[string]any) {
+	h.mu.RLock()
+	ids := make([]string, 0, len(h.conns))
+	for id := range h.conns {
+		ids = append(ids, id)
+	}
+	h.mu.RUnlock()
+	for _, id := range ids {
+		h.Notify(id, eventType, payload)
+	}
+}
+
+// publishPresence tells userID's friends about a change, off the caller's
+// goroutine (it queries the friends list).
+func (h *UserHub) publishPresence(userID string, online bool) {
+	if h.friends == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		ids, err := h.friends(ctx, userID)
+		if err != nil {
+			slog.Warn("user ws: presence friends lookup failed", "userID", userID, "error", err)
+			return
+		}
+		for _, id := range ids {
+			h.Notify(id, "presence", map[string]any{"user_id": userID, "online": online})
+		}
+	}()
 }
 
 // Notify delivers {"type": eventType, ...payload} to every connection the user
@@ -118,24 +188,54 @@ func (h *UserHub) Serve(userID string, conn *websocket.Conn) {
 
 func (h *UserHub) add(c *userConn) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	set := h.conns[c.userID]
 	if set == nil {
 		set = make(map[*userConn]struct{})
 		h.conns[c.userID] = set
 	}
 	set[c] = struct{}{}
+	if t := h.offlineTimers[c.userID]; t != nil { // came back within the grace
+		t.Stop()
+		delete(h.offlineTimers, c.userID)
+	}
+	cameOnline := !h.online[c.userID]
+	h.online[c.userID] = true
+	h.mu.Unlock()
+	if cameOnline {
+		h.publishPresence(c.userID, true)
+	}
 }
 
 func (h *UserHub) remove(c *userConn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if set := h.conns[c.userID]; set != nil {
-		delete(set, c)
-		if len(set) == 0 {
-			delete(h.conns, c.userID)
-		}
+	set := h.conns[c.userID]
+	if set == nil {
+		return
 	}
+	delete(set, c)
+	if len(set) > 0 {
+		return
+	}
+	delete(h.conns, c.userID)
+	userID := c.userID
+	if t := h.offlineTimers[userID]; t != nil {
+		t.Stop()
+	}
+	h.offlineTimers[userID] = time.AfterFunc(h.grace, func() {
+		h.mu.Lock()
+		if len(h.conns[userID]) > 0 { // reconnected just as the timer fired
+			h.mu.Unlock()
+			return
+		}
+		delete(h.offlineTimers, userID)
+		wasOnline := h.online[userID]
+		delete(h.online, userID)
+		h.mu.Unlock()
+		if wasOnline {
+			h.publishPresence(userID, false)
+		}
+	})
 }
 
 func (c *userConn) close() { c.once.Do(func() { close(c.done) }) }

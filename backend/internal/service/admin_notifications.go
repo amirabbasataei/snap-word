@@ -54,6 +54,7 @@ type AdminNotificationService struct {
 	store notifStore
 	push  pushSender
 	audit *AuditService
+	live  Broadcaster // optional
 	now   func() time.Time
 	wg    sync.WaitGroup // in-flight background deliveries (tests wait on it)
 }
@@ -64,6 +65,15 @@ func NewAdminNotificationService(store notifStore, push pushSender, audit *Audit
 
 // Wait blocks until every background push delivery has finished.
 func (s *AdminNotificationService) Wait() { s.wg.Wait() }
+
+// Broadcaster pushes a realtime event to every connected player (ws.UserHub).
+type Broadcaster interface {
+	Broadcast(eventType string, payload map[string]any)
+}
+
+// SetBroadcaster lets in-app messages reach open apps at once instead of at
+// their next reload. Optional.
+func (s *AdminNotificationService) SetBroadcaster(b Broadcaster) { s.live = b }
 
 // NotifPreview sizes an audience and says how many of them a push can reach.
 type NotifPreview struct {
@@ -264,6 +274,9 @@ func (s *AdminNotificationService) Send(ctx context.Context, actor AuditActor, i
 	s.audit.LogRecord(ctx, actor, "notification.send", AuditTarget{Type: "notification", ID: c.ID}, map[string]any{
 		"title": title, "push": push, "inapp": inapp, "audience": aud.Type, "recipients": c.Recipients,
 	})
+	if inapp && s.live != nil {
+		s.live.Broadcast("inbox_changed", map[string]any{"reason": "announcement"})
+	}
 	if push {
 		s.wg.Add(1)
 		go s.deliverPush(context.WithoutCancel(ctx), c.ID, aud, title, body, in.Route)

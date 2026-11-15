@@ -25,12 +25,25 @@ class FriendModel {
   /// from active perks only (so a lapsed subscription has none).
   final String? avatarId;
 
+  /// Has the app open right now (the server's user socket). Kept live by the
+  /// `presence` event; a stale value only lasts until the next reload.
+  final bool online;
+
   const FriendModel({
     required this.userId,
     required this.username,
     required this.weeklyScore,
     this.avatarId,
+    this.online = false,
   });
+
+  FriendModel copyWith({bool? online}) => FriendModel(
+    userId: userId,
+    username: username,
+    weeklyScore: weeklyScore,
+    avatarId: avatarId,
+    online: online ?? this.online,
+  );
 
   factory FriendModel.fromJson(
     Map<String, dynamic> json, {
@@ -41,6 +54,7 @@ class FriendModel {
     username: json['username'] as String,
     weeklyScore: weeklyScore,
     avatarId: avatarId == null || avatarId.isEmpty ? null : avatarId,
+    online: json['online'] == true,
   );
 }
 

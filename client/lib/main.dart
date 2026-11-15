@@ -25,6 +25,7 @@ import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
+import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -86,9 +87,14 @@ Future<void> main() async {
   userSocket.events
       .where((e) => e.type == 'inbox_changed')
       .listen((_) => unawaited(getIt<MessagesCubit>().refresh()));
-  userSocket.connected.listen(
-    (_) => unawaited(getIt<MessagesCubit>().refresh()),
-  );
+  userSocket.connected.listen((_) {
+    unawaited(getIt<MessagesCubit>().refresh());
+    unawaited(getIt<RewardsCubit>().refresh());
+  });
+  // A new prize (admin gift, referral, streak, rank) lights the gift badge now.
+  userSocket.events
+      .where((e) => e.type == 'rewards_changed')
+      .listen((_) => unawaited(getIt<RewardsCubit>().refresh()));
 
   // Firebase must never gate the first frame: on a device without push
   // config (e.g. the iOS simulator) its calls can hang rather than throw.

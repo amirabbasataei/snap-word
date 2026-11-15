@@ -33,14 +33,17 @@ class FriendsLoaded extends FriendsState {
     this.actionError,
   });
 
-  FriendsLoaded copyWith({Set<String>? invited, String? actionError}) =>
-      FriendsLoaded(
-        friends: friends,
-        pendingRequests: pendingRequests,
-        pendingChallenges: pendingChallenges,
-        invited: invited ?? this.invited,
-        actionError: actionError,
-      );
+  FriendsLoaded copyWith({
+    List<FriendModel>? friends,
+    Set<String>? invited,
+    String? actionError,
+  }) => FriendsLoaded(
+    friends: friends ?? this.friends,
+    pendingRequests: pendingRequests,
+    pendingChallenges: pendingChallenges,
+    invited: invited ?? this.invited,
+    actionError: actionError,
+  );
 
   @override
   List<Object?> get props => [

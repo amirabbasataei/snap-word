@@ -8,6 +8,7 @@ import 'package:wordchain/core/utils/avatar_initial.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/chunky_pressable.dart';
 import 'package:wordchain/core/widgets/z_disc_avatar.dart';
+import 'package:wordchain/core/widgets/z_presence_badge.dart';
 
 /// Wraps a name in a bidi isolate so a Latin username can't reorder the
 /// Persian around it (semantics labels, toasts, dialog titles).
@@ -22,12 +23,16 @@ class FriendDisc extends StatelessWidget {
   final double size;
   final String? avatarId;
 
+  /// Presence dot on the disc's corner (see `ZPresenceBadge`); null draws none.
+  final bool? online;
+
   const FriendDisc({
     super.key,
     required this.name,
     required this.index,
     required this.size,
     this.avatarId,
+    this.online,
   });
 
   @override
@@ -39,7 +44,7 @@ class FriendDisc extends StatelessWidget {
       2 => (z.indigo, z.onIndigo),
       _ => (z.amber, z.onAmber),
     };
-    return ExcludeSemantics(
+    final disc = ExcludeSemantics(
       child: ZDiscAvatar(
         fill: fill,
         onFill: on,
@@ -48,6 +53,7 @@ class FriendDisc extends StatelessWidget {
         avatarId: avatarId,
       ),
     );
+    return ZPresenceBadge(online: online, size: size, child: disc);
   }
 }
 

@@ -24,6 +24,10 @@ class ZColors extends ThemeExtension<ZColors> {
   final Color coral;
   final Color coralDeep;
 
+  /// Friend presence dot: green while the app is open, red otherwise.
+  final Color online;
+  final Color offline;
+
   final Color onIndigo;
   final Color onIndigoSoft;
   final Color onTeal;
@@ -57,6 +61,8 @@ class ZColors extends ThemeExtension<ZColors> {
     required this.amberDeep,
     required this.coral,
     required this.coralDeep,
+    required this.online,
+    required this.offline,
     required this.onIndigo,
     required this.onIndigoSoft,
     required this.onTeal,
@@ -88,6 +94,8 @@ class ZColors extends ThemeExtension<ZColors> {
     amberDeep: Color(0xFFC97F0C),
     coral: Color(0xFFEF4B3C),
     coralDeep: Color(0xFFC22E22),
+    online: Color(0xFF22B14C),
+    offline: Color(0xFFE5382B),
     onIndigo: Color(0xFFFFFFFF),
     onIndigoSoft: Color(0xFFC9D0FA),
     onTeal: Color(0xFFFFFFFF),
@@ -119,6 +127,8 @@ class ZColors extends ThemeExtension<ZColors> {
     amberDeep: Color(0xFFC1832A),
     coral: Color(0xFFF4685A),
     coralDeep: Color(0xFFBE4034),
+    online: Color(0xFF3FCF6A),
+    offline: Color(0xFFF4685A),
     onIndigo: Color(0xFF14122B),
     onIndigoSoft: Color(0xFF221F4A),
     onTeal: Color(0xFF0C2A25),
@@ -151,6 +161,8 @@ class ZColors extends ThemeExtension<ZColors> {
     Color? amberDeep,
     Color? coral,
     Color? coralDeep,
+    Color? online,
+    Color? offline,
     Color? onIndigo,
     Color? onIndigoSoft,
     Color? onTeal,
@@ -181,6 +193,8 @@ class ZColors extends ThemeExtension<ZColors> {
       amberDeep: amberDeep ?? this.amberDeep,
       coral: coral ?? this.coral,
       coralDeep: coralDeep ?? this.coralDeep,
+      online: online ?? this.online,
+      offline: offline ?? this.offline,
       onIndigo: onIndigo ?? this.onIndigo,
       onIndigoSoft: onIndigoSoft ?? this.onIndigoSoft,
       onTeal: onTeal ?? this.onTeal,
@@ -217,6 +231,8 @@ class ZColors extends ThemeExtension<ZColors> {
       amberDeep: c(amberDeep, other.amberDeep),
       coral: c(coral, other.coral),
       coralDeep: c(coralDeep, other.coralDeep),
+      online: c(online, other.online),
+      offline: c(offline, other.offline),
       onIndigo: c(onIndigo, other.onIndigo),
       onIndigoSoft: c(onIndigoSoft, other.onIndigoSoft),
       onTeal: c(onTeal, other.onTeal),

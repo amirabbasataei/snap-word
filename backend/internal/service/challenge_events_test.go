@@ -72,6 +72,9 @@ func TestChallengeAndFriendEventsReachTheRightPlayer(t *testing.T) {
 	if err := friendSvc.RespondToFriendRequest(ctx, bob.ID, alice.ID, "accept"); err != nil {
 		t.Fatalf("accept friend: %v", err)
 	}
+	if ev, _ := notifier.last(); ev.userID != alice.ID || ev.typ != "friends_changed" {
+		t.Fatalf("accept friend event = %+v, want friends_changed for alice", ev)
+	}
 
 	hub := ws.NewHub(ws.RoomDeps{})
 	chSvc := service.NewChallengeService(repository.NewChallengeRepository(db), friends, users, hub, notifSvc)
@@ -95,5 +98,35 @@ func TestChallengeAndFriendEventsReachTheRightPlayer(t *testing.T) {
 	}
 	if ev.payload["room_id"] != roomID || ev.payload["challenge_id"] != ch.ID || ev.payload["challenged_username"] != "bob_ev" {
 		t.Fatalf("accept payload = %v", ev.payload)
+	}
+
+	if err := friendSvc.RemoveFriend(ctx, alice.ID, bob.ID); err != nil {
+		t.Fatalf("remove friend: %v", err)
+	}
+	if ev, _ := notifier.last(); ev.userID != bob.ID || ev.typ != "friends_changed" {
+		t.Fatalf("remove event = %+v, want friends_changed for bob", ev)
+	}
+}
+
+// A new prize makes the app reload its prize list; a repeat of the same prize
+// (idempotent insert) must not.
+func TestRewardHookFiresOnlyForNewRewards(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewPostgres(t)
+	users := repository.NewUserRepository(db)
+	u, err := users.CreateUsernameAccount(ctx, "reward_ev", "RRRRRR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fired []string
+	users.SetRewardHook(func(id string) { fired = append(fired, id) })
+
+	for i := 0; i < 2; i++ {
+		if _, err := users.CreateInboxReward(ctx, u.ID, repository.RewardDailyLogin, "2026-11-15", "", 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(fired) != 1 || fired[0] != u.ID {
+		t.Fatalf("hook fired %v, want exactly once for the user", fired)
 	}
 }

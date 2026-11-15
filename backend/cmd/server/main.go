@@ -129,6 +129,20 @@ func main() {
 	friendSvc := service.NewFriendService(friendRepo, userRepo, notifSvc)
 	challengeSvc := service.NewChallengeService(challengeRepo, friendRepo, userRepo, hub, notifSvc)
 	userHub := ws.NewUserHub()
+	userHub.SetFriendSource(func(ctx context.Context, userID string) ([]string, error) {
+		friends, err := friendRepo.ListFriends(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(friends))
+		for _, f := range friends {
+			ids = append(ids, f.UserID)
+		}
+		return ids, nil
+	})
+	userRepo.SetRewardHook(func(userID string) {
+		userHub.Notify(userID, "rewards_changed", nil)
+	})
 	friendSvc.SetNotifier(userHub)
 	challengeSvc.SetNotifier(userHub)
 	dailySvc, err := service.NewDailyService(dailyRepo, statsRepo, userRepo, notifSvc, cfg)
@@ -168,6 +182,7 @@ func main() {
 	userWSHandler := handler.NewUserWSHandler(userHub, authSvc)
 	leaderboardHandler := handler.NewLeaderboardHandler(leaderboardSvc)
 	friendHandler := handler.NewFriendHandler(friendSvc)
+	friendHandler.SetPresence(userHub)
 	challengeHandler := handler.NewChallengeHandler(challengeSvc)
 	notificationHandler := handler.NewNotificationHandler(notifRepo)
 	dailyHandler := handler.NewDailyHandler(dailySvc)
@@ -184,6 +199,7 @@ func main() {
 	adminAnalyticsHandler := handler.NewAdminAnalyticsHandler(service.NewAdminAnalyticsService(adminRepo, rdb))
 	wordHandler := handler.NewWordHandler(service.NewWordSuggestionService(wordRepo, rdb), dictSvc, authSvc)
 	adminNotifSvc := service.NewAdminNotificationService(adminRepo, notifSvc, auditSvc)
+	adminNotifSvc.SetBroadcaster(userHub)
 	adminNotifHandler := handler.NewAdminNotificationsHandler(adminNotifSvc)
 	inboxHandler := handler.NewInboxHandler(service.NewInboxService(repository.NewInboxRepository(db)))
 	// A push still "sending" belongs to a process that stopped mid-delivery.

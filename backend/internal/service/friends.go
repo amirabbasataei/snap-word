@@ -34,6 +34,12 @@ func NewFriendService(
 // SetNotifier wires the realtime channel used to refresh the target's inbox.
 func (s *FriendService) SetNotifier(n UserNotifier) { s.events = n }
 
+func (s *FriendService) notify(userID, eventType string, payload map[string]any) {
+	if s.events != nil {
+		s.events.Notify(userID, eventType, payload)
+	}
+}
+
 // SendFriendRequest looks up targetUsername and sends a friend request.
 // Returns ErrSelfRequest, ErrFriendRequestExists, or ErrUserNotFound on conflict.
 func (s *FriendService) SendFriendRequest(ctx context.Context, requesterID, targetUsername string) (*repository.User, error) {
@@ -79,9 +85,7 @@ func (s *FriendService) SendFriendRequest(ctx context.Context, requesterID, targ
 	); err != nil {
 		slog.Warn("SendFriendRequest: notification failed", "target", target.ID, "error", err)
 	}
-	if s.events != nil {
-		s.events.Notify(target.ID, "inbox_changed", map[string]any{"reason": "friend_request"})
-	}
+	s.notify(target.ID, "inbox_changed", map[string]any{"reason": "friend_request"})
 
 	return target, nil
 }
@@ -106,6 +110,8 @@ func (s *FriendService) RespondToFriendRequest(ctx context.Context, addresseeID,
 	}
 
 	if action == "accept" {
+		// Both lists changed; the requester's app reloads on this event.
+		s.notify(requesterID, "friends_changed", map[string]any{"reason": "accepted"})
 		addressee, _ := s.userRepo.GetUserByID(ctx, addresseeID)
 		addresseeName := addresseeID
 		if addressee != nil {
@@ -145,5 +151,6 @@ func (s *FriendService) RemoveFriend(ctx context.Context, userID, friendID strin
 	if err := s.friendRepo.RemoveFriend(ctx, userID, friendID); err != nil {
 		return fmt.Errorf("RemoveFriend: %w", err)
 	}
+	s.notify(friendID, "friends_changed", map[string]any{"reason": "removed"})
 	return nil
 }

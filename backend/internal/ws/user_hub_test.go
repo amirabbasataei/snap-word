@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -101,6 +102,99 @@ func TestUserHubFansOutToEveryDevice(t *testing.T) {
 	hub.Notify("alice", "inbox_changed", map[string]any{"reason": "friend_request"})
 	for _, c := range []*websocket.Conn{one, two} {
 		if ev := readEvent(t, c); ev["type"] != "inbox_changed" {
+			t.Fatalf("got %v", ev)
+		}
+	}
+}
+
+// dialOn connects another socket for userID to the same hub.
+func dialOn(t *testing.T, hub *UserHub, userID string) *websocket.Conn {
+	t.Helper()
+	return dialUser(t, hub, userID)
+}
+
+func presenceHub(friends map[string][]string) *UserHub {
+	hub := NewUserHub()
+	hub.SetPresenceGrace(80 * time.Millisecond)
+	hub.SetFriendSource(func(_ context.Context, id string) ([]string, error) {
+		return friends[id], nil
+	})
+	return hub
+}
+
+func TestPresenceIsPublishedToFriendsOnly(t *testing.T) {
+	hub := presenceHub(map[string][]string{"bob": {"alice"}})
+	alice := dialOn(t, hub, "alice")
+	stranger := dialOn(t, hub, "carol")
+	waitConnected(t, hub, "alice", 1)
+	waitConnected(t, hub, "carol", 1)
+	if hub.IsOnline("bob") {
+		t.Fatal("bob has no socket yet")
+	}
+
+	bob := dialOn(t, hub, "bob")
+	waitConnected(t, hub, "bob", 1)
+	ev := readEvent(t, alice)
+	if ev["type"] != "presence" || ev["user_id"] != "bob" || ev["online"] != true {
+		t.Fatalf("alice got %v", ev)
+	}
+	if !hub.IsOnline("bob") {
+		t.Fatal("bob should be online")
+	}
+	_ = stranger.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if _, _, err := stranger.ReadMessage(); err == nil {
+		t.Fatal("a non-friend must not learn bob's presence")
+	}
+
+	bob.Close()
+	ev = readEvent(t, alice)
+	if ev["type"] != "presence" || ev["user_id"] != "bob" || ev["online"] != false {
+		t.Fatalf("alice got %v", ev)
+	}
+	if hub.IsOnline("bob") {
+		t.Fatal("bob should be offline after the grace")
+	}
+}
+
+func TestPresenceSurvivesAQuickReconnect(t *testing.T) {
+	hub := presenceHub(map[string][]string{"bob": {"alice"}})
+	alice := dialOn(t, hub, "alice")
+	waitConnected(t, hub, "alice", 1)
+
+	bob := dialOn(t, hub, "bob")
+	waitConnected(t, hub, "bob", 1)
+	if ev := readEvent(t, alice); ev["online"] != true {
+		t.Fatalf("got %v", ev)
+	}
+
+	// App backgrounded and reopened inside the grace: no flicker.
+	bob.Close()
+	waitConnected(t, hub, "bob", 0)
+	if !hub.IsOnline("bob") {
+		t.Fatal("still online during the grace")
+	}
+	bob2 := dialOn(t, hub, "bob")
+	waitConnected(t, hub, "bob", 1)
+
+	_ = alice.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if _, raw, err := alice.ReadMessage(); err == nil {
+		t.Fatalf("no presence event expected, got %s", raw)
+	}
+	if !hub.IsOnline("bob") {
+		t.Fatal("bob must stay online")
+	}
+	bob2.Close()
+}
+
+func TestBroadcastReachesEveryoneConnected(t *testing.T) {
+	hub := NewUserHub()
+	a := dialUser(t, hub, "alice")
+	b := dialUser(t, hub, "bob")
+	waitConnected(t, hub, "alice", 1)
+	waitConnected(t, hub, "bob", 1)
+	hub.Broadcast("inbox_changed", map[string]any{"reason": "announcement"})
+	for _, c := range []*websocket.Conn{a, b} {
+		if ev := readEvent(t, c); ev["reason"] != "announcement" {
 			t.Fatalf("got %v", ev)
 		}
 	}
