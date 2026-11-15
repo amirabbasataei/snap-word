@@ -19,6 +19,7 @@ import 'package:wordchain/core/services/dictionary_delta_service.dart';
 import 'package:wordchain/core/services/dictionary_service.dart';
 import 'package:wordchain/core/services/notification_service.dart';
 import 'package:wordchain/core/services/store_purchase_service.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/theme/app_theme.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
@@ -65,11 +66,29 @@ Future<void> main() async {
     }),
   );
 
+  // One event socket for the signed-in player replaces every poll: the server
+  // pushes «friend accepted your challenge» and «new invitation».
+  final userSocket = getIt<UserSocketService>();
+  userSocket.setSignedIn(auth.state is AuthAuthenticated);
+  auth.stream
+      .map((s) => s is AuthAuthenticated)
+      .distinct()
+      .listen(userSocket.setSignedIn);
+  userSocket.start();
   ChallengeWatcher(
     repository: getIt<FriendsRepository>(),
-    auth: getIt<AuthCubit>(),
+    auth: auth,
     router: getIt<GoRouter>(),
+    socket: userSocket,
   ).start();
+  // New invitations (friend request / challenge) refresh the bell and the
+  // Friends badge; (re)connecting catches up on what arrived while offline.
+  userSocket.events
+      .where((e) => e.type == 'inbox_changed')
+      .listen((_) => unawaited(getIt<MessagesCubit>().refresh()));
+  userSocket.connected.listen(
+    (_) => unawaited(getIt<MessagesCubit>().refresh()),
+  );
 
   // Firebase must never gate the first frame: on a device without push
   // config (e.g. the iOS simulator) its calls can hang rather than throw.

@@ -12,19 +12,54 @@ class WebSocketEvent {
 }
 
 class WebSocketService {
+  WebSocketService({WebSocketChannel Function(Uri uri)? channelFactory})
+    : _factory = channelFactory ?? WebSocketChannel.connect;
+
   final Logger _log = Logger();
+  final WebSocketChannel Function(Uri uri) _factory;
 
   WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _sub;
   final _controller = StreamController<WebSocketEvent>.broadcast();
+  final _openedController = StreamController<void>.broadcast();
+  final _closedController = StreamController<void>.broadcast();
   bool _disposed = false;
 
   Stream<WebSocketEvent> get events => _controller.stream;
 
+  /// Fires once the handshake of the current connection succeeded.
+  Stream<void> get opened => _openedController.stream;
+
+  /// Fires when the current connection ended or never opened. Not fired by
+  /// [disconnect]: only an unrequested loss is news.
+  Stream<void> get closed => _closedController.stream;
+
   void connect(String url) {
+    disconnect();
     _log.i('WebSocket connecting to $url');
     try {
-      _channel = WebSocketChannel.connect(Uri.parse(url));
-      _channel!.stream.listen(
+      final channel = _factory(Uri.parse(url));
+      _channel = channel;
+      var closedFired = false;
+      void fireClosed() {
+        if (closedFired || !identical(_channel, channel) || _disposed) return;
+        closedFired = true;
+        _closedController.add(null);
+      }
+
+      channel.ready.then(
+        (_) {
+          if (identical(_channel, channel) && !_disposed) {
+            _openedController.add(null);
+          }
+        },
+        // A failed handshake also ends the stream; that reports the loss.
+        onError: (Object e) {
+          _log.w('WebSocket handshake failed: $e');
+          fireClosed();
+        },
+      );
+      _sub = channel.stream.listen(
         (raw) {
           try {
             final json = jsonDecode(raw as String) as Map<String, dynamic>;
@@ -35,7 +70,10 @@ class WebSocketService {
           }
         },
         onError: (Object e) => _log.e('WebSocket error: $e'),
-        onDone: () => _log.i('WebSocket connection closed'),
+        onDone: () {
+          _log.i('WebSocket connection closed');
+          fireClosed();
+        },
       );
     } catch (e) {
       _log.e('WebSocket connect failed: $e');
@@ -55,6 +93,8 @@ class WebSocketService {
   }
 
   void disconnect() {
+    _sub?.cancel();
+    _sub = null;
     _channel?.sink.close();
     _channel = null;
   }
@@ -64,5 +104,7 @@ class WebSocketService {
     _disposed = true;
     disconnect();
     _controller.close();
+    _openedController.close();
+    _closedController.close();
   }
 }

@@ -20,6 +20,7 @@ type FriendService struct {
 	friendRepo *repository.FriendshipRepository
 	userRepo   *repository.UserRepository
 	notifSvc   *NotificationService
+	events     UserNotifier // optional; nil in tests
 }
 
 func NewFriendService(
@@ -29,6 +30,9 @@ func NewFriendService(
 ) *FriendService {
 	return &FriendService{friendRepo: friendRepo, userRepo: userRepo, notifSvc: notifSvc}
 }
+
+// SetNotifier wires the realtime channel used to refresh the target's inbox.
+func (s *FriendService) SetNotifier(n UserNotifier) { s.events = n }
 
 // SendFriendRequest looks up targetUsername and sends a friend request.
 // Returns ErrSelfRequest, ErrFriendRequestExists, or ErrUserNotFound on conflict.
@@ -74,6 +78,9 @@ func (s *FriendService) SendFriendRequest(ctx context.Context, requesterID, targ
 		fmt.Sprintf("%s می‌خواد باهات دوست بشه.", requesterName),
 	); err != nil {
 		slog.Warn("SendFriendRequest: notification failed", "target", target.ID, "error", err)
+	}
+	if s.events != nil {
+		s.events.Notify(target.ID, "inbox_changed", map[string]any{"reason": "friend_request"})
 	}
 
 	return target, nil

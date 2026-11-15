@@ -15,6 +15,7 @@ import 'package:wordchain/core/services/monetization_service.dart';
 import 'package:wordchain/core/services/store_purchase_service.dart';
 import 'package:wordchain/core/services/share_service.dart';
 import 'package:wordchain/core/services/sync_service.dart';
+import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/services/websocket_service.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
@@ -117,6 +118,26 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
     () => AuthRepository(
       dio: getIt<DioClient>().dio,
       prefs: getIt<SharedPreferences>(),
+    ),
+  );
+  getIt.registerLazySingleton<UserSocketService>(
+    () => UserSocketService(
+      wsBaseUrl: () => DioClient.baseUrl.replaceFirst('http', 'ws'),
+      tokenProvider: () async {
+        // The handshake cannot carry the Dio interceptor's refresh, so renew
+        // an expired (or nearly expired) access token before connecting.
+        var token = prefs.getString('jwt_access_token');
+        final left = token == null ? null : jwtSecondsLeft(token);
+        if (token != null && (left == null || left < 60)) {
+          try {
+            await getIt<AuthRepository>().refreshToken();
+            token = prefs.getString('jwt_access_token');
+          } catch (_) {
+            // Offline or rejected: try the stored token; the retry backs off.
+          }
+        }
+        return token;
+      },
     ),
   );
   getIt.registerLazySingleton<AuthCubit>(

@@ -21,6 +21,13 @@ var (
 	ErrChallengerCannotAfford = errors.New("challenger cannot afford the entry fee")
 )
 
+// UserNotifier pushes a realtime event to every socket a user has open
+// (ws.UserHub). Delivery is best-effort: an offline user re-fetches the REST
+// lists when the app reconnects, so a missed event never loses data.
+type UserNotifier interface {
+	Notify(userID, eventType string, payload map[string]any)
+}
+
 // ChallengeService manages friend challenge creation and responses.
 type ChallengeService struct {
 	challengeRepo *repository.ChallengeRepository
@@ -28,6 +35,7 @@ type ChallengeService struct {
 	userRepo      *repository.UserRepository
 	hub           *ws.Hub
 	notifSvc      *NotificationService
+	events        UserNotifier // optional; nil in tests
 }
 
 func NewChallengeService(
@@ -43,6 +51,16 @@ func NewChallengeService(
 		userRepo:      userRepo,
 		hub:           hub,
 		notifSvc:      notifSvc,
+	}
+}
+
+// SetNotifier wires the realtime channel used to tell players about
+// invitations and acceptances without them polling.
+func (s *ChallengeService) SetNotifier(n UserNotifier) { s.events = n }
+
+func (s *ChallengeService) notify(userID, eventType string, payload map[string]any) {
+	if s.events != nil {
+		s.events.Notify(userID, eventType, payload)
 	}
 }
 
@@ -77,6 +95,7 @@ func (s *ChallengeService) CreateChallenge(ctx context.Context, challengerID, ch
 	); err != nil {
 		slog.Warn("CreateChallenge: notification failed", "challengedID", challengedID, "error", err)
 	}
+	s.notify(challengedID, "inbox_changed", map[string]any{"reason": "challenge_received"})
 
 	return ch, nil
 }
@@ -145,6 +164,15 @@ func (s *ChallengeService) RespondToChallenge(ctx context.Context, challengeID, 
 	); err != nil {
 		slog.Warn("RespondToChallenge: accept notification failed", "challengerID", ch.ChallengerID, "error", err)
 	}
+	// The challenger's app joins the room on this event (it used to poll
+	// /challenges/joinable every 2 s for it).
+	s.notify(ch.ChallengerID, "challenge_accepted", map[string]any{
+		"challenge_id":        ch.ID,
+		"room_id":             roomID,
+		"mode":                ch.Mode,
+		"challenged_id":       ch.ChallengedID,
+		"challenged_username": responderName,
+	})
 
 	return roomID, nil
 }

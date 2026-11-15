@@ -128,6 +128,9 @@ func main() {
 	dailyRepo := repository.NewDailyRepository(db)
 	friendSvc := service.NewFriendService(friendRepo, userRepo, notifSvc)
 	challengeSvc := service.NewChallengeService(challengeRepo, friendRepo, userRepo, hub, notifSvc)
+	userHub := ws.NewUserHub()
+	friendSvc.SetNotifier(userHub)
+	challengeSvc.SetNotifier(userHub)
 	dailySvc, err := service.NewDailyService(dailyRepo, statsRepo, userRepo, notifSvc, cfg)
 	if err != nil {
 		slog.Error("daily service init failed", "error", err)
@@ -162,6 +165,7 @@ func main() {
 	adminContentHandler := handler.NewAdminContentHandler(adminContentSvc)
 	matchHandler := handler.NewMatchHandler(matchSvc)
 	wsHandler := handler.NewWSHandler(hub, authSvc)
+	userWSHandler := handler.NewUserWSHandler(userHub, authSvc)
 	leaderboardHandler := handler.NewLeaderboardHandler(leaderboardSvc)
 	friendHandler := handler.NewFriendHandler(friendSvc)
 	challengeHandler := handler.NewChallengeHandler(challengeSvc)
@@ -210,6 +214,7 @@ func main() {
 	// header-only middleware rejected the handshake before ServeWS's own
 	// query-param check ever ran.
 	api.GET("/ws/game/:roomID", wsHandler.ServeWS)
+	api.GET("/ws/user", userWSHandler.Serve)
 
 	// Premium perk catalogues: public reads (the avatar image is loaded by a
 	// plain image request), operator-only writes.
