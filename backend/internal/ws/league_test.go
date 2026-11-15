@@ -40,8 +40,8 @@ func TestLeagueRoomIsFreeRestrictedAndReported(t *testing.T) {
 	ledger := &fakeLedger{balances: map[string]int{"p1": 0, "p2": 0}}
 	spy := &leagueSpy{}
 	hub := NewHub(RoomDeps{Coins: ledger})
-	room := hub.OpenLeagueRoom("lg1", [2]string{"p1", "p2"}, spy)
-	if again := hub.OpenLeagueRoom("lg1", [2]string{"p1", "p2"}, spy); again != room {
+	room := hub.OpenLeagueRoom("lg1", [2]string{"p1", "p2"}, time.Time{}, spy)
+	if again := hub.OpenLeagueRoom("lg1", [2]string{"p1", "p2"}, time.Time{}, spy); again != room {
 		t.Fatal("opening twice must return the same room")
 	}
 
@@ -82,7 +82,7 @@ func TestLeagueRoomIsFreeRestrictedAndReported(t *testing.T) {
 
 func TestLeagueRoomHasNoWaitTimeout(t *testing.T) {
 	hub := NewHub(RoomDeps{})
-	room := hub.OpenLeagueRoom("lg2", [2]string{"p1", "p2"}, nil)
+	room := hub.OpenLeagueRoom("lg2", [2]string{"p1", "p2"}, time.Time{}, nil)
 	// newRoom arms a timer that cancels a waiting room; a league room must not
 	// have one running (the league service owns the no-show rule).
 	if room.waitTimer.Stop() {
@@ -92,7 +92,7 @@ func TestLeagueRoomHasNoWaitTimeout(t *testing.T) {
 
 func TestSettleLeagueRoomCancelsWaitingRoom(t *testing.T) {
 	hub := NewHub(RoomDeps{})
-	room := hub.OpenLeagueRoom("lg3", [2]string{"p1", "p2"}, nil)
+	room := hub.OpenLeagueRoom("lg3", [2]string{"p1", "p2"}, time.Time{}, nil)
 	c1 := newTestClient(room, "p1")
 	_ = room.Join(c1)
 
@@ -110,7 +110,7 @@ func TestSettleLeagueRoomCancelsWaitingRoom(t *testing.T) {
 func TestSettleLeagueRoomResolvesRunningGame(t *testing.T) {
 	spy := &leagueSpy{}
 	hub := NewHub(RoomDeps{})
-	room := hub.OpenLeagueRoom("lg4", [2]string{"p1", "p2"}, spy)
+	room := hub.OpenLeagueRoom("lg4", [2]string{"p1", "p2"}, time.Time{}, spy)
 	c1, c2 := newTestClient(room, "p1"), newTestClient(room, "p2")
 	_ = room.Join(c1)
 	_ = room.Join(c2)
@@ -133,7 +133,7 @@ func TestSettleLeagueRoomResolvesRunningGame(t *testing.T) {
 func TestLeagueLossHasNoContinueWindow(t *testing.T) {
 	spy := &leagueSpy{}
 	hub := NewHub(RoomDeps{})
-	room := hub.OpenLeagueRoom("lg2", [2]string{"p1", "p2"}, spy)
+	room := hub.OpenLeagueRoom("lg2", [2]string{"p1", "p2"}, time.Time{}, spy)
 	c1, c2 := newTestClient(room, "p1"), newTestClient(room, "p2")
 	_ = room.Join(c1)
 	_ = room.Join(c2)
@@ -148,5 +148,28 @@ func TestLeagueLossHasNoContinueWindow(t *testing.T) {
 	waitFor(t, func() bool { return len(spy.got()) == 1 })
 	if spy.got()[0] != "lg2:p2" {
 		t.Fatalf("reported: %v", spy.got())
+	}
+}
+
+// game_start of a league duel carries the time left of the round window, so
+// the client can show a countdown; other rooms carry none.
+func TestLeagueGameStartCarriesRemainingTime(t *testing.T) {
+	hub := NewHub(RoomDeps{})
+	room := hub.OpenLeagueRoom("lg5", [2]string{"p1", "p2"}, time.Now().Add(5*time.Minute), nil)
+	c1, c2 := newTestClient(room, "p1"), newTestClient(room, "p2")
+	_ = room.Join(c1)
+	_ = room.Join(c2)
+
+	var start outMsg
+	for _, m := range drainAll(c1) {
+		if m.Type == "game_start" {
+			start = m
+		}
+	}
+	if start.State == nil {
+		t.Fatal("no game_start")
+	}
+	if ms := start.State.LeagueRemainingMS; ms < 295_000 || ms > 300_000 {
+		t.Fatalf("league_remaining_ms = %d, want about 300000", ms)
 	}
 }

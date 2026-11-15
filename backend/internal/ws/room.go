@@ -88,6 +88,9 @@ type gameStartState struct {
 	NextLetter  string         `json:"next_letter,omitempty"`
 	// EntryFee is the coins already deducted from each player (0 vs AI).
 	EntryFee int `json:"entry_fee,omitempty"`
+	// LeagueRemainingMS is the time left of a league duel's round window (the
+	// higher score wins when it ends); absent outside the league.
+	LeagueRemainingMS int64 `json:"league_remaining_ms,omitempty"`
 	// Avatars maps userID → premium avatar ID for players who have one.
 	Avatars map[string]string `json:"avatars,omitempty"`
 	// Premium lists the players with an active subscription (badge + taunts).
@@ -981,17 +984,18 @@ func (r *Room) startGame() {
 	r.broadcast(mustMarshal(outMsg{
 		Type: "game_start",
 		State: &gameStartState{
-			MatchID:     r.id,
-			Mode:        r.mode,
-			Players:     append([]string{}, r.playerOrder...),
-			CurrentTurn: r.playerOrder[0],
-			Chain:       []string{},
-			Scores:      scoresCopy,
-			EntryFee:    r.feePaid(),
-			Premium:     premium,
-			Avatars:     avatars,
-			Ratings:     r.ratingState(),
-			Usernames:   r.usernameState(),
+			MatchID:           r.id,
+			Mode:              r.mode,
+			Players:           append([]string{}, r.playerOrder...),
+			CurrentTurn:       r.playerOrder[0],
+			Chain:             []string{},
+			Scores:            scoresCopy,
+			EntryFee:          r.feePaid(),
+			LeagueRemainingMS: r.league.remainingMS(),
+			Premium:           premium,
+			Avatars:           avatars,
+			Ratings:           r.ratingState(),
+			Usernames:         r.usernameState(),
 		},
 	}))
 
@@ -1349,17 +1353,18 @@ func (r *Room) sendCurrentState(client *Client) {
 	r.sendTo(client.userID, mustMarshal(outMsg{
 		Type: "game_start",
 		State: &gameStartState{
-			MatchID:     r.id,
-			Mode:        r.mode,
-			Players:     append([]string{}, r.playerOrder...),
-			CurrentTurn: currentTurnID,
-			Chain:       append([]string{}, r.chain...),
-			Scores:      scoresCopy,
-			NextLetter:  nextLetter,
-			Premium:     premium,
-			Avatars:     avatars,
-			Ratings:     r.ratingState(),
-			Usernames:   r.usernameState(),
+			MatchID:           r.id,
+			Mode:              r.mode,
+			Players:           append([]string{}, r.playerOrder...),
+			CurrentTurn:       currentTurnID,
+			Chain:             append([]string{}, r.chain...),
+			Scores:            scoresCopy,
+			NextLetter:        nextLetter,
+			LeagueRemainingMS: r.league.remainingMS(),
+			Premium:           premium,
+			Avatars:           avatars,
+			Ratings:           r.ratingState(),
+			Usernames:         r.usernameState(),
 		},
 	}))
 }

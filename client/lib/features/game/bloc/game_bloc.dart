@@ -74,6 +74,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   /// A league duel: no continue offer, a loss is final.
   bool _league = false;
 
+  /// When a league duel's round window closes (the higher score then wins),
+  /// from the server's remaining time at `game_start`; null outside the league.
+  DateTime? _leagueEndsAt;
+  DateTime? get leagueEndsAt => _leagueEndsAt;
+
   /// Coins this player paid to enter the running online match (0 for solo,
   /// vs-AI and matches against the AI fallback).
   int get entryFee => _entryFee;
@@ -1146,6 +1151,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final players = (gameState['players'] as List<dynamic>?) ?? [];
     final mode = gameState['mode'] as String? ?? 'classic';
     _entryFee = gameState['entry_fee'] as int? ?? 0;
+    final leagueMs = gameState['league_remaining_ms'];
+    _leagueEndsAt =
+        _league && leagueMs is int && leagueMs > 0
+            ? DateTime.now().add(Duration(milliseconds: leagueMs))
+            : null;
     if (_entryFee > 0) _onCoinsChanged?.call(-_entryFee);
     final currentPlayer = gameState['current_turn'] as String? ?? '';
 

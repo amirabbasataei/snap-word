@@ -2,6 +2,7 @@ package ws
 
 import (
 	"log/slog"
+	"time"
 )
 
 // LeagueReporter is told once when a league duel's game ends (game over, a
@@ -20,12 +21,27 @@ type LeagueReporter interface {
 type leagueRoom struct {
 	allowed  map[string]bool
 	reporter LeagueReporter
+	// endsAt is when the round's window closes: the service then gives the duel
+	// to the higher score. Sent to the clients as a remaining time (no clock skew).
+	endsAt time.Time
+}
+
+// remainingMS is the time left of the round window in ms (0 once it is past or
+// for a room with no deadline).
+func (l *leagueRoom) remainingMS() int64 {
+	if l == nil || l.endsAt.IsZero() {
+		return 0
+	}
+	if d := time.Until(l.endsAt).Milliseconds(); d > 0 {
+		return d
+	}
+	return 0
 }
 
 // OpenLeagueRoom returns the room of a league duel, creating it on first call.
 // Idempotent: a second call (the other player, a reconnect, a retry) gets the
 // same room.
-func (h *Hub) OpenLeagueRoom(roomID string, players [2]string, reporter LeagueReporter) *Room {
+func (h *Hub) OpenLeagueRoom(roomID string, players [2]string, endsAt time.Time, reporter LeagueReporter) *Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if r, ok := h.rooms[roomID]; ok {
@@ -36,6 +52,7 @@ func (h *Hub) OpenLeagueRoom(roomID string, players [2]string, reporter LeagueRe
 	r.league = &leagueRoom{
 		allowed:  map[string]bool{players[0]: true, players[1]: true},
 		reporter: reporter,
+		endsAt:   endsAt,
 	}
 	h.rooms[roomID] = r
 	return r

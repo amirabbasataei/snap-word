@@ -67,6 +67,10 @@ two-emulator test night and put back the same day. A fast test night: `scripts/s
 
 A loss in a league duel is final: no «ادامه با ویدیو / ۲۵ سکه» offer for the loser and no «حریف داره تصمیم می‌گیره…» overlay for the winner. Server: `ws.Room.handleLoss` resolves the game at once when `r.league != nil` (like a spent continue). Client: `GameStarted.league` → `GameBloc._league` keeps `canContinue` false and skips the opponent overlay. Tests: `ws/league_test.go` `TestLeagueLossHasNoContinueWindow`; not verified on a device.
 
+## Round window + countdown (2026-11-15)
+
+A duel lasts until its round's window closes (`RoundStart + round_minutes`, 5 min minimum, default 30): `LeagueService.enforce` then gives the game to the higher score (tie: lower seat, `tieBreak`) and `SettleLeagueRoom` ends the room with a normal `game_over`. That rule already existed; the ticker runs every 5 s, so the result can come up to 5 s after the clock hits 0. New: `game_start.state.league_remaining_ms` (also on a reconnect; absent outside the league) = time left of the window, so there is no clock skew (`OpenLeagueRoom(..., endsAt, ...)`, `leagueRoom.endsAt`). Client: `GameBloc.leagueEndsAt` (now + remaining at `game_start`) feeds `_LeagueClockChip` in ZVersus (`below:` slot of the header, where the «ورودی N سکه» chip sits in a normal 1v1; a league duel is free so it shows no fee): «زمان لیگ ۴:۲۰», coral for the last minute. The word input stays (the players still type). Test: `ws/league_test.go` `TestLeagueGameStartCarriesRemainingTime`; **not verified on a device, backend rebuilt locally only, not deployed**.
+
 ## Tests
 `test/features/league/`: `league_registration_golden_test.dart` and `league_bracket_golden_test.dart`
 (one golden per artboard, 396×812 @2×, file names start with the page id: `21aL_…`, `21aD_…`),

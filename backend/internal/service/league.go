@@ -45,7 +45,7 @@ const leagueTickEvery = 5 * time.Second
 
 // LeagueRooms is the part of ws.Hub the league needs.
 type LeagueRooms interface {
-	OpenLeagueRoom(roomID string, players [2]string, reporter ws.LeagueReporter) *ws.Room
+	OpenLeagueRoom(roomID string, players [2]string, endsAt time.Time, reporter ws.LeagueReporter) *ws.Room
 	LeagueSnapshot(roomID string) ws.LeagueSnapshot
 	SettleLeagueRoom(roomID, winnerID string)
 }
@@ -537,7 +537,7 @@ func (s *LeagueService) JoinMyMatch(ctx context.Context, userID string) (string,
 	if !snap.Started && !now.Before(e.RoundStart(k).Add(time.Duration(e.NoShowMinutes)*time.Minute)) {
 		return "", ErrLeagueLate
 	}
-	s.rooms.OpenLeagueRoom(mine.RoomID, [2]string{mine.SlotA, mine.SlotB}, s)
+	s.rooms.OpenLeagueRoom(mine.RoomID, [2]string{mine.SlotA, mine.SlotB}, e.RoundEnd(k), s)
 	return mine.RoomID, nil
 }
 

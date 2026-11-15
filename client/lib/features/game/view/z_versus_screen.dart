@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wordchain/core/di/injection.dart';
@@ -86,7 +88,8 @@ class ZVersusActiveScreen extends StatelessWidget {
           totalSeconds: GameConstants.classicTurnTimerSec,
           calm: true,
         ),
-        below: _EntryFeeChip.maybe(context),
+        below:
+            _LeagueClockChip.maybe(context) ?? _EntryFeeChip.maybe(context),
       ),
       body: ZVersusChain(
         state: state,
@@ -150,6 +153,77 @@ class _EntryFeeChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// «زمان باقی‌مونده ۴:۲۰» — a league duel's round window. When it hits zero the
+/// server gives the duel to the higher score and the result screen opens
+/// (a few seconds later at most: the league ticker runs every 5 s).
+class _LeagueClockChip extends StatefulWidget {
+  final DateTime endsAt;
+
+  const _LeagueClockChip(this.endsAt);
+
+  static Widget? maybe(BuildContext context) {
+    final ends = context.read<GameBloc>().leagueEndsAt;
+    return ends == null ? null : Center(child: _LeagueClockChip(ends));
+  }
+
+  @override
+  State<_LeagueClockChip> createState() => _LeagueClockChipState();
+}
+
+class _LeagueClockChipState extends State<_LeagueClockChip> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final left = widget.endsAt.difference(DateTime.now());
+    final secs = left.isNegative ? 0 : (left.inMilliseconds / 1000).ceil();
+    final clock =
+        '${toPersianDigits(secs ~/ 60)}:${toPersianDigits((secs % 60).toString().padLeft(2, '0'))}';
+    final late = secs <= 60;
+    return Semantics(
+      label: 'زمان باقی‌مونده از دور لیگ، $clock',
+      excludeSemantics: true,
+      child: ZChunkPill(
+        fill: late ? z.tintCoral : z.surface,
+        height: 32,
+        padding: const EdgeInsetsDirectional.only(start: 12, end: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.timer_outlined, size: 18, color: z.ink),
+            const SizedBox(width: 6),
+            Text(
+              'زمان لیگ  $clock',
+              style: TextStyle(
+                color: z.ink,
+                fontWeight: FontWeight.w900,
+                fontSize: 12.5,
+                height: 1,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

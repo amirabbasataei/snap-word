@@ -27,7 +27,7 @@ func newFakeLeagueRooms() *fakeLeagueRooms {
 	return &fakeLeagueRooms{snaps: map[string]ws.LeagueSnapshot{}, settled: map[string]string{}}
 }
 
-func (f *fakeLeagueRooms) OpenLeagueRoom(id string, _ [2]string, _ ws.LeagueReporter) *ws.Room {
+func (f *fakeLeagueRooms) OpenLeagueRoom(id string, _ [2]string, _ time.Time, _ ws.LeagueReporter) *ws.Room {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opened = append(f.opened, id)
