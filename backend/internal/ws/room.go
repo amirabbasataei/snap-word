@@ -169,6 +169,14 @@ type RoomDeps struct {
 	Messages       MessageRecorder  // nil skips storing player messages (tests)
 	WordMisses     WordMissRecorder // nil disables the missing-word tally (tests)
 	Rating         RatingApplier    // nil disables the rating (tests)
+	Playing        PlayingTracker   // nil skips the «playing» presence (tests)
+}
+
+// PlayingTracker is told when a human player's match becomes active and when it
+// ends, so their friends can see they are in a game. Implemented by UserHub.
+// SetPlaying must be idempotent and must not call back into a room.
+type PlayingTracker interface {
+	SetPlaying(userID string, playing bool)
 }
 
 // WordMissRecorder tallies words rejected as not_in_dictionary (anonymously,
@@ -938,6 +946,7 @@ func (r *Room) startGame() {
 		return
 	}
 	r.state = stateActive
+	r.setPlaying(true)
 	r.currentTurn = 0
 
 	// Persist the match + match_players rows synchronously (unlike the
@@ -981,6 +990,19 @@ func (r *Room) startGame() {
 	}))
 
 	r.startTurn()
+}
+
+// setPlaying marks every human in the room as playing (or not) for presence.
+// Must be called with r.mu held; the AI opponent has no presence.
+func (r *Room) setPlaying(playing bool) {
+	if r.deps.Playing == nil {
+		return
+	}
+	for _, pid := range r.playerOrder {
+		if pid != config.SystemAIUserID {
+			r.deps.Playing.SetPlaying(pid, playing)
+		}
+	}
 }
 
 func (r *Room) startTurn() {
@@ -1100,6 +1122,7 @@ func (r *Room) resolveGame(winnerID string) {
 		return
 	}
 	r.state = stateFinished
+	r.setPlaying(false)
 
 	// Invalidate all pending timer goroutines.
 	r.turnSeq++

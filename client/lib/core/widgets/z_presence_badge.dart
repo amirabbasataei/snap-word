@@ -9,6 +9,10 @@ class ZPresenceBadge extends StatelessWidget {
   final Widget child;
   final bool? online;
 
+  /// The player is in a running match: the dot stays green, the spoken label
+  /// says so (the visible «(در حال بازی)» sits beside the name).
+  final bool playing;
+
   /// Diameter of the avatar [child], used to scale the dot.
   final double size;
 
@@ -17,10 +21,16 @@ class ZPresenceBadge extends StatelessWidget {
     required this.child,
     required this.online,
     required this.size,
+    this.playing = false,
   });
 
   static const onlineLabel = 'آنلاین';
   static const offlineLabel = 'آفلاین';
+
+  /// «در حال بازی»: the one source of the wording, [playingSuffix] adds the
+  /// parentheses the friend rows show after the name.
+  static const playingLabel = 'در حال بازی';
+  static const playingSuffix = '($playingLabel)';
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +46,12 @@ class ZPresenceBadge extends StatelessWidget {
           end: -1,
           bottom: -1,
           child: Semantics(
-            label: isOnline ? onlineLabel : offlineLabel,
+            label:
+                !isOnline
+                    ? offlineLabel
+                    : playing
+                    ? '$onlineLabel، $playingLabel'
+                    : onlineLabel,
             child: Container(
               key: ValueKey(isOnline ? 'presence-online' : 'presence-offline'),
               width: dot,

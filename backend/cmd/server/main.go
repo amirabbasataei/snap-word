@@ -107,6 +107,7 @@ func main() {
 	}
 	wordMissSvc := service.NewWordMissService(rdb)
 
+	userHub := ws.NewUserHub()
 	hub := ws.NewHub(ws.RoomDeps{
 		MatchRepo:      matchRepo,
 		PowerupSvc:     powerupDeductor{powerupSvc},
@@ -120,6 +121,7 @@ func main() {
 		Messages:       service.NewMessageService(repository.NewPlayerMessageRepository(db)),
 		WordMisses:     wordMissSvc,
 		Rating:         ratingApplier{ratingSvc},
+		Playing:        userHub,
 	})
 
 	matchSvc := service.NewMatchmakingService(rdb, hub, userRepo, ratingSvc)
@@ -128,7 +130,6 @@ func main() {
 	dailyRepo := repository.NewDailyRepository(db)
 	friendSvc := service.NewFriendService(friendRepo, userRepo, notifSvc)
 	challengeSvc := service.NewChallengeService(challengeRepo, friendRepo, userRepo, hub, notifSvc)
-	userHub := ws.NewUserHub()
 	userHub.SetFriendSource(func(ctx context.Context, userID string) ([]string, error) {
 		friends, err := friendRepo.ListFriends(ctx, userID)
 		if err != nil {

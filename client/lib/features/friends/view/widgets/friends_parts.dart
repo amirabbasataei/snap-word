@@ -25,6 +25,7 @@ class FriendDisc extends StatelessWidget {
 
   /// Presence dot on the disc's corner (see `ZPresenceBadge`); null draws none.
   final bool? online;
+  final bool playing;
 
   const FriendDisc({
     super.key,
@@ -33,6 +34,7 @@ class FriendDisc extends StatelessWidget {
     required this.size,
     this.avatarId,
     this.online,
+    this.playing = false,
   });
 
   @override
@@ -53,7 +55,60 @@ class FriendDisc extends StatelessWidget {
         avatarId: avatarId,
       ),
     );
-    return ZPresenceBadge(online: online, size: size, child: disc);
+    return ZPresenceBadge(
+      online: online,
+      playing: playing,
+      size: size,
+      child: disc,
+    );
+  }
+}
+
+/// A friend's name with «(در حال بازی)» right after it while they are in a
+/// match. The name ellipsises first, so the suffix stays visible on a long one.
+/// The suffix is hidden from screen readers: the presence dot already says
+/// «آنلاین، در حال بازی».
+class FriendNameLine extends StatelessWidget {
+  final String name;
+  final bool playing;
+
+  const FriendNameLine({super.key, required this.name, required this.playing});
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ZTypography.button.copyWith(
+              fontSize: 14,
+              height: 1.3,
+              color: z.ink,
+            ),
+          ),
+        ),
+        if (playing) ...[
+          const SizedBox(width: 5),
+          ExcludeSemantics(
+            child: Text(
+              ZPresenceBadge.playingSuffix,
+              key: const ValueKey('friend-playing'),
+              maxLines: 1,
+              style: ZTypography.metaLabel.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+                color: z.ink60,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 

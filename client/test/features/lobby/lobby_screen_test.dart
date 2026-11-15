@@ -545,6 +545,24 @@ void main() {
       expect(find.text('دعوت به بازی'), findsNWidgets(2));
     });
 
+    testWidgets('a friend in a match shows «(در حال بازی)» after the name', (
+      tester,
+    ) async {
+      h.friends.list = [
+        const FriendModel(
+          userId: 'f1',
+          username: 'مریم ک.',
+          weeklyScore: 1840,
+          online: true,
+          playing: true,
+        ),
+        _hossein,
+      ];
+      await open(tester);
+      expect(find.text('(در حال بازی)'), findsOneWidget);
+      expect(find.text('مریم ک.'), findsOneWidget);
+    });
+
     testWidgets('loading shows skeleton rows, no names', (tester) async {
       h.friends.gate = Completer();
       await open(tester);
@@ -661,6 +679,8 @@ void main() {
                 username:
                     i == 1 ? 'یک_نام_کاربری_خیلی_خیلی_بلند_فارسی' : 'دوست $i',
                 weeklyScore: 1000000 + i,
+                online: i < 3,
+                playing: i == 1 || i == 2, // a long name + «(در حال بازی)»
               ),
           ];
           await open(

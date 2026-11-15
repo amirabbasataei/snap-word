@@ -22,6 +22,7 @@ type FriendHandler struct {
 // PresenceChecker says whether a player has the app open (ws.UserHub).
 type PresenceChecker interface {
 	IsOnline(userID string) bool
+	IsPlaying(userID string) bool
 }
 
 // SetPresence adds the `online` flag to the friends list.
@@ -45,6 +46,7 @@ type friendResponse struct {
 	Username    string    `json:"username"`
 	FriendSince time.Time `json:"friend_since"`
 	Online      bool      `json:"online"`
+	Playing     bool      `json:"playing"` // in a running 1v1 match; false when offline
 }
 
 type pendingRequestResponse struct {
@@ -103,6 +105,7 @@ func (h *FriendHandler) ListFriends(c *gin.Context) {
 			Username:    f.Username,
 			FriendSince: f.CreatedAt,
 			Online:      h.presence != nil && h.presence.IsOnline(f.UserID),
+			Playing:     h.presence != nil && h.presence.IsPlaying(f.UserID),
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": resp})

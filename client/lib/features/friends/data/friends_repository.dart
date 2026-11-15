@@ -29,20 +29,27 @@ class FriendModel {
   /// `presence` event; a stale value only lasts until the next reload.
   final bool online;
 
+  /// In a running 1v1 match right now (server: seated in an active room). Only
+  /// ever true together with [online]; solo, vs-AI and Daily games are on-device
+  /// and never show up here.
+  final bool playing;
+
   const FriendModel({
     required this.userId,
     required this.username,
     required this.weeklyScore,
     this.avatarId,
     this.online = false,
+    this.playing = false,
   });
 
-  FriendModel copyWith({bool? online}) => FriendModel(
+  FriendModel copyWith({bool? online, bool? playing}) => FriendModel(
     userId: userId,
     username: username,
     weeklyScore: weeklyScore,
     avatarId: avatarId,
     online: online ?? this.online,
+    playing: playing ?? this.playing,
   );
 
   factory FriendModel.fromJson(
@@ -55,6 +62,7 @@ class FriendModel {
     weeklyScore: weeklyScore,
     avatarId: avatarId == null || avatarId.isEmpty ? null : avatarId,
     online: json['online'] == true,
+    playing: json['online'] == true && json['playing'] == true,
   );
 }
 

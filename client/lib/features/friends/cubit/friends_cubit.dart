@@ -16,7 +16,7 @@ class FriendsCubit extends Cubit<FriendsState> {
   /// [accepted] emits the id of a friend who accepted our challenge; their
   /// «دعوت شد» mark is dropped then, since that invitation is spent.
   ///
-  /// [socket] keeps the list live: `presence` flips a friend's online dot,
+  /// [socket] keeps the list live: `presence` flips a friend's online dot and «در حال بازی»,
   /// `friends_changed` (someone accepted / removed us) and every socket
   /// (re)connect reload the list, since events missed while offline are never
   /// replayed.
@@ -43,16 +43,23 @@ class FriendsCubit extends Cubit<FriendsState> {
       case 'presence':
         final id = e.data['user_id'];
         final online = e.data['online'] == true;
+        // A friend who is playing is online by definition; `playing` is absent
+        // from an older server's event.
+        final playing = online && e.data['playing'] == true;
         final current = state;
         if (id is! String || current is! FriendsLoaded) return;
-        if (!current.friends.any((f) => f.userId == id && f.online != online)) {
+        if (!current.friends.any(
+          (f) => f.userId == id && (f.online != online || f.playing != playing),
+        )) {
           return;
         }
         emit(
           current.copyWith(
             friends: [
               for (final f in current.friends)
-                f.userId == id ? f.copyWith(online: online) : f,
+                f.userId == id
+                    ? f.copyWith(online: online, playing: playing)
+                    : f,
             ],
           ),
         );

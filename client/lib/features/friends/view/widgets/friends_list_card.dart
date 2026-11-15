@@ -156,21 +156,16 @@ class _FriendRow extends StatelessWidget {
                 size: 42,
                 avatarId: friend.avatarId,
                 online: friend.online,
+                playing: friend.playing,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      friend.username,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ZTypography.button.copyWith(
-                        fontSize: 14,
-                        height: 1.3,
-                        color: z.ink,
-                      ),
+                    FriendNameLine(
+                      name: friend.username,
+                      playing: friend.playing,
                     ),
                     Text(
                       friend.weeklyScore > 0

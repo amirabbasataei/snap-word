@@ -36,6 +36,7 @@ type UserHub struct {
 	mu            sync.RWMutex
 	conns         map[string]map[*userConn]struct{}
 	online        map[string]bool // published presence, lags a drop by the grace
+	playing       map[string]bool // seated in an active 1v1 room (see SetPlaying)
 	offlineTimers map[string]*time.Timer
 	friends       FriendSource
 	grace         time.Duration
@@ -53,6 +54,7 @@ func NewUserHub() *UserHub {
 	return &UserHub{
 		conns:         make(map[string]map[*userConn]struct{}),
 		online:        make(map[string]bool),
+		playing:       make(map[string]bool),
 		offlineTimers: make(map[string]*time.Timer),
 		grace:         presenceGrace,
 	}
@@ -71,6 +73,35 @@ func (h *UserHub) IsOnline(userID string) bool {
 	return h.online[userID]
 }
 
+// IsPlaying reports whether the player is online and in a running 1v1 match.
+// A player who is not online is never playing, whatever the room says.
+func (h *UserHub) IsPlaying(userID string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.online[userID] && h.playing[userID]
+}
+
+// SetPlaying records that the player's match started (true) or ended (false)
+// and, when that changes what their friends see, tells them with one presence
+// event. Idempotent, never blocks, and safe to call under a room lock: the hub
+// never calls back into a room. A player with no open user socket is not
+// published; their friends learn the state if the socket opens later.
+func (h *UserHub) SetPlaying(userID string, playing bool) {
+	h.mu.Lock()
+	wasVisible := h.online[userID] && h.playing[userID]
+	if playing {
+		h.playing[userID] = true
+	} else {
+		delete(h.playing, userID)
+	}
+	online := h.online[userID]
+	visible := online && playing
+	h.mu.Unlock()
+	if visible != wasVisible {
+		h.publishPresence(userID, online, visible)
+	}
+}
+
 // Broadcast delivers an event to every connected player (e.g. an announcement
 // an admin just sent).
 func (h *UserHub) Broadcast(eventType string, payload map[string]any) {
@@ -86,8 +117,9 @@ func (h *UserHub) Broadcast(eventType string, payload map[string]any) {
 }
 
 // publishPresence tells userID's friends about a change, off the caller's
-// goroutine (it queries the friends list).
-func (h *UserHub) publishPresence(userID string, online bool) {
+// goroutine (it queries the friends list). playing is only ever true together
+// with online.
+func (h *UserHub) publishPresence(userID string, online, playing bool) {
 	if h.friends == nil {
 		return
 	}
@@ -100,7 +132,7 @@ func (h *UserHub) publishPresence(userID string, online bool) {
 			return
 		}
 		for _, id := range ids {
-			h.Notify(id, "presence", map[string]any{"user_id": userID, "online": online})
+			h.Notify(id, "presence", map[string]any{"user_id": userID, "online": online, "playing": playing})
 		}
 	}()
 }
@@ -200,9 +232,10 @@ func (h *UserHub) add(c *userConn) {
 	}
 	cameOnline := !h.online[c.userID]
 	h.online[c.userID] = true
+	playing := h.playing[c.userID]
 	h.mu.Unlock()
 	if cameOnline {
-		h.publishPresence(c.userID, true)
+		h.publishPresence(c.userID, true, playing)
 	}
 }
 
@@ -233,7 +266,7 @@ func (h *UserHub) remove(c *userConn) {
 		delete(h.online, userID)
 		h.mu.Unlock()
 		if wasOnline {
-			h.publishPresence(userID, false)
+			h.publishPresence(userID, false, false)
 		}
 	})
 }

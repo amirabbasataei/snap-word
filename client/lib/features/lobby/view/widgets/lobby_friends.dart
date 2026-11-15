@@ -11,6 +11,8 @@ import 'package:wordchain/core/widgets/z_disc_avatar.dart';
 import 'package:wordchain/core/widgets/z_invite_button.dart';
 import 'package:wordchain/core/widgets/z_presence_badge.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
+import 'package:wordchain/features/friends/view/widgets/friends_parts.dart'
+    show FriendNameLine;
 
 /// What the friends card shows instead of rows.
 enum LobbyFriendsNotice { loading, error, empty, guest }
@@ -152,6 +154,7 @@ class _FriendRow extends StatelessWidget {
         children: [
           ZPresenceBadge(
             online: friend.online,
+            playing: friend.playing,
             size: 40,
             child: ZDiscAvatar(
               fill: fill,
@@ -165,16 +168,7 @@ class _FriendRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  friend.username,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ZTypography.button.copyWith(
-                    fontSize: 14,
-                    height: 1.3,
-                    color: z.ink,
-                  ),
-                ),
+                FriendNameLine(name: friend.username, playing: friend.playing),
                 Text(
                   '${formatPersianNumber(friend.weeklyScore)} امتیاز این هفته',
                   maxLines: 2,

@@ -199,3 +199,129 @@ func TestBroadcastReachesEveryoneConnected(t *testing.T) {
 		}
 	}
 }
+
+// eventStream reads a socket in the background so a test can assert "nothing
+// arrives" without a read timeout (gorilla treats a timed-out read as fatal).
+type eventStream struct{ ch chan map[string]any }
+
+func streamOf(c *websocket.Conn) *eventStream {
+	es := &eventStream{ch: make(chan map[string]any, 32)}
+	go func() {
+		for {
+			_, raw, err := c.ReadMessage()
+			if err != nil {
+				return
+			}
+			var m map[string]any
+			if json.Unmarshal(raw, &m) == nil {
+				es.ch <- m
+			}
+		}
+	}()
+	return es
+}
+
+func (es *eventStream) next(t *testing.T) map[string]any {
+	t.Helper()
+	select {
+	case m := <-es.ch:
+		return m
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for an event")
+		return nil
+	}
+}
+
+func (es *eventStream) expectNone(t *testing.T, d time.Duration) {
+	t.Helper()
+	select {
+	case m := <-es.ch:
+		t.Fatalf("no event expected, got %v", m)
+	case <-time.After(d):
+	}
+}
+
+func TestPlayingIsPublishedOncePerChange(t *testing.T) {
+	hub := presenceHub(map[string][]string{"bob": {"alice"}})
+	alice := streamOf(dialOn(t, hub, "alice"))
+	waitConnected(t, hub, "alice", 1)
+	dialOn(t, hub, "bob")
+	waitConnected(t, hub, "bob", 1)
+	if ev := alice.next(t); ev["online"] != true || ev["playing"] != false {
+		t.Fatalf("bob came online, got %v", ev)
+	}
+
+	hub.SetPlaying("bob", true)
+	ev := alice.next(t)
+	if ev["type"] != "presence" || ev["user_id"] != "bob" || ev["online"] != true || ev["playing"] != true {
+		t.Fatalf("playing start: got %v", ev)
+	}
+	if !hub.IsPlaying("bob") {
+		t.Fatal("bob should be playing")
+	}
+
+	hub.SetPlaying("bob", true) // idempotent: nothing new to tell
+	alice.expectNone(t, 150*time.Millisecond)
+
+	hub.SetPlaying("bob", false)
+	ev = alice.next(t)
+	if ev["online"] != true || ev["playing"] != false {
+		t.Fatalf("playing end: got %v", ev)
+	}
+	if hub.IsPlaying("bob") {
+		t.Fatal("bob should no longer be playing")
+	}
+	hub.SetPlaying("bob", false)
+	alice.expectNone(t, 150*time.Millisecond)
+}
+
+func TestPlayingIsOnlyToldToFriends(t *testing.T) {
+	hub := presenceHub(map[string][]string{"bob": {"alice"}})
+	alice := streamOf(dialOn(t, hub, "alice"))
+	carol := streamOf(dialOn(t, hub, "carol"))
+	waitConnected(t, hub, "alice", 1)
+	waitConnected(t, hub, "carol", 1)
+	dialOn(t, hub, "bob")
+	waitConnected(t, hub, "bob", 1)
+	alice.next(t) // online
+	hub.SetPlaying("bob", true)
+	if ev := alice.next(t); ev["playing"] != true {
+		t.Fatalf("got %v", ev)
+	}
+	carol.expectNone(t, 150*time.Millisecond)
+}
+
+func TestPlayingIsFalseForAnOfflinePlayer(t *testing.T) {
+	hub := presenceHub(map[string][]string{"bob": {"alice"}})
+	alice := streamOf(dialOn(t, hub, "alice"))
+	waitConnected(t, hub, "alice", 1)
+
+	// No user socket: the flag is kept, nothing is published, nobody "plays".
+	hub.SetPlaying("bob", true)
+	alice.expectNone(t, 150*time.Millisecond)
+	if hub.IsPlaying("bob") {
+		t.Fatal("an offline player is never playing")
+	}
+
+	// The socket opens mid-game: friends hear online AND playing in one event.
+	bob := dialOn(t, hub, "bob")
+	waitConnected(t, hub, "bob", 1)
+	ev := alice.next(t)
+	if ev["online"] != true || ev["playing"] != true {
+		t.Fatalf("got %v", ev)
+	}
+
+	// The socket drops for good while still in the match: offline + not playing.
+	bob.Close()
+	ev = alice.next(t)
+	if ev["online"] != false || ev["playing"] != false {
+		t.Fatalf("got %v", ev)
+	}
+	if hub.IsPlaying("bob") {
+		t.Fatal("offline player must not be playing")
+	}
+
+	// The match ending afterwards publishes nothing (already shown as offline).
+	hub.SetPlaying("bob", false)
+	alice.expectNone(t, 150*time.Millisecond)
+}
