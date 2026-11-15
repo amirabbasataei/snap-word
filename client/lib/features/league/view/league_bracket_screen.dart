@@ -28,11 +28,7 @@ class LeagueBracketScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create:
-          (_) => LeagueBracketCubit(
-            getIt<LeagueRepository>(),
-            socket: getIt<UserSocketService>(),
-          )..load(),
+      create: (_) => LeagueBracketCubit(getIt<LeagueRepository>(), socket: getIt<UserSocketService>())..load(),
       child: const _Connected(),
     );
   }
@@ -55,8 +51,7 @@ class _Connected extends StatelessWidget {
           (context, state) => LeagueBracketView(
             state: state,
             now: DateTime.now,
-            onBack:
-                () => context.canPop() ? context.pop() : context.go('/home'),
+            onBack: () => context.canPop() ? context.pop() : context.go('/home'),
             onRetry: cubit.load,
             onStart: () async {
               final r = await cubit.joinMyMatch();
@@ -75,21 +70,12 @@ class _Connected extends StatelessWidget {
               }
               _toast(context, r);
             },
-            onWatch:
-                () => ZToast.show(
-                  context,
-                  'تماشای زنده هنوز آماده نیست',
-                  kind: ZToastKind.info,
-                ),
+            onWatch: () => ZToast.show(context, 'تماشای زنده هنوز آماده نیست', kind: ZToastKind.info),
             onClaim: () async {
               final r = await cubit.claimPrize();
               if (!context.mounted) return;
               if (r is LeagueActionOk) {
-                ZToast.show(
-                  context,
-                  'جایزه‌ات رو گرفتی',
-                  kind: ZToastKind.success,
-                );
+                ZToast.show(context, 'جایزه‌ات رو گرفتی', kind: ZToastKind.success);
               }
               _toast(context, r);
             },
@@ -144,20 +130,11 @@ class LeagueBracketView extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                LeagueStatusCard(
-                                  bracket: b,
-                                  copy: copy!,
-                                  now: now,
-                                ),
+                                LeagueStatusCard(bracket: b, copy: copy!, now: now),
                                 const SizedBox(height: 12),
                                 LeagueCard(
                                   radius: 22,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    10,
-                                    12,
-                                    12,
-                                  ),
+                                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                                   child: LeagueBracketTree(bracket: b),
                                 ),
                               ],
@@ -165,20 +142,11 @@ class LeagueBracketView extends StatelessWidget {
                           )
                           : Padding(
                             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                            child: Align(
-                              alignment: Alignment.topCenter,
-                              child: ZStateCard(child: _notice()),
-                            ),
+                            child: Align(alignment: Alignment.topCenter, child: ZStateCard(child: _notice())),
                           ),
                 ),
                 if (loaded && !copy!.spectator)
-                  LeagueBracketBar(
-                    copy: copy,
-                    onStart: onStart,
-                    onWatch: onWatch,
-                    onClaim: onClaim,
-                    onHome: onHome,
-                  ),
+                  LeagueBracketBar(copy: copy, onStart: onStart, onWatch: onWatch, onClaim: onClaim, onHome: onHome),
               ],
             ),
           ),
@@ -188,12 +156,9 @@ class LeagueBracketView extends StatelessWidget {
   }
 
   Widget _notice() => switch (state.load) {
-    LeagueLoad.failed => ZLoadState.error(
-      message: state.message ?? 'لود نشد',
-      onRetry: onRetry,
-    ),
+    LeagueLoad.failed => ZLoadState.error(message: state.message ?? 'لود نشد', onRetry: onRetry),
     LeagueLoad.empty => const ZEmptyState(
-      title: 'هنوز جدولی کشیده نشده',
+      title: 'هنوز جدولی در کار نیست',
       body: 'قرعه‌کشی که انجام بشه، جدول همین‌جا میاد.',
     ),
     _ => const ZLoadState.loading(),

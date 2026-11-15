@@ -24,10 +24,7 @@ Future<void> _pump(WidgetTester tester, Widget view) async {
       builder:
           (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: child!,
-            ),
+            child: Directionality(textDirection: TextDirection.rtl, child: child!),
           ),
       home: view,
     ),
@@ -47,21 +44,16 @@ class _Taps {
   );
 }
 
-LeagueRegistrationView _reg(LeagueRegistrationState state, _Taps taps) =>
-    LeagueRegistrationView(
-      state: state,
-      now: () => leagueGoldenNow,
-      onBack: () => taps.log.add('back'),
-      onRetry: () => taps.log.add('retry'),
-      actions: taps.actions,
-      onReminder: (on) => taps.log.add('reminder:$on'),
-    );
+LeagueRegistrationView _reg(LeagueRegistrationState state, _Taps taps) => LeagueRegistrationView(
+  state: state,
+  now: () => leagueGoldenNow,
+  onBack: () => taps.log.add('back'),
+  onRetry: () => taps.log.add('retry'),
+  actions: taps.actions,
+  onReminder: (on) => taps.log.add('reminder:$on'),
+);
 
-LeagueBracketView _bracketView(
-  LeagueBracketState state,
-  List<String> log, {
-  DateTime? now,
-}) => LeagueBracketView(
+LeagueBracketView _bracketView(LeagueBracketState state, List<String> log, {DateTime? now}) => LeagueBracketView(
   state: state,
   now: () => now ?? leagueGoldenNow,
   onBack: () => log.add('back'),
@@ -75,32 +67,17 @@ LeagueBracketView _bracketView(
 void main() {
   group('registration page', () {
     Future<LeagueRegistrationState> loaded(LeagueRegistrationStatus s) async =>
-        LeagueRegistrationState(
-          load: LeagueLoad.loaded,
-          registration: await goldenRepo(start: s).fetchRegistration(),
-        );
+        LeagueRegistrationState(load: LeagueLoad.loaded, registration: await goldenRepo(start: s).fetchRegistration());
 
     testWidgets('shows loading, empty and failed loads', (t) async {
       final taps = _Taps();
       await _pump(t, _reg(const LeagueRegistrationState(), taps));
       expect(find.text('کمی صبر کن…'), findsOneWidget);
 
-      await _pump(
-        t,
-        _reg(const LeagueRegistrationState(load: LeagueLoad.empty), taps),
-      );
+      await _pump(t, _reg(const LeagueRegistrationState(load: LeagueLoad.empty), taps));
       expect(find.text('فعلاً لیگی در کار نیست'), findsOneWidget);
 
-      await _pump(
-        t,
-        _reg(
-          const LeagueRegistrationState(
-            load: LeagueLoad.failed,
-            message: 'لود نشد',
-          ),
-          taps,
-        ),
-      );
+      await _pump(t, _reg(const LeagueRegistrationState(load: LeagueLoad.failed, message: 'لود نشد'), taps));
       expect(find.text('لود نشد'), findsOneWidget);
       await t.tap(find.text('تلاش دوباره'));
       expect(taps.log, ['retry']);
@@ -118,10 +95,7 @@ void main() {
       // 3 h 24 m 15 s to go.
       for (final v in ['۰۳', '۲۴', '۱۵']) {
         expect(
-          find.descendant(
-            of: find.byType(LeagueCountdownTiles),
-            matching: find.text(v),
-          ),
+          find.descendant(of: find.byType(LeagueCountdownTiles), matching: find.text(v)),
           findsOneWidget,
           reason: v,
         );
@@ -133,15 +107,9 @@ void main() {
 
     testWidgets('registered: banner, own seat, bracket and cancel', (t) async {
       final taps = _Taps();
-      await _pump(
-        t,
-        _reg(await loaded(LeagueRegistrationStatus.registered), taps),
-      );
+      await _pump(t, _reg(await loaded(LeagueRegistrationStatus.registered), taps));
       expect(find.text('ثبت‌نامت انجام شد!'), findsOneWidget);
-      expect(
-        find.text('قرعه‌کشی ۵ دقیقه قبل از شروع انجام می‌شود'),
-        findsOneWidget,
-      );
+      expect(find.text('قرعه‌کشی ۵ دقیقه قبل از شروع انجام می‌شود'), findsOneWidget);
       expect(find.textContaining('جای تو: صندلی ۱۲'), findsOneWidget);
       await t.tap(find.text('جدول لیگ'));
       await t.tap(find.text('لغو ثبت‌نام'));
@@ -152,82 +120,45 @@ void main() {
       var taps = _Taps();
       await _pump(t, _reg(await loaded(LeagueRegistrationStatus.full), taps));
       expect(find.text('تکمیل · ۱۶ از ۱۶'), findsOneWidget);
-      expect(
-        find.text('ظرفیت تکمیل شد · ۷ نفر در لیست انتظارند'),
-        findsOneWidget,
-      );
+      expect(find.text('ظرفیت تکمیل شد · ۷ نفر در لیست انتظارند'), findsOneWidget);
       await t.tap(find.text('ورود به لیست انتظار'));
       expect(taps.log, ['waiting']);
 
       taps = _Taps();
       await _pump(t, _reg(await loaded(LeagueRegistrationStatus.closed), taps));
-      expect(
-        find.text('لیگ شروع شده · یک‌هشتم نهایی در جریان است'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('ثبت‌نام بسته شد · دور بعد جمعه‌ی آینده'),
-        findsOneWidget,
-      );
+      expect(find.text('لیگ شروع شده · یک‌هشتم نهایی در جریان است'), findsOneWidget);
+      expect(find.text('ثبت‌نام بسته شد · دور بعد جمعه‌ی آینده'), findsOneWidget);
       await t.tap(find.text('تماشای جدول زنده'));
       expect(taps.log, ['bracket']);
 
       taps = _Taps();
-      await _pump(
-        t,
-        _reg(await loaded(LeagueRegistrationStatus.needsVerification), taps),
-      );
+      await _pump(t, _reg(await loaded(LeagueRegistrationStatus.needsVerification), taps));
       await t.tap(find.text('تأیید شماره‌ی موبایل'));
       expect(taps.log, ['verify']);
     });
 
     testWidgets('the reminder switch reports the new value', (t) async {
       final taps = _Taps();
-      await _pump(
-        t,
-        _reg(await loaded(LeagueRegistrationStatus.registered), taps),
-      );
-      await t.scrollUntilVisible(
-        find.text('یادآوری شروع دور'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await _pump(t, _reg(await loaded(LeagueRegistrationStatus.registered), taps));
+      await t.scrollUntilVisible(find.text('یادآوری شروع دور'), 200, scrollable: find.byType(Scrollable).first);
       await t.tap(find.bySemanticsLabel('یادآوری شروع دور').last);
       expect(taps.log, ['reminder:false']);
     });
   });
 
   group('bracket page', () {
-    Future<LeagueBracketState> state(
-      int stage,
-      bool live, {
-      bool alive = true,
-    }) async => LeagueBracketState(
+    Future<LeagueBracketState> state(int stage, bool live, {bool alive = true}) async => LeagueBracketState(
       load: LeagueLoad.loaded,
-      bracket:
-          await goldenRepo(
-            stage: stage,
-            live: live,
-            alive: alive,
-          ).fetchBracket(),
+      bracket: await goldenRepo(stage: stage, live: live, alive: alive).fetchBracket(),
     );
 
     testWidgets('loading, empty and failed loads', (t) async {
       final log = <String>[];
       await _pump(t, _bracketView(const LeagueBracketState(), log));
       expect(find.text('کمی صبر کن…'), findsOneWidget);
-      await _pump(
-        t,
-        _bracketView(const LeagueBracketState(load: LeagueLoad.empty), log),
-      );
-      expect(find.text('هنوز جدولی کشیده نشده'), findsOneWidget);
-      await _pump(
-        t,
-        _bracketView(
-          const LeagueBracketState(load: LeagueLoad.failed, message: 'لود نشد'),
-          log,
-        ),
-      );
+      await _pump(t, _bracketView(const LeagueBracketState(load: LeagueLoad.empty), log));
+      expect(find.text('هنوز جدولی در کار نیست'), findsOneWidget);
+      await _pump(t, _bracketView(const LeagueBracketState(load: LeagueLoad.failed, message: 'لود نشد'), log));
       await t.tap(find.text('تلاش دوباره'));
       expect(log, ['retry']);
     });
@@ -248,9 +179,7 @@ void main() {
         _bracketView(
           await state(1, true),
           log,
-          now: leagueGoldenFirstRound.add(
-            const Duration(minutes: 50, seconds: 40),
-          ),
+          now: leagueGoldenFirstRound.add(const Duration(minutes: 50, seconds: 40)),
         ),
       );
       expect(find.text('یک‌چهارم نهایی · زنده'), findsOneWidget);
@@ -265,47 +194,23 @@ void main() {
       final repo = goldenRepo(stage: 4, live: false);
       await _pump(
         t,
-        _bracketView(
-          LeagueBracketState(
-            load: LeagueLoad.loaded,
-            bracket: await repo.fetchBracket(),
-          ),
-          log,
-        ),
+        _bracketView(LeagueBracketState(load: LeagueLoad.loaded, bracket: await repo.fetchBracket()), log),
       );
       expect(find.text('تو قهرمان شدی!'), findsOneWidget);
-      expect(
-        find.text('جایزه: شارژ ۱۰۰ هزار تومانی + ۱٬۰۰۰ سکه'),
-        findsOneWidget,
-      );
+      expect(find.text('جایزه: شارژ ۱۰۰ هزار تومانی + ۱٬۰۰۰ سکه'), findsOneWidget);
       await t.tap(find.text('دریافت جایزه'));
       expect(log, ['claim']);
 
       final claimed = await repo.claimPrize();
-      await _pump(
-        t,
-        _bracketView(
-          LeagueBracketState(load: LeagueLoad.loaded, bracket: claimed),
-          log,
-        ),
-      );
+      await _pump(t, _bracketView(LeagueBracketState(load: LeagueLoad.loaded, bracket: claimed), log));
       expect(find.text('دریافت جایزه'), findsNothing);
       expect(find.text('جایزه‌ات رو گرفتی'), findsOneWidget);
     });
   });
 
   group('bracket copy', () {
-    Future<LeagueBracketCopy> copy(
-      int stage,
-      bool live, {
-      bool alive = true,
-    }) async => LeagueBracketCopy.of(
-      (await goldenRepo(
-        stage: stage,
-        live: live,
-        alive: alive,
-      ).fetchBracket())!,
-    );
+    Future<LeagueBracketCopy> copy(int stage, bool live, {bool alive = true}) async =>
+        LeagueBracketCopy.of((await goldenRepo(stage: stage, live: live, alive: alive).fetchBracket())!);
 
     test('knocked out: where, to whom and what is left to do', () async {
       final c = await copy(2, true, alive: false);
@@ -314,10 +219,7 @@ void main() {
       expect(c.stripMeOut, isTrue);
       expect(c.action, LeagueBracketAction.watch);
       expect(c.actionLabel, 'تماشای زنده‌ی نیمه‌نهایی');
-      expect(
-        (await copy(2, false, alive: false)).actionLabel,
-        'یادآوری نیمه‌نهایی',
-      );
+      expect((await copy(2, false, alive: false)).actionLabel, 'یادآوری نیمه‌نهایی');
     });
 
     test('someone else took the cup', () async {
@@ -330,30 +232,16 @@ void main() {
 
     test('a spectator gets no strip and no button', () async {
       final b = (await goldenRepo(stage: 1, live: true).fetchBracket())!;
-      final watcher = LeagueBracket(
-        editionId: b.editionId,
-        players: b.players,
-        rounds: b.rounds,
-        myId: 'someone-else',
-      );
+      final watcher = LeagueBracket(editionId: b.editionId, players: b.players, rounds: b.rounds, myId: 'someone-else');
       expect(LeagueBracketCopy.of(watcher).spectator, isTrue);
     });
 
     test('Persian labels', () {
-      expect(
-        leagueHmsLabel(const Duration(minutes: 18, seconds: 40)),
-        '۰۰:۱۸:۴۰',
-      );
+      expect(leagueHmsLabel(const Duration(minutes: 18, seconds: 40)), '۰۰:۱۸:۴۰');
       expect(leagueMsLabel(const Duration(minutes: 9, seconds: 20)), '۰۹:۲۰');
       expect(leagueHmsLabel(const Duration(seconds: -5)), '۰۰:۰۰:۰۰');
       expect(
-        leaguePrizeLabel(
-          const LeaguePrize(
-            tier: LeaguePrizeTier.semiFinalist,
-            coins: 200,
-            badge: true,
-          ),
-        ),
+        leaguePrizeLabel(const LeaguePrize(tier: LeaguePrizeTier.semiFinalist, coins: 200, badge: true)),
         '۲۰۰ سکه · نشان «لیگ حذفی»',
       );
     });

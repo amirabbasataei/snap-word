@@ -1474,7 +1474,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     Emitter<GameState> emit,
   ) {
     if (data['reason'] == 'opponent_unavailable') {
-      emit(const GameError('حریف وارد بازی نشد. سکه‌ای از تو کم نشد.'));
+      emit(
+        const GameError(
+          'حریف وارد بازی نشد. سکه‌ای از تو کم نشد.',
+          opponentUnavailable: true,
+        ),
+      );
       return;
     }
     // A league duel nobody (or only one player) turned up for in time: the

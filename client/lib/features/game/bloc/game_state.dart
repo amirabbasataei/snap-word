@@ -417,8 +417,17 @@ class GameError extends GameState {
   /// The match was cancelled because this player couldn't pay the entry fee.
   final bool insufficientCoins;
 
-  const GameError(this.message, {this.insufficientCoins = false});
+  /// The server cancelled a room whose second player never came
+  /// (`match_cancelled` / `opponent_unavailable`); the waiting screen shows it
+  /// as its timeout state.
+  final bool opponentUnavailable;
+
+  const GameError(
+    this.message, {
+    this.insufficientCoins = false,
+    this.opponentUnavailable = false,
+  });
 
   @override
-  List<Object?> get props => [message, insufficientCoins];
+  List<Object?> get props => [message, insufficientCoins, opponentUnavailable];
 }

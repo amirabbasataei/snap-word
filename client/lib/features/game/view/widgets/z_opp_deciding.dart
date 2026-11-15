@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
@@ -8,6 +6,7 @@ import 'package:wordchain/core/theme/app_typography.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/dashed_tile.dart';
+import 'package:wordchain/core/widgets/z_countdown_ring.dart';
 import 'package:wordchain/core/widgets/motion.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_form_dialog.dart';
@@ -199,9 +198,7 @@ class _PulseDot extends StatelessWidget {
   }
 }
 
-/// The 124dp countdown ring: a wash disc in a 16dp outline, a 9dp track and a
-/// round-capped progress arc that drains clockwise from the top. The arc
-/// slides to each new value over 1 s (the bloc ticks once a second).
+/// The 124dp countdown ring (shared [ZCountdownRing]) with the seconds left.
 class _CountdownRing extends StatelessWidget {
   final int left;
   final int total;
@@ -215,120 +212,36 @@ class _CountdownRing extends StatelessWidget {
     final z = context.z;
     final zs = context.zs;
     final late = left <= ZOppDecidingCard.lateSeconds;
-    final arc = late ? z.coral : z.amber;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
+    return ZCountdownRing(
+      size: size,
+      progress: left / total,
+      arc: late ? z.coral : z.amber,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: left / total),
-            duration: const Duration(seconds: 1),
-            builder:
-                (context, progress, _) => TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: arc),
-                  duration: const Duration(milliseconds: 300),
-                  builder:
-                      (context, color, _) => CustomPaint(
-                        size: const Size.square(size),
-                        painter: _RingPainter(
-                          progress: progress,
-                          fill: z.wash,
-                          outline: zs.outline,
-                          track: zs.track,
-                          arc: color ?? arc,
-                        ),
-                      ),
-                ),
+          Text(
+            toPersianDigits(left),
+            style: ZTypography.display.copyWith(
+              fontSize: 44,
+              fontWeight: FontWeight.w900,
+              height: 1,
+              color: late ? zs.coralInk : z.ink,
+            ),
           ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                toPersianDigits(left),
-                style: ZTypography.display.copyWith(
-                  fontSize: 44,
-                  fontWeight: FontWeight.w900,
-                  height: 1,
-                  color: late ? zs.coralInk : z.ink,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'ثانیه',
-                style: ZTypography.metaLabel.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                  color: z.ink60,
-                ),
-              ),
-            ],
+          const SizedBox(height: 2),
+          Text(
+            'ثانیه',
+            style: ZTypography.metaLabel.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              height: 1,
+              color: z.ink60,
+            ),
           ),
         ],
       ),
     );
   }
-}
-
-class _RingPainter extends CustomPainter {
-  final double progress;
-  final Color fill;
-  final Color outline;
-  final Color track;
-  final Color arc;
-
-  const _RingPainter({
-    required this.progress,
-    required this.fill,
-    required this.outline,
-    required this.track,
-    required this.arc,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    const r = 50.0;
-    canvas.drawCircle(c, r, Paint()..color = fill);
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..color = outline
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 16,
-    );
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..color = track
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 9,
-    );
-    if (progress <= 0) return;
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r),
-      -math.pi / 2,
-      2 * math.pi * progress.clamp(0.0, 1.0),
-      false,
-      Paint()
-        ..color = arc
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 9
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress ||
-      old.fill != fill ||
-      old.outline != outline ||
-      old.track != track ||
-      old.arc != arc;
 }
 
 /// What the opponent would pay to continue. The canvas draws 20 coins; the

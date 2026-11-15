@@ -1,7 +1,5 @@
 import 'package:wordchain/core/widgets/insufficient_coins_dialog.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -21,6 +19,7 @@ import 'package:wordchain/features/game/view/z_solo_screen.dart';
 import 'package:wordchain/features/game/view/z_versus_screen.dart';
 import 'package:wordchain/features/game/view/widgets/z_opp_deciding.dart';
 import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
+import 'package:wordchain/features/game/view/widgets/z_wait_opponent_gate.dart';
 import 'package:wordchain/features/words/view/missing_word_toast.dart';
 
 class GameRouteArgs {
@@ -202,11 +201,11 @@ class _GameView extends StatelessWidget {
         }
       },
       builder: (context, state) {
-        final z = context.z;
-
-        if (args.isMultiplayer &&
-            (state is GameLoading || state is GameInitial)) {
-          return _WaitingForOpponent(
+        // A multiplayer room first waits for its second player (canvas 22a–d);
+        // the gate stays mounted from then on so it can show «حریفت اومد».
+        if (args.isMultiplayer) {
+          return ZWaitOpponentGate(
+            state: state,
             opponentName: args.opponentName ?? 'حریف',
             onCancel: () {
               if (context.canPop()) {
@@ -215,70 +214,72 @@ class _GameView extends StatelessWidget {
                 context.go('/home');
               }
             },
+            builder: (context) => _content(context, state),
           );
         }
-
-        if (state is GameLoading || state is GameInitial) {
-          return Scaffold(
-            backgroundColor: z.paper,
-            body: Center(
-              child: CircularProgressIndicator(strokeWidth: 2, color: z.indigo),
-            ),
-          );
-        }
-
-        if (state is GameError) {
-          return Scaffold(
-            backgroundColor: z.paper,
-            body: SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(ZSpacing.xxl),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        color: z.coral,
-                        size: 44,
-                      ),
-                      const SizedBox(height: ZSpacing.lg),
-                      Text(
-                        state.message,
-                        textAlign: TextAlign.center,
-                        style: ZTypography.body.copyWith(color: z.ink60),
-                      ),
-                      const SizedBox(height: ZSpacing.xxl),
-                      NeutralButton(
-                        label: 'بازگشت',
-                        onPressed: () => context.pop(),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-
-        // ZOver handles solo, vs-AI and true multiplayer (see its dispatch).
-        if (state is GameOver) return ZOverScreen(state: state);
-
-        if (state is GameActive) {
-          // The system back button / gesture asks the same question as the
-          // top-bar back button instead of leaving the running game.
-          return PopScope(
-            canPop: false,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) zShowEndGameDialog(context);
-            },
-            child: _activeScreen(state),
-          );
-        }
-
-        return const SizedBox.shrink();
+        return _content(context, state);
       },
     );
+  }
+
+  Widget _content(BuildContext context, GameState state) {
+    final z = context.z;
+
+    if (state is GameLoading || state is GameInitial) {
+      return Scaffold(
+        backgroundColor: z.paper,
+        body: Center(
+          child: CircularProgressIndicator(strokeWidth: 2, color: z.indigo),
+        ),
+      );
+    }
+
+    if (state is GameError) {
+      return Scaffold(
+        backgroundColor: z.paper,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(ZSpacing.xxl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.error_outline_rounded, color: z.coral, size: 44),
+                  const SizedBox(height: ZSpacing.lg),
+                  Text(
+                    state.message,
+                    textAlign: TextAlign.center,
+                    style: ZTypography.body.copyWith(color: z.ink60),
+                  ),
+                  const SizedBox(height: ZSpacing.xxl),
+                  NeutralButton(
+                    label: 'بازگشت',
+                    onPressed: () => context.pop(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // ZOver handles solo, vs-AI and true multiplayer (see its dispatch).
+    if (state is GameOver) return ZOverScreen(state: state);
+
+    if (state is GameActive) {
+      // The system back button / gesture asks the same question as the
+      // top-bar back button instead of leaving the running game.
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) zShowEndGameDialog(context);
+        },
+        child: _activeScreen(state),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 }
 
@@ -320,102 +321,6 @@ class _DisconnectedBanner extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Shown while a multiplayer room waits for its second player. The countdown
-/// mirrors the server's room-wait timeout, after which the match is cancelled.
-class _WaitingForOpponent extends StatefulWidget {
-  final String opponentName;
-  final VoidCallback onCancel;
-
-  const _WaitingForOpponent({
-    required this.opponentName,
-    required this.onCancel,
-  });
-
-  @override
-  State<_WaitingForOpponent> createState() => _WaitingForOpponentState();
-}
-
-class _WaitingForOpponentState extends State<_WaitingForOpponent> {
-  static const _total = GameConstants.roomWaitTimeoutSec;
-  late final Timer _timer;
-  late final Timer _revealTimer;
-  int _remaining = _total;
-  bool _revealed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_remaining > 0) setState(() => _remaining--);
-    });
-    _revealTimer = Timer(GameConstants.roomWaitRevealDelay, () {
-      if (mounted) setState(() => _revealed = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    _revealTimer.cancel();
-    super.dispose();
-  }
-
-  String get _clock {
-    final m = (_remaining ~/ 60).toString().padLeft(2, '0');
-    final s = (_remaining % 60).toString().padLeft(2, '0');
-    return toPersianDigits('$m:$s');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final z = context.z;
-    if (!_revealed) return Scaffold(backgroundColor: z.paper);
-    return Scaffold(
-      backgroundColor: z.paper,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(ZSpacing.xxl),
-          child: Column(
-            children: [
-              const Spacer(),
-              SizedBox(
-                width: 200,
-                height: 200,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CircularProgressIndicator(
-                      value: _remaining / _total,
-                      strokeWidth: 8,
-                      strokeCap: StrokeCap.round,
-                      color: z.indigo,
-                      backgroundColor: z.line,
-                    ),
-                    Center(
-                      child: Text(
-                        _clock,
-                        style: ZTypography.display.copyWith(color: z.indigo),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: ZSpacing.xxl),
-              Text(
-                'منتظریم ${widget.opponentName} بیاد تو بازی…',
-                textAlign: TextAlign.center,
-                style: ZTypography.cardTitle.copyWith(color: z.ink),
-              ),
-              const Spacer(),
-              NeutralButton(label: 'بی‌خیال', onPressed: widget.onCancel),
-            ],
-          ),
         ),
       ),
     );

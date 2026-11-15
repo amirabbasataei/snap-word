@@ -131,6 +131,15 @@ abstract final class GameConstants {
   /// flashes it.
   static const Duration roomWaitRevealDelay = Duration(milliseconds: 1500);
 
+  /// The waiting screen's ring and number turn coral for the last seconds
+  /// (canvas ZWaitOpp 22b).
+  static const int roomWaitLateSeconds = 10;
+
+  /// How long the «حریفت اومد» state (canvas 22c) stays before the match
+  /// opens by itself; «شروع بازی» skips the wait. Short on purpose: the
+  /// server's turn timer has already started.
+  static const Duration roomFoundHold = Duration(milliseconds: 1200);
+
   /// Level titles by minimum level (levels themselves come from the server).
   static const List<(int, String)> levelTitles = [
     (1, 'تازه‌کار'),
