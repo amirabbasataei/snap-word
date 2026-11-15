@@ -213,7 +213,7 @@ class _LeagueClockChipState extends State<_LeagueClockChip> {
             Icon(Icons.timer_outlined, size: 18, color: z.ink),
             const SizedBox(width: 6),
             Text(
-              'زمان لیگ  $clock',
+              'زمان باقیمانده  $clock',
               style: TextStyle(
                 color: z.ink,
                 fontWeight: FontWeight.w900,

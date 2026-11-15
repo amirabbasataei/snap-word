@@ -78,3 +78,11 @@ A duel lasts until its round's window closes (`RoundStart + round_minutes`, 5 mi
 Each golden was compared against a headless-Chrome render of the same artboard and fixed until the
 difference was only text anti-aliasing. Run `flutter test --update-goldens test/features/league`
 only when the design changes.
+
+## Expired token hid «شروع بازی» (2026-11-15)
+
+`GET /league` and `GET /league/bracket` are public, so a request with an expired access token (15 min TTL) used to be
+read as a guest: `my_id` came back empty, the page took the spectator layout (no strip, no button) and the app never
+refreshed its token, because `DioClient` only refreshes on a **401**. `LeagueHandler.optionalUID` now answers
+`401 invalid_token` for a Bearer token that is sent but invalid/expired (no header = guest, as before), so the
+interceptor refreshes and retries. Test: `handler/league_auth_test.go`. Not verified on a device.

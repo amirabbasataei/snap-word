@@ -25,15 +25,23 @@ func NewLeagueHandler(svc *service.LeagueService, auth tokenParser) *LeagueHandl
 }
 
 // optionalUID is the caller's id from a valid Bearer token, or "" for a guest
-// (the edition and the bracket are public; a bad token is treated as a guest).
-func (h *LeagueHandler) optionalUID(c *gin.Context) string {
-	parts := strings.SplitN(c.GetHeader("Authorization"), " ", 2)
+// (the edition and the bracket are public). A token that is sent but expired
+// or invalid is answered 401 (ok=false, response written): reading it as a
+// guest hid the player's own seat and the «شروع بازی» button, and the app only
+// refreshes its access token on a 401.
+func (h *LeagueHandler) optionalUID(c *gin.Context) (id string, ok bool) {
+	header := c.GetHeader("Authorization")
+	if header == "" {
+		return "", true
+	}
+	parts := strings.SplitN(header, " ", 2)
 	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 		if id, _, err := h.auth.ParseAccessToken(parts[1]); err == nil {
-			return id
+			return id, true
 		}
 	}
-	return ""
+	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "invalid_token", "message": "token is invalid or expired"}})
+	return "", false
 }
 
 // data answers {"data": v}; a nil view (no league / no bracket yet) is {"data": null}.
@@ -84,7 +92,11 @@ func uid(c *gin.Context) string { return c.GetString(middleware.ContextKeyUserID
 // Registration handles GET /api/v1/league (public; a Bearer token adds the
 // caller's own seat).
 func (h *LeagueHandler) Registration(c *gin.Context) {
-	v, err := h.svc.Registration(c.Request.Context(), h.optionalUID(c))
+	id, ok := h.optionalUID(c)
+	if !ok {
+		return
+	}
+	v, err := h.svc.Registration(c.Request.Context(), id)
 	h.data(c, v, v == nil, err)
 }
 
@@ -124,7 +136,11 @@ func (h *LeagueHandler) Reminder(c *gin.Context) {
 
 // Bracket handles GET /api/v1/league/bracket (public, like the edition).
 func (h *LeagueHandler) Bracket(c *gin.Context) {
-	v, err := h.svc.Bracket(c.Request.Context(), h.optionalUID(c))
+	id, ok := h.optionalUID(c)
+	if !ok {
+		return
+	}
+	v, err := h.svc.Bracket(c.Request.Context(), id)
 	h.data(c, v, v == nil, err)
 }
 
