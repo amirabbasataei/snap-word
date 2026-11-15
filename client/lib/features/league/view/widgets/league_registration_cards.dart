@@ -192,7 +192,7 @@ class LeagueIntroCard extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                'شروع لیگ تا',
+                                'تا شروع لیگ',
                                 style: leagueText(14.5, FontWeight.w900, z.ink),
                               ),
                             ),
@@ -215,7 +215,8 @@ class LeagueIntroCard extends StatelessWidget {
   }
 }
 
-/// ساعت · دقیقه · ثانیه — three indigo tiles counting down to [target]. The
+/// Three indigo tiles counting down to [target]: ثانیه on the right, ساعت on
+/// the left (the Row is RTL, so the first child sits at the right). The
 /// seconds tile gives a small beat every second.
 class LeagueCountdownTiles extends StatelessWidget {
   final DateTime target;
@@ -238,10 +239,6 @@ class LeagueCountdownTiles extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _tile(context, s ~/ 3600, 'ساعت'),
-            const SizedBox(width: 10),
-            _tile(context, s % 3600 ~/ 60, 'دقیقه'),
-            const SizedBox(width: 10),
             HomeClock(
               enabled: animate,
               builder:
@@ -256,6 +253,10 @@ class LeagueCountdownTiles extends StatelessWidget {
                   ),
               child: _tile(context, s % 60, 'ثانیه'),
             ),
+            const SizedBox(width: 10),
+            _tile(context, s % 3600 ~/ 60, 'دقیقه'),
+            const SizedBox(width: 10),
+            _tile(context, s ~/ 3600, 'ساعت'),
           ],
         );
       },

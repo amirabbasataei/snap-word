@@ -1078,8 +1078,9 @@ func (r *Room) handleLoss(playerID, reason string) {
 		Reason:   reason,
 	}))
 
-	// If continue already used, opponent wins immediately.
-	if r.continueUsed[playerID] {
+	// If continue already used, opponent wins immediately. A league duel never
+	// offers a continue: the loss stands (docs/league.md § Rules).
+	if r.continueUsed[playerID] || r.league != nil {
 		r.resolveGame(r.opponentOf(playerID))
 		return
 	}

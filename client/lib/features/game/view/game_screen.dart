@@ -92,6 +92,7 @@ class GameScreen extends StatelessWidget {
               myPlayerId: args.myPlayerId ?? _authenticatedUserId(),
               startLetter: args.startLetter,
               linkPosition: args.linkPosition,
+              league: args.league,
             ),
           ),
       child: GameSoundListener(child: _GameView(args: args)),
@@ -344,8 +345,7 @@ class ZGameErrorView extends StatelessWidget {
                 ),
                 child: ZStateCard(
                   child: ZEmptyState(
-                    mood:
-                        error.positive ? ZMascotMood.happy : ZMascotMood.sad,
+                    mood: error.positive ? ZMascotMood.happy : ZMascotMood.sad,
                     title: error.title ?? 'یه مشکلی پیش اومد',
                     body: error.message,
                     actionLabel: 'بازگشت',

@@ -127,3 +127,26 @@ func TestSettleLeagueRoomResolvesRunningGame(t *testing.T) {
 	}
 	waitFor(t, func() bool { return len(spy.got()) == 1 })
 }
+
+// A league duel never offers a continue: the first mistake ends it for the
+// opponent at once (no continue window).
+func TestLeagueLossHasNoContinueWindow(t *testing.T) {
+	spy := &leagueSpy{}
+	hub := NewHub(RoomDeps{})
+	room := hub.OpenLeagueRoom("lg2", [2]string{"p1", "p2"}, spy)
+	c1, c2 := newTestClient(room, "p1"), newTestClient(room, "p2")
+	_ = room.Join(c1)
+	_ = room.Join(c2)
+
+	room.mu.Lock()
+	room.handleLoss("p1", "timeout")
+	state := room.state
+	room.mu.Unlock()
+	if state != stateFinished {
+		t.Fatalf("state after a league loss = %s, want finished", state)
+	}
+	waitFor(t, func() bool { return len(spy.got()) == 1 })
+	if spy.got()[0] != "lg2:p2" {
+		t.Fatalf("reported: %v", spy.got())
+	}
+}

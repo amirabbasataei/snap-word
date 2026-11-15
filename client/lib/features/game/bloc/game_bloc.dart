@@ -71,6 +71,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final void Function(int delta)? _onCoinsChanged;
   int _entryFee = 0;
 
+  /// A league duel: no continue offer, a loss is final.
+  bool _league = false;
+
   /// Coins this player paid to enter the running online match (0 for solo,
   /// vs-AI and matches against the AI fallback).
   int get entryFee => _entryFee;
@@ -181,6 +184,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     emit(const GameLoading());
 
     _isMultiplayer = event.roomId != null;
+    _league = event.league;
     _myPlayerId = event.myPlayerId ?? '';
     _linkPosition = 1;
     _powerupCounts = _isGuest ? const {} : await _loadPowerupCounts();
@@ -1281,7 +1285,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     if (playerId == _myPlayerId) {
       // My loss — show continue prompt (Classic only)
-      final canContinue = active.mode == 'classic' && !active.continueUsed;
+      final canContinue =
+          !_league && active.mode == 'classic' && !active.continueUsed;
       _activeBeforeLoss = active;
       final refused = _lastWsRejection;
       _lastWsRejection = null;
@@ -1310,8 +1315,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         ),
       );
       if (canContinue) _startContinueTimer();
-    } else {
-      // Opponent lost — show "Opponent deciding..." overlay
+    } else if (!_league) {
+      // Opponent lost — show "Opponent deciding..." overlay (never in a league
+      // duel: the server ends it at once)
       emit(
         active.copyWith(
           opponentContinueWindowActive: true,
@@ -1528,7 +1534,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     required String? rejectionReason,
   }) async {
     _aiTimer?.cancel();
-    final canContinue = active.mode == 'classic' && !active.continueUsed;
+    final canContinue =
+        !_league && active.mode == 'classic' && !active.continueUsed;
 
     if (canContinue) {
       emit(

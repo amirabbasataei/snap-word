@@ -18,6 +18,9 @@ class GameStarted extends GameEvent {
   /// harder variants, `GameConstants.dailyVariants`). Ignored by other modes.
   final int linkPosition;
 
+  /// A «لیگ حذفی» duel: a loss is final, there is no continue offer.
+  final bool league;
+
   const GameStarted({
     required this.mode,
     required this.opponentType,
@@ -26,6 +29,7 @@ class GameStarted extends GameEvent {
     this.myPlayerId,
     this.startLetter,
     this.linkPosition = 1,
+    this.league = false,
   });
 
   @override
@@ -37,6 +41,7 @@ class GameStarted extends GameEvent {
     myPlayerId,
     startLetter,
     linkPosition,
+    league,
   ];
 }
 

@@ -53,6 +53,20 @@ The bracket opens the game with `GameRouteArgs(league: true)`; `ZOverScreen(leag
 bracket reloads). Known, not league-specific: the 1v1 result's «مقابل حریف» / «ح» avatar never shows
 the opponent's name.
 
+## Round start (2026-11-15, found on two emulators)
+The bracket's «شروع بازی» stayed muted after the countdown hit 0: the server only sent `league_changed`
+(`reason: round`) for the *first* round (state drawn → running), and the page reloads only on that event.
+Now `LeagueService.enforce` announces **every** round start once (`markOpened`, in memory), and
+`LeagueBracketCubit` also wakes itself at the next round's start (+1 s, then every 3 s while the server
+still says «upcoming») and reloads silently, so the button turns on even if the event was missed.
+The shortest round is `leagueMinRoundMinutes` = 5 (same as migration 025's CHECK). It was lowered to 2 for a
+two-emulator test night and put back the same day. A fast test night: `scripts/seed/league.py create
+--start-in 3 --round-minutes 5 --no-show-minutes 1 --draw-minutes-before 1`.
+
+## No continue in a duel (2026-11-15)
+
+A loss in a league duel is final: no «ادامه با ویدیو / ۲۵ سکه» offer for the loser and no «حریف داره تصمیم می‌گیره…» overlay for the winner. Server: `ws.Room.handleLoss` resolves the game at once when `r.league != nil` (like a spent continue). Client: `GameStarted.league` → `GameBloc._league` keeps `canContinue` false and skips the opponent overlay. Tests: `ws/league_test.go` `TestLeagueLossHasNoContinueWindow`; not verified on a device.
+
 ## Tests
 `test/features/league/`: `league_registration_golden_test.dart` and `league_bracket_golden_test.dart`
 (one golden per artboard, 396×812 @2×, file names start with the page id: `21aL_…`, `21aD_…`),

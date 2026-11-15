@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -34,6 +35,10 @@ var (
 
 // LeaguePrizeKind is the inbox_rewards kind of a non-champion league prize.
 const LeaguePrizeKind = "league_prize"
+
+// leagueMinRoundMinutes is the shortest round the admin may schedule (the
+// same floor as migration 025's CHECK on round_minutes).
+const leagueMinRoundMinutes = 5
 
 // leagueTickEvery is how often the league ticker looks at running editions.
 const leagueTickEvery = 5 * time.Second
@@ -79,12 +84,18 @@ type LeagueService struct {
 	audit   *AuditService
 	now     func() time.Time
 	shuffle func([]string)
+
+	// opened[edition] = the number of rounds whose start was already announced
+	// to the players (in memory: a restart may announce a round once more,
+	// which only makes the clients reload).
+	openedMu sync.Mutex
+	opened   map[string]int
 }
 
 func NewLeagueService(repo *repository.LeagueRepository, users leagueUsers, rooms LeagueRooms, push leaguePusher, audit *AuditService) *LeagueService {
 	return &LeagueService{
 		repo: repo, users: users, rooms: rooms, push: push, audit: audit,
-		now: time.Now, shuffle: cryptoShuffle,
+		now: time.Now, shuffle: cryptoShuffle, opened: map[string]int{},
 	}
 }
 
@@ -738,11 +749,17 @@ func (s *LeagueService) enforce(ctx context.Context, e *repository.LeagueEdition
 		slog.Error("league: tick could not load matches", "edition", e.ID, "error", err)
 		return
 	}
-	if k := currentRound(ms); k >= 0 && !now.Before(e.RoundStart(k)) && e.State == repository.LeagueDrawn {
-		if err := s.repo.MarkRunning(ctx, e.ID); err != nil {
-			slog.Error("league: mark running failed", "edition", e.ID, "error", err)
+	if k := currentRound(ms); k >= 0 && !now.Before(e.RoundStart(k)) {
+		if e.State == repository.LeagueDrawn {
+			if err := s.repo.MarkRunning(ctx, e.ID); err != nil {
+				slog.Error("league: mark running failed", "edition", e.ID, "error", err)
+			}
 		}
-		s.notify(mustParticipants(ctx, s.repo, e.ID), "round")
+		// Every round start (not only the first) tells the players, so a
+		// bracket that is open turns its «شروع بازی» on by itself.
+		if s.markOpened(e.ID, k) {
+			s.notify(mustParticipants(ctx, s.repo, e.ID), "round")
+		}
 	}
 	for _, m := range ms {
 		if m.Decided() || !m.Ready() || now.Before(e.RoundStart(m.Round)) {
@@ -750,6 +767,18 @@ func (s *LeagueService) enforce(ctx context.Context, e *repository.LeagueEdition
 		}
 		s.enforceMatch(ctx, e, m, now)
 	}
+}
+
+// markOpened records that round k's start was announced; false when it
+// already was.
+func (s *LeagueService) markOpened(editionID string, k int) bool {
+	s.openedMu.Lock()
+	defer s.openedMu.Unlock()
+	if s.opened[editionID] > k {
+		return false
+	}
+	s.opened[editionID] = k + 1
+	return true
 }
 
 func mustParticipants(ctx context.Context, r *repository.LeagueRepository, editionID string) []string {
@@ -835,7 +864,7 @@ func (in LeagueEditionInput) toRepo() (repository.LeagueEditionInput, error) {
 	switch {
 	case title == "" || utf8.RuneCountInString(title) > 80,
 		in.StartsAt.IsZero(),
-		out.RoundMinutes < 5 || out.RoundMinutes > 240,
+		out.RoundMinutes < leagueMinRoundMinutes || out.RoundMinutes > 240,
 		out.NoShowMinutes < 1 || out.NoShowMinutes >= out.RoundMinutes,
 		out.ReminderMinutesBefore < 0, out.DrawMinutesBefore < 0,
 		out.PrizeChampionCoins < 0, out.PrizeChampionToman < 0,

@@ -584,6 +584,43 @@ func TestLeagueWholeNightByTheClock(t *testing.T) {
 	}
 }
 
+type roundNotes struct {
+	mu    sync.Mutex
+	round map[string]int // user → "round" events received
+}
+
+func (n *roundNotes) Notify(user, typ string, p map[string]any) {
+	if typ != "league_changed" || p["reason"] != "round" {
+		return
+	}
+	n.mu.Lock()
+	n.round[user]++
+	n.mu.Unlock()
+}
+
+// Every round start (not only the first) is announced once, so an open
+// bracket turns its «شروع بازی» on by itself.
+func TestLeagueAnnouncesEveryRoundStart(t *testing.T) {
+	e := newLeagueEnv(t)
+	ctx := context.Background()
+	notes := &roundNotes{round: map[string]int{}}
+	e.svc.SetNotifier(notes)
+	ids := e.drawn(t)
+
+	e.now = e.start.Add(time.Second)
+	e.svc.Tick(ctx)
+	e.svc.Tick(ctx) // a second tick in the same round says nothing more
+	if got := notes.round[ids[0]]; got != 1 {
+		t.Fatalf("round 0: %d announcements, want 1", got)
+	}
+	e.playRound(t, 0)
+	e.now = e.start.Add(31 * time.Minute)
+	e.svc.Tick(ctx)
+	if got := notes.round[ids[0]]; got != 2 {
+		t.Fatalf("round 1: %d announcements, want 2", got)
+	}
+}
+
 // ---- admin ----
 
 func TestLeagueAdminValidation(t *testing.T) {

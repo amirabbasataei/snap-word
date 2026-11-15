@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/features/league/cubit/league_bracket_cubit.dart';
 import 'package:wordchain/features/league/cubit/league_registration_cubit.dart';
@@ -241,6 +242,29 @@ void main() {
         await cubit.close();
       },
     );
+
+    test('bracket: reloads by itself when the next round is due', () {
+      fakeAsync((async) {
+        final repo = goldenRepo(stage: 1, live: false);
+        final cubit = LeagueBracketCubit(repo, now: () => leagueGoldenNow);
+        cubit.load();
+        async.flushMicrotasks();
+        final round = cubit.state.bracket!.currentRound!;
+        expect(round.status, LeagueRoundStatus.upcoming);
+
+        // The server opens the round; the page never gets the socket event.
+        repo.bracketLive = true;
+        repo.reset();
+        async.elapse(round.startsAt.difference(leagueGoldenNow));
+        async.elapse(const Duration(seconds: 2));
+        async.flushMicrotasks();
+        expect(
+          cubit.state.bracket!.currentRound!.status,
+          LeagueRoundStatus.live,
+        );
+        cubit.close();
+      });
+    });
 
     test('bracket: load, claim and the unavailable match', () async {
       final repo = goldenRepo(stage: 4, live: false);
