@@ -384,12 +384,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
     }
 
-    testWidgets('premium: tray lists taunts, real rule line, sends the id', (
+    testWidgets('free player: tray lists taunts, real rule line, sends the id', (
       tester,
     ) async {
       await _size(tester, 393, 852);
       final bloc = _FeeBloc(20);
-      await tester.pumpWidget(_screen(_state(myPremium: true), bloc: bloc));
+      await tester.pumpWidget(_screen(_state(), bloc: bloc));
       await _settle(tester);
       await openTray(tester);
       expect(find.text('طعنه بفرست'), findsOneWidget);
@@ -399,6 +399,9 @@ void main() {
       );
       // The canvas's per-round claim is not shown.
       expect(find.textContaining('در هر دست'), findsNothing);
+      // Nothing is locked or marked as a subscriber perk.
+      expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
+      expect(find.text('ویژه'), findsNothing);
       expect(find.text('همین بود؟'), findsOneWidget);
       await tester.tap(find.text('کم آوردی؟'));
       await tester.pump(const Duration(milliseconds: 700));
@@ -407,94 +410,94 @@ void main() {
       expect(find.text('طعنه بفرست'), findsNothing);
     });
 
-    testWidgets('premium: typed message is sent trimmed, tray closes', (
-      tester,
-    ) async {
-      await _size(tester, 393, 852);
-      final bloc = _FeeBloc(20);
-      await tester.pumpWidget(_screen(_state(myPremium: true), bloc: bloc));
-      await _settle(tester);
-      await openTray(tester);
-      final sendKey = find.descendant(
-        of: find.byType(ZMessageField),
-        matching: find.byType(ChunkyPressable),
-      );
-
-      // Empty text: the send key does nothing.
-      await tester.tap(sendKey);
-      await tester.pump();
-      expect(bloc.events, isEmpty);
-
-      await tester.enterText(
-        find.byKey(const ValueKey('taunt-message-field')),
-        '  سلام رفیق  ',
-      );
-      await tester.pump();
-      await tester.tap(sendKey);
-      await tester.pump(const Duration(milliseconds: 700));
-      expect((bloc.events.single as MessageSent).text, 'سلام رفیق');
-      expect(find.text('طعنه بفرست'), findsNothing);
-    });
-
-    testWidgets('premium: the field stops at the length cap', (tester) async {
+    testWidgets('the tray has no message field any more', (tester) async {
       await _size(tester, 393, 852);
       await tester.pumpWidget(_screen(_state(myPremium: true)));
       await _settle(tester);
       await openTray(tester);
+      expect(find.byType(TextField), findsOneWidget); // the game's own field
+    });
+
+    testWidgets('premium: message button types in the game field, sends trimmed', (
+      tester,
+    ) async {
+      await _size(tester, 393, 852);
+      final bloc = _FeeBloc(20);
+      await tester.pumpWidget(
+        _screen(_state(myPremium: true, next: 'ک'), bloc: bloc),
+      );
+      await _settle(tester);
+      await tester.tap(find.bySemanticsLabel('نوشتن پیام'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // Same field, now a message field: no start-letter hint, no dialog.
+      expect(find.text('پیام خودت رو بنویس…'), findsOneWidget);
+      expect(find.byType(ZTauntTray), findsNothing);
+      await tester.enterText(find.byType(TextField), '  سلام رفیق  ');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('بفرست'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect((bloc.events.single as MessageSent).text, 'سلام رفیق');
+      // Back to the word field.
+      expect(find.text('پیام خودت رو بنویس…'), findsNothing);
+    });
+
+    testWidgets('premium: message mode works on the opponent\'s turn', (
+      tester,
+    ) async {
+      await _size(tester, 393, 852);
+      final bloc = _FeeBloc(20);
+      await tester.pumpWidget(
+        _screen(_state(myPremium: true, myTurn: false), bloc: bloc),
+      );
+      await _settle(tester);
+      expect(find.text('حریف در حال فکر کردن…'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('نوشتن پیام'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('حریف در حال فکر کردن…'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'زود باش');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('بفرست'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect((bloc.events.single as MessageSent).text, 'زود باش');
+    });
+
+    testWidgets('premium: the message stops at the length cap', (tester) async {
+      await _size(tester, 393, 852);
+      await tester.pumpWidget(_screen(_state(myPremium: true)));
+      await _settle(tester);
+      await tester.tap(find.bySemanticsLabel('نوشتن پیام'));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.enterText(
-        find.byKey(const ValueKey('taunt-message-field')),
+        find.byType(TextField),
         'ب' * (GameConstants.customMessageMaxRunes + 10),
       );
       await tester.pump();
-      final field = tester.widget<TextField>(
-        find.byKey(const ValueKey('taunt-message-field')),
-      );
+      final field = tester.widget<TextField>(find.byType(TextField));
       expect(
         field.controller!.text.runes.length,
         GameConstants.customMessageMaxRunes,
       );
     });
 
-    testWidgets('free player: the message field is locked', (tester) async {
-      await _size(tester, 393, 852);
-      final bloc = _FeeBloc(20);
-      await tester.pumpWidget(_screen(_state(), bloc: bloc));
-      await _settle(tester);
-      await openTray(tester);
-      expect(find.byKey(const ValueKey('taunt-message-field')), findsNothing);
-      expect(find.text('نوشتن پیام آزاد مخصوص اشتراک ویژه‌ست'), findsOneWidget);
-      expect(bloc.events, isEmpty);
-    });
-
-    testWidgets('the rule line follows the constants', (tester) async {
-      expect(GameConstants.tauntCooldownSec, 5);
-      expect(GameConstants.tauntMaxPerMatch, 8);
-    });
-
-    testWidgets('free player: taunts are locked, nothing is sent', (
+    testWidgets('free player: message button explains, sends nothing', (
       tester,
     ) async {
       await _size(tester, 393, 852);
       final bloc = _FeeBloc(20);
       await tester.pumpWidget(_screen(_state(), bloc: bloc));
       await _settle(tester);
-      await openTray(tester);
-      expect(find.textContaining('فقط برای اشتراک ویژه'), findsOneWidget);
-      await tester.tap(find.text('همین بود؟'));
+      await tester.tap(find.bySemanticsLabel(RegExp('^نوشتن پیام')));
       await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(zMessageLockedTitle), findsOneWidget);
+      expect(find.text('پیام خودت رو بنویس…'), findsNothing);
       expect(bloc.events, isEmpty);
-      expect(find.text('طعنه بفرست'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(ZTauntTray),
-          matching: find.byType(ChunkyPressable),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1000));
-      expect(find.text('طعنه بفرست'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('the rule line follows the constants', (tester) async {
+      expect(GameConstants.tauntCooldownSec, 5);
+      expect(GameConstants.tauntMaxPerMatch, 8);
+    });
     testWidgets('first fetch shows a skeleton, then the list', (tester) async {
       await _size(tester, 393, 852);
       final gate = Future<PerksCatalog>.delayed(
@@ -826,7 +829,7 @@ void main() {
         // Locked taunts and the free-player line.
         expect(contrastRatio(z.ink60, z.wash), greaterThanOrEqualTo(4.5));
         expect(contrastRatio(z.ink, z.paper), greaterThanOrEqualTo(4.5));
-        // Taunt pill and the tray's «ویژه» tag.
+        // Taunt pill.
         expect(contrastRatio(z.onAmber, z.amber), greaterThanOrEqualTo(4.5));
         // Turn chip.
         expect(

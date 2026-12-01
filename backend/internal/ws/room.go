@@ -681,8 +681,9 @@ func (r *Room) processMessage(client *Client, raw string) {
 // it) and stores it.
 func (r *Room) relayMessage(client *Client, kind, tauntID, text string) {
 	// Look the subscription up before taking the room lock (DB round-trip).
-	premium := false
-	if r.deps.Perks != nil {
+	// Preset taunts are free for everyone; only a typed message is a perk.
+	premium := kind != repository.MessageKindCustom
+	if !premium && r.deps.Perks != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		perks, err := r.deps.Perks.GetPerks(ctx, []string{client.userID})
 		cancel()
@@ -722,7 +723,7 @@ func (r *Room) deliverMessage(client *Client, premium bool, kind, tauntID, text 
 		r.sendTo(client.userID, mustMarshal(outMsg{Type: "taunt_rejected", Reason: reason}))
 		return false
 	}
-	if !premium {
+	if kind == repository.MessageKindCustom && !premium {
 		return reject("premium_required")
 	}
 	now := time.Now()

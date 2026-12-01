@@ -70,16 +70,16 @@ func TestTauntPremiumBroadcastsToBoth(t *testing.T) {
 	}
 }
 
-func TestTauntNonPremiumRejected(t *testing.T) {
+// Preset taunts are free for everyone; only typed messages need a subscription.
+func TestTauntFreePlayerDelivered(t *testing.T) {
 	room, c1, c2 := startedTauntRoom(t, fakePerks{"p1": {Premium: true}})
 	room.handleMessage(c2, []byte(`{"type":"send_taunt","taunt":"hurry_up"}`))
 
-	m := findType(drainAll(c2), "taunt_rejected")
-	if m == nil || m.Reason != "premium_required" {
-		t.Fatalf("expected premium_required rejection, got %+v", m)
+	if m := findType(drainAll(c2), "taunt_rejected"); m != nil {
+		t.Fatalf("a free player's taunt must not be rejected, got %+v", m)
 	}
-	if findType(drainAll(c1), "taunt") != nil {
-		t.Fatal("rejected taunt must not reach the opponent")
+	if m := findType(drainAll(c1), "taunt"); m == nil || m.PlayerID != "p2" || m.Taunt != "hurry_up" {
+		t.Fatalf("opponent should get the free player's taunt, got %+v", m)
 	}
 }
 

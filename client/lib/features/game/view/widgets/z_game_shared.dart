@@ -544,8 +544,12 @@ class ZWordInput extends StatefulWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
 
+  /// Replaces the «start with X» hint (the footer's message mode).
+  final String? hintText;
+
   const ZWordInput({
     super.key,
+    this.hintText,
     this.startLetter,
     this.linkPosition = 1,
     required this.enabled,
@@ -848,9 +852,10 @@ class _ZWordInputState extends State<ZWordInput> {
                 filled: false,
                 isCollapsed: true,
                 hintText:
-                    letter != null
+                    widget.hintText ??
+                    (letter != null
                         ? _letterHint(letter, widget.linkPosition)
-                        : 'اولین کلمه رو بنویس…',
+                        : 'اولین کلمه رو بنویس…'),
                 hintStyle: TextStyle(
                   color: z.ink60,
                   fontWeight: FontWeight.w700,

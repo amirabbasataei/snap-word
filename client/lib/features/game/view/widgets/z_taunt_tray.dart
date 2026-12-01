@@ -10,34 +10,148 @@ import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
-import 'package:wordchain/core/widgets/chunky_pill.dart';
 import 'package:wordchain/core/widgets/chunky_pressable.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
-import 'package:wordchain/core/widgets/z_form_dialog.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_bubbles.dart';
 
-/// The premium taunts of a 1v1 match (canvas `ZVersusA`): the chunky button
-/// beside the input card, the tray it opens, and the transient bubble the
-/// latest taunt shows in.
+/// The taunts of a 1v1 match (canvas `ZVersusA`): the chunky buttons beside
+/// the input card, the tray the taunt button opens, and the transient bubble
+/// the latest taunt shows in. Preset taunts are free for everyone; typing a
+/// message of one's own is a subscriber perk and happens in the game's own
+/// input card and keyboard (see `ZGameFooter`), not in a dialog.
 
 /// Sub-line of the tray. The canvas says «یک طعنه در هر دست», which assumes
 /// rounds; the real rule is the server's cooldown + per-match cap.
 String zTauntRuleLine() => tauntRuleText();
 
-const _freeLine =
-    'فرستادن طعنه و پیام فقط برای اشتراک ویژه‌ست، دریافتشون برای همه رایگانه.';
+/// Shown to a free player who taps the message button.
+const zMessageLockedTitle = 'نوشتن پیام مخصوص اشتراک ویژه‌ست';
+const zMessageLockedBody = 'طعنه‌های آماده رو می‌تونی رایگان بفرستی.';
 
-const _messageHint = 'پیام خودت رو بنویس…';
-const _messageLockedHint = 'نوشتن پیام آزاد مخصوص اشتراک ویژه‌ست';
+const _buttonSize = 66.0;
 
-/// 66dp chunky button next to the input card. A crown badge marks it as a
-/// premium feature; free players see a lock instead and the tray explains.
-class ZTauntButton extends StatelessWidget {
+/// The two chunky buttons beside the input card: [ZTauntButton] (opens the
+/// tray) and [ZMessageButton] (turns the input card into a message field).
+/// Stacked so the input card keeps its width.
+class ZChatButtons extends StatelessWidget {
   final bool premium;
+  final bool messageMode;
+  final VoidCallback onMessage;
 
-  const ZTauntButton({super.key, required this.premium});
+  const ZChatButtons({
+    super.key,
+    required this.premium,
+    required this.messageMode,
+    required this.onMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ZTauntButton(),
+        const SizedBox(width: 8),
+        ZMessageButton(
+          premium: premium,
+          active: messageMode,
+          onTap: onMessage,
+        ),
+      ],
+    );
+  }
+}
+
+class _ChatGlyphButton extends StatelessWidget {
+  final String glyph;
+  final bool fillTeal;
+  final bool muted;
+  final bool locked;
+  final VoidCallback onTap;
+  final String semanticLabel;
+
+  const _ChatGlyphButton({
+    required this.glyph,
+    required this.onTap,
+    required this.semanticLabel,
+    this.fillTeal = false,
+    this.muted = false,
+    this.locked = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.z;
+    final zs = context.zs;
+    final ink = svgHex(
+      fillTeal
+          ? z.onTeal
+          : muted
+          ? z.ink60
+          : z.ink,
+    );
+    return ChunkyPressable(
+      depth: ZGame.depthSm + 1,
+      onTap: onTap,
+      semanticLabel: semanticLabel,
+      builder:
+          (context, depth, _) => Stack(
+            clipBehavior: Clip.none,
+            children: [
+              ChunkyBox(
+                fill:
+                    fillTeal
+                        ? z.teal
+                        : muted
+                        ? z.wash
+                        : z.surface,
+                deep: fillTeal ? z.tealDeep : null,
+                depth: depth,
+                radius: ZGame.gameInputRadius,
+                highlight: false,
+                width: _buttonSize - 8,
+                height: ZGame.gameInputHeight,
+                alignment: Alignment.center,
+                child: SvgPicture.string(
+                  glyph.replaceFirst('%s', ink),
+                  width: 24,
+                  height: 24,
+                ),
+              ),
+              if (locked)
+                PositionedDirectional(
+                  top: -11,
+                  end: -7,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: z.inkSurface,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: zs.outline,
+                        width: ZGame.outlineInner,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.lock_rounded,
+                      size: 14,
+                      color: z.onInkSurface,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+    );
+  }
+}
+
+/// Opens the taunt tray (free for every player).
+class ZTauntButton extends StatelessWidget {
+  const ZTauntButton({super.key});
 
   static const _glyph =
       '<svg viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="2.6" '
@@ -46,78 +160,59 @@ class ZTauntButton extends StatelessWidget {
       'stroke-width="3.2"/></svg>';
 
   @override
-  Widget build(BuildContext context) {
-    final z = context.z;
-    final zs = context.zs;
-    final ink = svgHex(premium ? z.ink : z.ink60);
-    return ChunkyPressable(
-      depth: ZGame.depthSm + 1,
-      onTap: () => showZTauntTray(context, premium: premium),
-      semanticLabel: premium ? 'طعنه' : 'طعنه، مخصوص اشتراک ویژه',
-      builder:
-          (context, depth, _) => Stack(
-            clipBehavior: Clip.none,
-            children: [
-              ChunkyBox(
-                fill: premium ? z.surface : z.wash,
-                depth: depth,
-                radius: ZGame.gameInputRadius,
-                highlight: false,
-                width: ZGame.gameInputHeight,
-                height: ZGame.gameInputHeight,
-                alignment: Alignment.center,
-                child: SvgPicture.string(
-                  _glyph.replaceFirst('%s', ink),
-                  width: 24,
-                  height: 24,
-                ),
-              ),
-              PositionedDirectional(
-                top: -11,
-                end: -7,
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: premium ? z.amber : z.inkSurface,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: zs.outline,
-                      width: ZGame.outlineInner,
-                    ),
-                  ),
-                  child: Icon(
-                    premium
-                        ? Icons.workspace_premium_rounded
-                        : Icons.lock_rounded,
-                    size: 14,
-                    color: premium ? z.onAmber : z.onInkSurface,
-                  ),
-                ),
-              ),
-            ],
-          ),
-    );
-  }
+  Widget build(BuildContext context) => _ChatGlyphButton(
+    glyph: _glyph,
+    semanticLabel: 'طعنه',
+    onTap: () => showZTauntTray(context),
+  );
 }
 
-/// Opens the tray over the game. Picking a taunt sends [TauntSent], typing
-/// a message sends [MessageSent]; either closes it.
-Future<void> showZTauntTray(BuildContext context, {required bool premium}) {
+/// Switches the input card and keyboard to typing a message. A free player
+/// sees a lock and gets an explanation instead.
+class ZMessageButton extends StatelessWidget {
+  final bool premium;
+  final bool active;
+  final VoidCallback onTap;
+
+  const ZMessageButton({
+    super.key,
+    required this.premium,
+    required this.active,
+    required this.onTap,
+  });
+
+  static const _glyph =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="2.6" '
+      'stroke-linejoin="round" stroke-linecap="round">'
+      '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'
+      '</svg>';
+
+  @override
+  Widget build(BuildContext context) => _ChatGlyphButton(
+    glyph: _glyph,
+    fillTeal: premium && active,
+    muted: !premium,
+    locked: !premium,
+    semanticLabel:
+        !premium
+            ? 'نوشتن پیام، مخصوص اشتراک ویژه'
+            : active
+            ? 'برگشت به نوشتن کلمه'
+            : 'نوشتن پیام',
+    onTap: onTap,
+  );
+}
+
+/// Opens the tray over the game. Picking a taunt sends [TauntSent] and closes it.
+Future<void> showZTauntTray(BuildContext context) {
   final bloc = context.read<GameBloc>();
   return showZDialog<void>(
     context,
     builder:
         (dialogContext) => ZTauntTray(
-          premium: premium,
           catalog: getIt<PerksCatalogService>(),
           onSend: (id) {
             bloc.add(TauntSent(id));
-            Navigator.of(dialogContext).pop();
-          },
-          onSendText: (text) {
-            bloc.add(MessageSent(text));
             Navigator.of(dialogContext).pop();
           },
           onClose: () => Navigator.of(dialogContext).pop(),
@@ -125,22 +220,17 @@ Future<void> showZTauntTray(BuildContext context, {required bool premium}) {
   );
 }
 
-/// The tray: header (crown tag, title, rule line, close), the taunts in two
-/// columns (a skeleton while the first fetch runs; the last known list shows
-/// at once), muted and locked for free players.
+/// The tray: header (title, rule line, close) and the taunts in two columns
+/// (a skeleton while the first fetch runs; the last known list shows at once).
 class ZTauntTray extends StatefulWidget {
-  final bool premium;
   final PerksCatalogService catalog;
   final void Function(String id) onSend;
-  final void Function(String text) onSendText;
   final VoidCallback onClose;
 
   const ZTauntTray({
     super.key,
-    required this.premium,
     required this.catalog,
     required this.onSend,
-    required this.onSendText,
     required this.onClose,
   });
 
@@ -155,12 +245,12 @@ class _ZTauntTrayState extends State<ZTauntTray> {
   Widget build(BuildContext context) {
     final z = context.z;
     return ZDialogCard(
-      semanticLabel: 'طعنه یا پیام بفرست',
+      semanticLabel: 'طعنه بفرست',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TrayHeader(premium: widget.premium, onClose: widget.onClose),
+          _TrayHeader(onClose: widget.onClose),
           const SizedBox(height: 12),
           FutureBuilder<PerksCatalog>(
             initialData: widget.catalog.cached,
@@ -190,160 +280,20 @@ class _ZTauntTrayState extends State<ZTauntTray> {
               return _Grid(
                 children: [
                   for (final t in taunts)
-                    _TauntChip(
-                      text: t.text,
-                      locked: !widget.premium,
-                      onTap: () => widget.onSend(t.id),
-                    ),
+                    _TauntChip(text: t.text, onTap: () => widget.onSend(t.id)),
                 ],
               );
             },
           ),
-          const SizedBox(height: 12),
-          ZMessageField(premium: widget.premium, onSend: widget.onSendText),
         ],
       ),
     );
   }
 }
-
-/// The subscriber's own-message field under the taunts: a text box capped at
-/// [GameConstants.customMessageMaxRunes] with a teal send key. Free players see
-/// it locked (the tray's sub-line already says why).
-class ZMessageField extends StatefulWidget {
-  final bool premium;
-  final void Function(String text) onSend;
-
-  const ZMessageField({super.key, required this.premium, required this.onSend});
-
-  @override
-  State<ZMessageField> createState() => _ZMessageFieldState();
-}
-
-class _ZMessageFieldState extends State<ZMessageField> {
-  final _controller = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  String get _text => _controller.text.trim();
-  bool get _canSend => widget.premium && _text.isNotEmpty;
-
-  void _submit() {
-    if (_canSend) widget.onSend(_text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final z = context.z;
-    if (!widget.premium) {
-      return Semantics(
-        label: _messageLockedHint,
-        excludeSemantics: true,
-        child: ChunkyBox(
-          fill: z.wash,
-          depth: 0,
-          radius: 15,
-          highlight: false,
-          borderWidth: ZGame.outlineInner,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          alignment: AlignmentDirectional.centerStart,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _messageLockedHint,
-                  style: TextStyle(
-                    color: z.ink60,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ),
-              Icon(Icons.lock_outline_rounded, size: 14, color: z.ink60),
-            ],
-          ),
-        ),
-      );
-    }
-    final ink = svgHex(z.onTeal);
-    return Row(
-      children: [
-        Expanded(
-          child: ZDialogField(
-            child: TextField(
-              key: const ValueKey('taunt-message-field'),
-              controller: _controller,
-              maxLength: GameConstants.customMessageMaxRunes,
-              maxLengthEnforcement: MaxLengthEnforcement.enforced,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _submit(),
-              cursorColor: z.indigo,
-              style: TextStyle(
-                color: z.ink,
-                fontWeight: FontWeight.w800,
-                fontSize: 15,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                counterText: '',
-                hintText: _messageHint,
-                hintStyle: TextStyle(color: z.ink40),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Opacity(
-          opacity: _canSend ? 1 : .45,
-          child: ChunkyPressable(
-            depth: ZGame.depthSm,
-            onTap: _canSend ? _submit : null,
-            semanticLabel: 'فرستادن پیام',
-            builder:
-                (context, depth, _) => ChunkyBox(
-                  fill: z.teal,
-                  depth: depth,
-                  radius: 15,
-                  highlight: false,
-                  borderWidth: ZGame.outlineInner,
-                  width: 54,
-                  height: 54,
-                  alignment: Alignment.center,
-                  child: SvgPicture.string(
-                    '<svg viewBox="0 0 24 24" fill="none" stroke="$ink" '
-                    'stroke-width="2.6" stroke-linejoin="round" '
-                    'stroke-linecap="round"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>',
-                    width: 22,
-                    height: 22,
-                  ),
-                ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _TrayHeader extends StatelessWidget {
-  final bool premium;
   final VoidCallback onClose;
 
-  const _TrayHeader({required this.premium, required this.onClose});
+  const _TrayHeader({required this.onClose});
 
   @override
   Widget build(BuildContext context) {
@@ -351,28 +301,6 @@ class _TrayHeader extends StatelessWidget {
     final ink = svgHex(z.ink);
     return Row(
       children: [
-        ZChunkPill(
-          fill: z.amber,
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.workspace_premium_rounded, size: 13, color: z.onAmber),
-              const SizedBox(width: 5),
-              Text(
-                'ویژه',
-                style: TextStyle(
-                  color: z.onAmber,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  height: 1,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,7 +315,7 @@ class _TrayHeader extends StatelessWidget {
                 ),
               ),
               Text(
-                premium ? zTauntRuleLine() : _freeLine,
+                zTauntRuleLine(),
                 style: TextStyle(
                   color: z.ink60,
                   fontWeight: FontWeight.w700,
@@ -475,52 +403,13 @@ class _Skeleton extends StatelessWidget {
 
 class _TauntChip extends StatelessWidget {
   final String text;
-  final bool locked;
   final VoidCallback onTap;
 
-  const _TauntChip({
-    required this.text,
-    required this.locked,
-    required this.onTap,
-  });
+  const _TauntChip({required this.text, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final z = context.z;
-    final label = Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: locked ? z.ink60 : z.ink,
-              fontWeight: FontWeight.w800,
-              fontSize: 13.5,
-              height: 1.3,
-            ),
-          ),
-        ),
-        if (locked) Icon(Icons.lock_outline_rounded, size: 14, color: z.ink60),
-      ],
-    );
-    if (locked) {
-      return Semantics(
-        label: '$text، مخصوص اشتراک ویژه',
-        excludeSemantics: true,
-        child: ChunkyBox(
-          fill: z.wash,
-          depth: 0,
-          radius: 15,
-          highlight: false,
-          borderWidth: ZGame.outlineInner,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          alignment: AlignmentDirectional.centerStart,
-          child: label,
-        ),
-      );
-    }
     return ChunkyPressable(
       depth: ZGame.depthSm,
       onTap: onTap,
@@ -534,12 +423,21 @@ class _TauntChip extends StatelessWidget {
             borderWidth: ZGame.outlineInner,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             alignment: AlignmentDirectional.centerStart,
-            child: label,
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: z.ink,
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+                height: 1.3,
+              ),
+            ),
           ),
     );
   }
 }
-
 /// The shared chain of a 1v1 match with the latest taunt inline (canvas
 /// `ZVersusA`): an amber pill with the sender's disc, right under the sender's
 /// last word, shown for [visibleFor] on both devices alike. The game state only

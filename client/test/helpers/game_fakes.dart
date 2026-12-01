@@ -29,6 +29,9 @@ class FakeGameBloc extends Fake implements GameBloc {
   int get entryFee => 0;
 
   @override
+  DateTime? get leagueEndsAt => null;
+
+  @override
   GameState get state => const GameInitial();
 
   @override

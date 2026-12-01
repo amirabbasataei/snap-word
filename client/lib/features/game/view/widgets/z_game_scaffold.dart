@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/widgets/motion.dart';
+import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
+import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_shared.dart';
 import 'package:wordchain/features/game/view/widgets/z_persian_keyboard.dart';
+import 'package:wordchain/features/game/view/widgets/z_taunt_tray.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 
 /// Frame of the "A · mascot-led" active-game screens: the calm sky scene
@@ -99,6 +102,11 @@ class ZGameFooter extends StatefulWidget {
   final Widget? trailing;
   final Widget? thinkingAccessory;
 
+  /// Non-null (1v1 only) shows the taunt and message buttons beside the input
+  /// card; the value says whether this player may type messages (a
+  /// subscriber perk). Taunts are free for everyone.
+  final bool? chatPremium;
+
   /// False blocks typing even on the player's turn (an overlay is up).
   final bool inputEnabled;
 
@@ -111,6 +119,7 @@ class ZGameFooter extends StatefulWidget {
     this.powerups = const ['hint', 'extra_time', 'shield'],
     this.trailing,
     this.thinkingAccessory,
+    this.chatPremium,
     this.inputEnabled = true,
   });
 
@@ -123,16 +132,84 @@ class _ZGameFooterState extends State<ZGameFooter> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
 
+  /// 1v1 message mode: the same input card and keyboard type a free-text
+  /// message (own controller, so a half-typed word is kept) and the send key
+  /// sends it. Works on either turn, which is the point: the clock only runs
+  /// for the player whose turn it is.
+  final _messageController = TextEditingController();
+  bool _messageMode = false;
+
   bool get _canType => widget.state.isMyTurn && widget.inputEnabled;
+  bool get _typingAllowed => _messageMode || _canType;
+  TextEditingController get _activeController =>
+      _messageMode ? _messageController : _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _messageController.addListener(_capMessage);
+  }
+
+  /// The keyboard edits the controller directly, so the cap is applied here
+  /// (the server cuts at the same length).
+  void _capMessage() {
+    final runes = _messageController.text.runes.toList();
+    if (runes.length <= GameConstants.customMessageMaxRunes) return;
+    final cut = String.fromCharCodes(
+      runes.take(GameConstants.customMessageMaxRunes),
+    );
+    _messageController.value = TextEditingValue(
+      text: cut,
+      selection: TextSelection.collapsed(offset: cut.length),
+    );
+  }
+
+  @override
+  void didUpdateWidget(ZGameFooter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // When my turn starts the word field is what matters: leave message mode
+    // (the draft stays in the message controller).
+    if (_messageMode &&
+        !oldWidget.state.isMyTurn &&
+        widget.state.isMyTurn) {
+      _messageMode = false;
+    }
+  }
 
   @override
   void dispose() {
     _controller.dispose();
+    _messageController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
+  void _toggleMessage() {
+    if (widget.chatPremium != true) {
+      ZToast.show(
+        context,
+        zMessageLockedTitle,
+        message: zMessageLockedBody,
+      );
+      return;
+    }
+    setState(() => _messageMode = !_messageMode);
+    if (!homeReducedMotion(context)) _focusNode.requestFocus();
+  }
+
+  void _sendMessage(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return;
+    context.read<GameBloc>().add(MessageSent(text));
+    _messageController.clear();
+    setState(() => _messageMode = false);
+  }
+
   void _submit() {
+    if (_messageMode) {
+      _sendMessage(_messageController.text);
+      return;
+    }
     final word = _controller.text.trim();
     if (word.isEmpty || !_canType) return;
     context.read<GameBloc>().add(WordSubmitted(word));
@@ -162,23 +239,39 @@ class _ZGameFooterState extends State<ZGameFooter> {
                 children: [
                   Expanded(
                     child: ZWordInput(
+                      // A fresh field per mode: it binds its controller once.
+                      key: ValueKey(_messageMode),
                       chunky: true,
                       customKeyboard: true,
-                      controller: _controller,
+                      controller: _activeController,
                       focusNode: _focusNode,
-                      startLetter: state.nextStartLetter,
+                      startLetter: _messageMode ? null : state.nextStartLetter,
                       linkPosition: state.linkPosition,
-                      enabled: _canType,
-                      hintWord: state.hintWord,
-                      isOpponentThinking: thinking,
+                      enabled: _typingAllowed,
+                      hintText: _messageMode ? 'پیام خودت رو بنویس…' : null,
+                      hintWord: _messageMode ? null : state.hintWord,
+                      isOpponentThinking: thinking && !_messageMode,
                       opponentLabel: widget.opponentLabel ?? 'حریف',
-                      longWordMinLength: widget.longWordMinLength,
+                      longWordMinLength:
+                          _messageMode ? null : widget.longWordMinLength,
                       thinkingAccessory: widget.thinkingAccessory,
                       onSubmit:
                           (word) =>
-                              context.read<GameBloc>().add(WordSubmitted(word)),
+                              _messageMode
+                                  ? _sendMessage(word)
+                                  : context.read<GameBloc>().add(
+                                    WordSubmitted(word),
+                                  ),
                     ),
                   ),
+                  if (widget.chatPremium != null) ...[
+                    const SizedBox(width: 8),
+                    ZChatButtons(
+                      premium: widget.chatPremium!,
+                      messageMode: _messageMode,
+                      onMessage: _toggleMessage,
+                    ),
+                  ],
                   if (widget.trailing != null) ...[
                     const SizedBox(width: 8),
                     widget.trailing!,
@@ -192,8 +285,8 @@ class _ZGameFooterState extends State<ZGameFooter> {
           ),
         ),
         ZPersianKeyboard(
-          controller: _controller,
-          enabled: _canType,
+          controller: _activeController,
+          enabled: _typingAllowed,
           onSend: _submit,
         ),
       ],

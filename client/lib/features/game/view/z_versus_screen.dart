@@ -107,7 +107,7 @@ class ZVersusActiveScreen extends StatelessWidget {
           powerups: const ['hint', 'extra_time', 'shield'],
           inputEnabled: !state.opponentContinueWindowActive,
           longWordMinLength: GameConstants.longWordBonusFrom + 1,
-          trailing: ZTauntButton(premium: state.myPremium),
+          chatPremium: state.myPremium,
           thinkingAccessory: const ZMascot(
             mood: ZMascotMood.thinking,
             size: 34,
