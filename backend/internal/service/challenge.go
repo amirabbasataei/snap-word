@@ -39,7 +39,6 @@ var userIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0
 // ChallengeService manages challenge creation and responses.
 type ChallengeService struct {
 	challengeRepo *repository.ChallengeRepository
-	friendRepo    *repository.FriendshipRepository
 	userRepo      *repository.UserRepository
 	hub           *ws.Hub
 	notifSvc      *NotificationService
@@ -48,14 +47,12 @@ type ChallengeService struct {
 
 func NewChallengeService(
 	challengeRepo *repository.ChallengeRepository,
-	friendRepo *repository.FriendshipRepository,
 	userRepo *repository.UserRepository,
 	hub *ws.Hub,
 	notifSvc *NotificationService,
 ) *ChallengeService {
 	return &ChallengeService{
 		challengeRepo: challengeRepo,
-		friendRepo:    friendRepo,
 		userRepo:      userRepo,
 		hub:           hub,
 		notifSvc:      notifSvc,
@@ -73,8 +70,8 @@ func (s *ChallengeService) notify(userID, eventType string, payload map[string]a
 }
 
 // CreateChallenge creates a pending challenge to any registered player; the two
-// do not have to be friends. A non-friend who has not answered an earlier
-// invitation is not invited again: that challenge is returned and no second
+// do not have to be friends. Nobody is invited again while an earlier invitation
+// is unanswered: that challenge is returned (AlreadySent) and no second
 // notification goes out.
 func (s *ChallengeService) CreateChallenge(ctx context.Context, challengerID, challengedID, mode string) (*repository.FriendChallenge, error) {
 	if mode != "classic" {
@@ -101,20 +98,12 @@ func (s *ChallengeService) CreateChallenge(ctx context.Context, challengerID, ch
 		return nil, err
 	}
 
-	friendship, err := s.friendRepo.GetFriendship(ctx, challengerID, challengedID)
-	if err != nil || friendship.Status != "accepted" {
-		pending, err := s.challengeRepo.FindPending(ctx, challengerID, challengedID, mode)
-		if err != nil {
-			return nil, fmt.Errorf("CreateChallenge: %w", err)
-		}
-		if pending != nil {
-			return pending, nil
-		}
-	}
-
-	ch, err := s.challengeRepo.CreateChallenge(ctx, challengerID, challengedID, mode)
+	ch, err := s.challengeRepo.CreateUnlessPending(ctx, challengerID, challengedID, mode)
 	if err != nil {
 		return nil, fmt.Errorf("CreateChallenge: %w", err)
+	}
+	if ch.AlreadySent {
+		return ch, nil
 	}
 
 	challenger, _ := s.userRepo.GetUserByID(ctx, challengerID)
@@ -173,6 +162,8 @@ func (s *ChallengeService) RespondToChallenge(ctx context.Context, challengeID, 
 		); err != nil {
 			slog.Warn("RespondToChallenge: decline notification failed", "challengerID", ch.ChallengerID, "error", err)
 		}
+		// The challenger may invite again: their friends list drops «دعوت شد».
+		s.notify(ch.ChallengerID, "friends_changed", map[string]any{"reason": "challenge_declined"})
 		return "", nil
 	}
 

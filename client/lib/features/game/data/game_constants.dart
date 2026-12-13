@@ -33,11 +33,6 @@ abstract final class GameConstants {
   /// How long a friend challenge stays answerable (backend: 24h expiry).
   static const int challengeValidHours = 24;
 
-  /// How long the Friends row keeps «دعوت شد» after a challenge is sent. A UI
-  /// debounce only: the server has no duplicate guard and no «who did I
-  /// invite» read, so the app can't know the friend declined.
-  static const int friendInviteSentSec = 300;
-
   /// Prizes of the top three, 1st → 3rd (mirror `config.CoinWeeklyRank1..3` and
   /// `config.CoinDailyRank1..3`); claimed from the inbox after the reset.
   static const List<int> weeklyPrizeCoins = [500, 300, 100];

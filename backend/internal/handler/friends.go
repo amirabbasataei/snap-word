@@ -47,6 +47,7 @@ type friendResponse struct {
 	FriendSince time.Time `json:"friend_since"`
 	Online      bool      `json:"online"`
 	Playing     bool      `json:"playing"` // in a running 1v1 match; false when offline
+	Invited     bool      `json:"invited"` // my challenge to them is unanswered
 }
 
 type pendingRequestResponse struct {
@@ -104,6 +105,7 @@ func (h *FriendHandler) ListFriends(c *gin.Context) {
 			UserID:      f.UserID,
 			Username:    f.Username,
 			FriendSince: f.CreatedAt,
+			Invited:     f.Invited,
 			Online:      h.presence != nil && h.presence.IsOnline(f.UserID),
 			Playing:     h.presence != nil && h.presence.IsPlaying(f.UserID),
 		})

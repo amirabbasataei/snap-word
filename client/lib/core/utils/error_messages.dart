@@ -89,6 +89,7 @@ const _faByCode = <String, String>{
   'request_not_found': 'درخواست دوستی پیدا نشد',
   // Only an older server still asks for friendship before a challenge.
   'not_friends': 'برای چالش دادن باید با این بازیکن دوست باشی',
+  'challenge_already_sent': 'قبلاً دعوتش کردی، صبر کن جواب بده',
   'self_challenge': 'نمی‌تونی خودت رو به بازی دعوت کنی',
   'player_not_found': 'این بازیکن دیگه پیدا نمی‌شه',
   'not_challenged': 'این چالش برای تو نیست',

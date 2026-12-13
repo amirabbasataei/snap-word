@@ -129,7 +129,7 @@ func main() {
 	challengeRepo := repository.NewChallengeRepository(db)
 	dailyRepo := repository.NewDailyRepository(db)
 	friendSvc := service.NewFriendService(friendRepo, userRepo, notifSvc)
-	challengeSvc := service.NewChallengeService(challengeRepo, friendRepo, userRepo, hub, notifSvc)
+	challengeSvc := service.NewChallengeService(challengeRepo, userRepo, hub, notifSvc)
 	userHub.SetFriendSource(func(ctx context.Context, userID string) ([]string, error) {
 		friends, err := friendRepo.ListFriends(ctx, userID)
 		if err != nil {

@@ -21,6 +21,9 @@ type FriendChallenge struct {
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
 
+	// Set by CreateUnlessPending when it returned an earlier invitation.
+	AlreadySent bool
+
 	// Only populated by GetPendingChallenges.
 	ChallengerUsername string
 	// Only populated by GetAcceptedByChallenger.
@@ -36,32 +39,48 @@ func NewChallengeRepository(db *sql.DB) *ChallengeRepository {
 	return &ChallengeRepository{db: db}
 }
 
-// CreateChallenge inserts a new pending challenge with a 24-hour expiry.
-func (r *ChallengeRepository) CreateChallenge(ctx context.Context, challengerID, challengedID, mode string) (*FriendChallenge, error) {
-	const q = `
-		INSERT INTO friend_challenges (challenger_id, challenged_id, mode, expires_at)
-		VALUES ($1, $2, $3, now() + interval '24 hours')
-		RETURNING id, challenger_id, challenged_id, mode, match_id, room_id, status, created_at, expires_at`
-
-	return r.scanRow(r.db.QueryRowContext(ctx, q, challengerID, challengedID, mode))
-}
-
-// FindPending returns the unexpired, unanswered challenge one player already
-// sent the other, or nil when there is none.
-func (r *ChallengeRepository) FindPending(ctx context.Context, challengerID, challengedID, mode string) (*FriendChallenge, error) {
-	const q = `
+// CreateUnlessPending inserts a new pending challenge with a 24-hour expiry.
+// While the same player still has an unexpired, unanswered challenge to the same
+// opponent, that one is returned with AlreadySent set and nothing is inserted.
+// The advisory lock keeps two simultaneous sends from both inserting.
+func (r *ChallengeRepository) CreateUnlessPending(ctx context.Context, challengerID, challengedID, mode string) (*FriendChallenge, error) {
+	const lock = `SELECT pg_advisory_xact_lock(hashtextextended(lower($1) || ':' || lower($2), 0))`
+	const find = `
 		SELECT id, challenger_id, challenged_id, mode, match_id, room_id, status, created_at, expires_at
 		FROM friend_challenges
 		WHERE challenger_id = $1 AND challenged_id = $2 AND mode = $3 AND status = 'pending' AND expires_at > now()
 		ORDER BY created_at DESC
 		LIMIT 1`
+	const insert = `
+		INSERT INTO friend_challenges (challenger_id, challenged_id, mode, expires_at)
+		VALUES ($1, $2, $3, now() + interval '24 hours')
+		RETURNING id, challenger_id, challenged_id, mode, match_id, room_id, status, created_at, expires_at`
 
-	ch, err := r.scanRow(r.db.QueryRowContext(ctx, q, challengerID, challengedID, mode))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("FindPending: %w", err)
+		return nil, fmt.Errorf("CreateUnlessPending begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, lock, challengerID, challengedID); err != nil {
+		return nil, fmt.Errorf("CreateUnlessPending lock: %w", err)
+	}
+
+	ch, err := r.scanRow(tx.QueryRowContext(ctx, find, challengerID, challengedID, mode))
+	switch {
+	case err == nil:
+		ch.AlreadySent = true
+		return ch, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("CreateUnlessPending find: %w", err)
+	}
+
+	ch, err = r.scanRow(tx.QueryRowContext(ctx, insert, challengerID, challengedID, mode))
+	if err != nil {
+		return nil, fmt.Errorf("CreateUnlessPending insert: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("CreateUnlessPending commit: %w", err)
 	}
 	return ch, nil
 }

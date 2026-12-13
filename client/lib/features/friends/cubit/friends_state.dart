@@ -20,8 +20,7 @@ class FriendsLoaded extends FriendsState {
   final List<PendingRequest> pendingRequests;
   final List<PendingChallenge> pendingChallenges;
 
-  /// Friends a challenge was sent to a moment ago (see
-  /// `GameConstants.friendInviteSentSec`): their row says «دعوت شد».
+  /// Friends with an unanswered challenge from us: their row says «دعوت شد».
   final Set<String> invited;
   final String? actionError;
 

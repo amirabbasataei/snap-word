@@ -21,7 +21,6 @@ import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/friends/view/widgets/friends_parts.dart';
 import 'package:wordchain/features/friends/view/z_friends_screen.dart';
-import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 
@@ -150,6 +149,20 @@ class _FakeFriends extends Fake implements FriendsRepository {
   Future<String?> sendChallenge(String friendId, String mode) async {
     sent.add((friendId, mode));
     if (challengeError != null) throw challengeError!;
+    friends = [
+      for (final f in friends)
+        f.userId == friendId
+            ? FriendModel(
+              userId: f.userId,
+              username: f.username,
+              weeklyScore: f.weeklyScore,
+              avatarId: f.avatarId,
+              online: f.online,
+              playing: f.playing,
+              invited: true,
+            )
+            : f,
+    ];
     return 'challenge-1';
   }
 }
@@ -722,9 +735,7 @@ void main() {
       },
     );
 
-    testWidgets('«دعوت شد» is inert and wears off after a while', (
-      tester,
-    ) async {
+    testWidgets('«دعوت شد» is inert and does not wear off', (tester) async {
       await open(tester);
       await tester.tap(find.text('دعوت به بازی').first);
       await _settle(tester);
@@ -736,11 +747,8 @@ void main() {
       expect(find.text('بفرست'), findsNothing, reason: 'no second dialog');
       expect(h.repo.sent, hasLength(1));
 
-      await tester.pump(
-        const Duration(seconds: GameConstants.friendInviteSentSec + 1),
-      );
-      expect(find.text('دعوت شد'), findsNothing);
-      expect(find.text('دعوت به بازی'), findsNWidgets(3));
+      await tester.pump(const Duration(minutes: 10));
+      expect(find.text('دعوت شد'), findsOneWidget);
     });
 
     testWidgets('the mark survives a tab refresh', (tester) async {

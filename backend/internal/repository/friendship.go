@@ -24,6 +24,8 @@ type FriendInfo struct {
 	UserID    string
 	Username  string
 	CreatedAt time.Time
+	// The caller has an unanswered, unexpired challenge to this friend.
+	Invited bool
 }
 
 type PendingRequest struct {
@@ -123,7 +125,12 @@ func (r *FriendshipRepository) RespondToRequest(ctx context.Context, requesterID
 // ListFriends returns all accepted friends with usernames for the given user.
 func (r *FriendshipRepository) ListFriends(ctx context.Context, userID string) ([]*FriendInfo, error) {
 	const q = `
-		SELECT u.id, u.username, f.created_at
+		SELECT u.id, u.username, f.created_at,
+		       EXISTS (
+		           SELECT 1 FROM friend_challenges c
+		           WHERE c.challenger_id = $1 AND c.challenged_id = u.id
+		             AND c.status = 'pending' AND c.expires_at > now()
+		       )
 		FROM friendships f
 		JOIN users u ON u.id = CASE
 			WHEN f.requester_id = $1 THEN f.addressee_id
@@ -141,7 +148,7 @@ func (r *FriendshipRepository) ListFriends(ctx context.Context, userID string) (
 	var friends []*FriendInfo
 	for rows.Next() {
 		fi := &FriendInfo{}
-		if err := rows.Scan(&fi.UserID, &fi.Username, &fi.CreatedAt); err != nil {
+		if err := rows.Scan(&fi.UserID, &fi.Username, &fi.CreatedAt, &fi.Invited); err != nil {
 			return nil, fmt.Errorf("ListFriends scan: %w", err)
 		}
 		friends = append(friends, fi)

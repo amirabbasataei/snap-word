@@ -34,9 +34,8 @@ class LobbyPlayersState extends Equatable {
   final List<FriendModel> friends;
   final String? error;
 
-  /// Friends invited from this screen (the server has no "withdraw" call and
-  /// no "my sent invites" list, so this is the only record of them) and the
-  /// ones whose request is still in flight.
+  /// Friends with an unanswered invitation from us (server, plus those sent
+  /// from this screen) and the ones whose request is still in flight.
   final Set<String> invited;
   final Set<String> inviting;
 
@@ -112,6 +111,10 @@ class LobbyPlayersCubit extends Cubit<LobbyPlayersState> {
         state.copyWith(
           status: LobbyFriendsStatus.loaded,
           friends: friends,
+          invited: {
+            for (final f in friends)
+              if (f.invited) f.userId,
+          },
           clearError: true,
         ),
       );
@@ -146,9 +149,8 @@ class LobbyPlayersCubit extends Cubit<LobbyPlayersState> {
     emit(state.copyWith(level: level, avatarId: avatarId));
   }
 
-  /// Sends a Classic challenge. A friend who was already invited from this
-  /// screen is not invited twice (the server would create a second pending
-  /// challenge and push).
+  /// Sends a Classic challenge. A friend whose invitation is still unanswered
+  /// is not invited twice.
   Future<LobbyInviteResult> invite(FriendModel friend) async {
     final id = friend.userId;
     if (state.invited.contains(id) || state.inviting.contains(id)) {
@@ -168,6 +170,9 @@ class LobbyPlayersCubit extends Cubit<LobbyPlayersState> {
       return const LobbyInviteSent();
     } on FriendsException catch (e) {
       _stopInviting(id);
+      if (e.code == 'challenge_already_sent' && !isClosed) {
+        emit(state.copyWith(invited: {...state.invited, id}));
+      }
       if (e.code == 'insufficient_coins') return const LobbyInviteNeedsCoins();
       return LobbyInviteFailed(e.message);
     } catch (_) {

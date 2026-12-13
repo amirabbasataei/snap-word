@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/friends/cubit/friends_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
-import 'package:wordchain/features/game/data/game_constants.dart';
 
 const _maryam = FriendModel(userId: 'f1', username: 'مریم ک.', weeklyScore: 10);
 const _hossein = FriendModel(userId: 'f2', username: 'حسین ط.', weeklyScore: 0);
@@ -54,7 +53,23 @@ class _Repo extends Fake implements FriendsRepository {
   @override
   Future<String?> sendChallenge(String friendId, String mode) async {
     if (actionError != null) throw actionError!;
+    _setInvited(friendId, true);
     return 'c1';
+  }
+
+  /// What the server's `invited` flag says on the next fetch.
+  void _setInvited(String friendId, bool invited) {
+    friends = [
+      for (final f in friends)
+        f.userId == friendId
+            ? FriendModel(
+              userId: f.userId,
+              username: f.username,
+              weeklyScore: f.weeklyScore,
+              invited: invited,
+            )
+            : f,
+    ];
   }
 }
 
@@ -231,87 +246,58 @@ void main() {
   });
 
   group('invited mark', () {
-    // Under testWidgets' fake clock a future only completes when pumped.
-    Future<void> run(WidgetTester tester, Future<void> call) async {
-      var done = false;
-      unawaited(call.whenComplete(() => done = true));
-      for (var i = 0; i < 5 && !done; i++) {
-        await tester.pump();
-      }
-      expect(done, isTrue);
-    }
+    Set<String> invited(FriendsCubit c) => (c.state as FriendsLoaded).invited;
 
-    // The mark's timer must not outlive the test.
-    Future<void> end(WidgetTester tester) async {
-      unawaited(cubit.close());
-      await tester.pump();
-    }
+    test('is set on send and survives a reload', () async {
+      await cubit.load();
+      await cubit.sendChallenge('f1', 'classic');
+      expect(invited(cubit), {'f1'});
 
-    testWidgets('is set on send and wears off', (tester) async {
-      await run(tester, cubit.load());
-      await run(tester, cubit.sendChallenge('f1', 'classic'));
+      await cubit.load(silent: true);
+      expect(invited(cubit), {'f1'});
+    });
 
-      expect((cubit.state as FriendsLoaded).invited, {'f1'});
+    test('comes from the server on a fresh load', () async {
+      repo._setInvited('f2', true);
+      await cubit.load();
+      expect(invited(cubit), {'f2'});
+    });
 
-      await tester.pump(
-        const Duration(seconds: GameConstants.friendInviteSentSec - 1),
+    test('goes once the server says the invitation is answered', () async {
+      await cubit.load();
+      await cubit.sendChallenge('f1', 'classic');
+      repo._setInvited('f1', false);
+      await cubit.load(silent: true);
+      expect(invited(cubit), isEmpty);
+    });
+
+    test('an invitation already sent sets the mark and says so', () async {
+      await cubit.load();
+      repo.actionError = _err('challenge_already_sent');
+      final states = await _record(
+        cubit,
+        () => cubit.sendChallenge('f1', 'classic'),
       );
-      expect((cubit.state as FriendsLoaded).invited, {'f1'});
 
-      await tester.pump(const Duration(seconds: 2));
-      expect((cubit.state as FriendsLoaded).invited, isEmpty);
-      await end(tester);
+      final last = states.last as FriendsLoaded;
+      expect(last.invited, {'f1'});
+      expect(last.actionError, errorMessageFor('challenge_already_sent'));
     });
 
-    testWidgets('survives a reload, and a resend restarts the clock', (
-      tester,
-    ) async {
-      await run(tester, cubit.load());
-      await run(tester, cubit.sendChallenge('f1', 'classic'));
-      await run(tester, cubit.load(silent: true));
-      expect((cubit.state as FriendsLoaded).invited, {'f1'});
-
-      await tester.pump(
-        const Duration(seconds: GameConstants.friendInviteSentSec - 10),
-      );
-      await run(tester, cubit.sendChallenge('f1', 'classic'));
-      await tester.pump(const Duration(seconds: 20));
-      expect((cubit.state as FriendsLoaded).invited, {'f1'});
-      await end(tester);
-    });
-
-    testWidgets('removing the friend drops the mark', (tester) async {
-      await run(tester, cubit.load());
-      await run(tester, cubit.sendChallenge('f1', 'classic'));
-      await run(tester, cubit.removeFriend('f1'));
-      expect((cubit.state as FriendsLoaded).invited, isEmpty);
-      await end(tester);
-    });
-
-    testWidgets('the friend accepting clears their mark only', (tester) async {
+    test('the friend accepting clears their mark only', () async {
       final accepted = StreamController<String>();
-      final repo = _Repo();
       final c = FriendsCubit(repository: repo, accepted: accepted.stream);
-      await run(tester, c.load());
-      await run(tester, c.sendChallenge('f1', 'classic'));
-      await run(tester, c.sendChallenge('f2', 'classic'));
-      expect((c.state as FriendsLoaded).invited, {'f1', 'f2'});
+      await c.load();
+      await c.sendChallenge('f1', 'classic');
+      await c.sendChallenge('f2', 'classic');
+      expect(invited(c), {'f1', 'f2'});
 
       accepted.add('f1');
-      await tester.pump();
-      expect((c.state as FriendsLoaded).invited, {'f2'});
+      await pumpEventQueue();
+      expect(invited(c), {'f2'});
 
-      unawaited(c.close());
-      unawaited(accepted.close());
-      await tester.pump();
-    });
-
-    testWidgets('closing the cubit cancels the timer', (tester) async {
-      await run(tester, cubit.load());
-      await run(tester, cubit.sendChallenge('f1', 'classic'));
-      await end(tester);
-      expect(cubit.isClosed, isTrue);
-      // A pending timer would fail the test at teardown.
+      await c.close();
+      await accepted.close();
     });
   });
 }

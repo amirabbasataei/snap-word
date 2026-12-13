@@ -59,7 +59,14 @@ Future<void> promptPlayerActions(
       await showInsufficientCoinsDialog(context);
       return;
     }
-    ZToast.show(context, e.message, kind: ZToastKind.error);
+    ZToast.show(
+      context,
+      e.message,
+      kind:
+          e.code == 'challenge_already_sent'
+              ? ZToastKind.info
+              : ZToastKind.error,
+    );
   } catch (_) {
     if (!context.mounted) return;
     ZToast.show(context, genericErrorMessage, kind: ZToastKind.error);

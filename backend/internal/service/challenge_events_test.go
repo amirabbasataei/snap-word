@@ -78,7 +78,7 @@ func TestChallengeAndFriendEventsReachTheRightPlayer(t *testing.T) {
 	}
 
 	hub := ws.NewHub(ws.RoomDeps{})
-	chSvc := service.NewChallengeService(repository.NewChallengeRepository(db), friends, users, hub, notifSvc)
+	chSvc := service.NewChallengeService(repository.NewChallengeRepository(db), users, hub, notifSvc)
 	chSvc.SetNotifier(notifier)
 
 	ch, err := chSvc.CreateChallenge(ctx, alice.ID, bob.ID, "classic")
@@ -94,6 +94,29 @@ func TestChallengeAndFriendEventsReachTheRightPlayer(t *testing.T) {
 		t.Fatalf("accept challenge: %v", err)
 	}
 	ev, _ := notifier.last()
+	// Friends included: no second invitation while one is unanswered.
+	second, err := chSvc.CreateChallenge(ctx, bob.ID, alice.ID, "classic")
+	if err != nil || second.AlreadySent {
+		t.Fatalf("bob invites alice = %+v, %v; want a new challenge", second, err)
+	}
+	sent := len(notifier.events)
+	repeat, err := chSvc.CreateChallenge(ctx, bob.ID, alice.ID, "classic")
+	if err != nil || !repeat.AlreadySent || repeat.ID != second.ID || len(notifier.events) != sent {
+		t.Fatalf("repeat = %+v, %v, events %d; want the pending challenge and no event", repeat, err, len(notifier.events))
+	}
+	if list, err := friends.ListFriends(ctx, bob.ID); err != nil || len(list) != 1 || !list[0].Invited {
+		t.Fatalf("bob's friends = %+v, %v; want alice invited", list, err)
+	}
+	if _, err := chSvc.RespondToChallenge(ctx, second.ID, alice.ID, "decline"); err != nil {
+		t.Fatalf("decline: %v", err)
+	}
+	if d, _ := notifier.last(); d.userID != bob.ID || d.typ != "friends_changed" {
+		t.Fatalf("decline event = %+v, want friends_changed for bob", d)
+	}
+	if third, err := chSvc.CreateChallenge(ctx, bob.ID, alice.ID, "classic"); err != nil || third.AlreadySent {
+		t.Fatalf("after decline = %+v, %v; want a new challenge", third, err)
+	}
+
 	if ev.userID != alice.ID || ev.typ != "challenge_accepted" {
 		t.Fatalf("accept event = %+v, want challenge_accepted for alice", ev)
 	}
@@ -154,7 +177,7 @@ func TestChallengeWithoutFriendship(t *testing.T) {
 
 	notifier := &recordingNotifier{}
 	chSvc := service.NewChallengeService(repository.NewChallengeRepository(db),
-		repository.NewFriendshipRepository(db), users, ws.NewHub(ws.RoomDeps{}), notifSvc)
+		users, ws.NewHub(ws.RoomDeps{}), notifSvc)
 	chSvc.SetNotifier(notifier)
 
 	first, err := chSvc.CreateChallenge(ctx, carol.ID, dave.ID, "classic")

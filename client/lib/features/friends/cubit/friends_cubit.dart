@@ -6,7 +6,6 @@ import 'package:wordchain/core/services/user_socket_service.dart';
 import 'package:wordchain/core/services/websocket_service.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
-import 'package:wordchain/features/game/data/game_constants.dart';
 
 part 'friends_state.dart';
 
@@ -14,7 +13,8 @@ class FriendsCubit extends Cubit<FriendsState> {
   final FriendsRepository _repo;
 
   /// [accepted] emits the id of a friend who accepted our challenge; their
-  /// «دعوت شد» mark is dropped then, since that invitation is spent.
+  /// «دعوت شد» mark is dropped then, since that invitation is spent. A decline
+  /// arrives as `friends_changed`, and the reload drops the mark.
   ///
   /// [socket] keeps the list live: `presence` flips a friend's online dot and «در حال بازی»,
   /// `friends_changed` (someone accepted / removed us) and every socket
@@ -70,8 +70,6 @@ class FriendsCubit extends Cubit<FriendsState> {
 
   bool _hasLoaded = false;
 
-  /// Friends invited a moment ago, each with the timer that clears the mark.
-  final _invitedTimers = <String, Timer>{};
 
   /// [silent] reloads in the background: no spinner, and a failure keeps
   /// whatever is already on screen.
@@ -109,7 +107,10 @@ class FriendsCubit extends Cubit<FriendsState> {
           friends: friends,
           pendingRequests: requests,
           pendingChallenges: challenges,
-          invited: _invitedNow,
+          invited: {
+            for (final f in friends)
+              if (f.invited) f.userId,
+          },
         ),
       );
       _hasLoaded = true;
@@ -120,7 +121,6 @@ class FriendsCubit extends Cubit<FriendsState> {
     }
   }
 
-  Set<String> get _invitedNow => Set.unmodifiable(_invitedTimers.keys);
 
   /// Keeps the loaded list on screen and surfaces the failure as a toast; a
   /// coin shortfall gets its own state so the screen can show the earn-coins
@@ -190,7 +190,6 @@ class FriendsCubit extends Cubit<FriendsState> {
   Future<void> removeFriend(String friendId) async {
     try {
       await _repo.removeFriend(friendId);
-      _invitedTimers.remove(friendId)?.cancel();
       await load(silent: true);
     } on FriendsException catch (e) {
       _emitActionError(e);
@@ -204,32 +203,22 @@ class FriendsCubit extends Cubit<FriendsState> {
       emit(const FriendActionSuccess(challengeSentMessage));
       await load(silent: true);
     } on FriendsException catch (e) {
+      if (e.code == 'challenge_already_sent') _markInvited(friendId);
       _emitActionError(e);
     }
   }
 
   void _clearInvited(String friendId) {
-    final timer = _invitedTimers.remove(friendId);
-    if (timer == null) return;
-    timer.cancel();
     final current = state;
-    if (!isClosed && current is FriendsLoaded) {
-      emit(current.copyWith(invited: _invitedNow));
-    }
+    if (isClosed || current is! FriendsLoaded) return;
+    if (!current.invited.contains(friendId)) return;
+    emit(current.copyWith(invited: {...current.invited}..remove(friendId)));
   }
 
   void _markInvited(String friendId) {
-    _invitedTimers[friendId]?.cancel();
-    _invitedTimers[friendId] = Timer(
-      const Duration(seconds: GameConstants.friendInviteSentSec),
-      () {
-        _invitedTimers.remove(friendId);
-        final current = state;
-        if (!isClosed && current is FriendsLoaded) {
-          emit(current.copyWith(invited: _invitedNow));
-        }
-      },
-    );
+    final current = state;
+    if (isClosed || current is! FriendsLoaded) return;
+    emit(current.copyWith(invited: {...current.invited, friendId}));
   }
 
   @override
@@ -238,10 +227,6 @@ class FriendsCubit extends Cubit<FriendsState> {
     for (final sub in _socketSubs) {
       sub.cancel();
     }
-    for (final t in _invitedTimers.values) {
-      t.cancel();
-    }
-    _invitedTimers.clear();
     return super.close();
   }
 }

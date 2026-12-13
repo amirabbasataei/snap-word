@@ -34,6 +34,10 @@ class FriendModel {
   /// and never show up here.
   final bool playing;
 
+  /// My challenge to them is still unanswered (server), so no second one can be
+  /// sent. Read when the list loads.
+  final bool invited;
+
   const FriendModel({
     required this.userId,
     required this.username,
@@ -41,6 +45,7 @@ class FriendModel {
     this.avatarId,
     this.online = false,
     this.playing = false,
+    this.invited = false,
   });
 
   FriendModel copyWith({bool? online, bool? playing}) => FriendModel(
@@ -50,6 +55,7 @@ class FriendModel {
     avatarId: avatarId,
     online: online ?? this.online,
     playing: playing ?? this.playing,
+    invited: invited,
   );
 
   factory FriendModel.fromJson(
@@ -63,6 +69,7 @@ class FriendModel {
     avatarId: avatarId == null || avatarId.isEmpty ? null : avatarId,
     online: json['online'] == true,
     playing: json['online'] == true && json['playing'] == true,
+    invited: json['invited'] == true,
   );
 }
 
@@ -211,12 +218,20 @@ class FriendsRepository {
     }
   }
 
+  /// Throws `challenge_already_sent` when an earlier invitation to this player
+  /// is still unanswered (the server then sends nothing).
   Future<String?> sendChallenge(String friendId, String mode) async {
     try {
       final response = await _dio.post(
         ApiEndpoints.challenges,
         data: {'challenged_id': friendId, 'mode': mode},
       );
+      if (response.data['data']?['already_sent'] == true) {
+        throw FriendsException(
+          code: 'challenge_already_sent',
+          message: errorMessageFor('challenge_already_sent'),
+        );
+      }
       trackEvent(AnalyticsEvent.challengeSent, {'mode': mode});
       return response.data['data']?['id'] as String?;
     } on DioException catch (e) {

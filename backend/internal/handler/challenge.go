@@ -42,6 +42,8 @@ type challengeResponse struct {
 	RoomID             *string   `json:"room_id,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 	ExpiresAt          time.Time `json:"expires_at"`
+	// An earlier unanswered invitation was returned; nothing new was sent.
+	AlreadySent bool `json:"already_sent,omitempty"`
 }
 
 // Create handles POST /api/v1/challenges.
@@ -188,5 +190,6 @@ func toChallResp(ch *repository.FriendChallenge) challengeResponse {
 		RoomID:             ch.RoomID,
 		CreatedAt:          ch.CreatedAt,
 		ExpiresAt:          ch.ExpiresAt,
+		AlreadySent:        ch.AlreadySent,
 	}
 }
