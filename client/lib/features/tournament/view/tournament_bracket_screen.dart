@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +13,7 @@ import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
+import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 import 'package:wordchain/features/tournament/cubit/tournament_bracket_cubit.dart';
 import 'package:wordchain/features/tournament/cubit/tournament_state.dart';
 import 'package:wordchain/features/tournament/data/tournament_repository.dart';
@@ -93,9 +96,12 @@ class _Connected extends StatelessWidget {
               final r = await cubit.claimPrize();
               if (!context.mounted) return;
               if (r is TournamentActionOk) {
+                // `GET /rewards` is what carries the server's coin balance.
+                unawaited(getIt<RewardsCubit>().refresh());
                 ZToast.show(
                   context,
-                  'جایزه‌ات رو گرفتی',
+                  'سکه‌ها اومد تو حسابت',
+                  message: tournamentMainPrizeSoon,
                   kind: ZToastKind.success,
                 );
               }

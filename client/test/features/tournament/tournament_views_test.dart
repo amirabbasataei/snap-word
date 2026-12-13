@@ -301,7 +301,7 @@ void main() {
         find.text('جایزه: بستهٔ اینترنت ۳۰ گیگی + ۱٬۰۰۰ سکه'),
         findsOneWidget,
       );
-      await t.tap(find.text('دریافت جایزه'));
+      await t.tap(find.text('دریافت ۱٬۰۰۰ سکه'));
       expect(log, ['claim']);
 
       final claimed = await repo.claimPrize('ed-1');
@@ -312,8 +312,9 @@ void main() {
           log,
         ),
       );
-      expect(find.text('دریافت جایزه'), findsNothing);
-      expect(find.text('جایزه‌ات رو گرفتی'), findsOneWidget);
+      expect(find.text('دریافت ۱٬۰۰۰ سکه'), findsNothing);
+      expect(find.text('سکه‌ها رو گرفتی'), findsOneWidget);
+      expect(find.text(tournamentMainPrizeSoon), findsOneWidget);
     });
   });
 

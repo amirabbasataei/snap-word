@@ -8,6 +8,9 @@ import 'package:wordchain/features/tournament/view/widgets/tournament_copy.dart'
 import 'package:wordchain/features/tournament/view/widgets/tournament_icons.dart';
 import 'package:wordchain/features/tournament/view/widgets/tournament_parts.dart';
 
+/// Said to the champion once the coins are in: the main prize comes later.
+const tournamentMainPrizeSoon = 'جایزهٔ اصلی هم به‌زودی بهت تعلق می‌گیره';
+
 /// What a bracket page says about the night and about the signed-in player,
 /// derived from the [TournamentBracket] at one moment: the status card's lines,
 /// the strip over the button and the button itself.
@@ -98,16 +101,25 @@ class TournamentBracketCopy {
     if (finished) {
       final champ = b.player(b.championId!);
       if (champ.id == b.myId) {
+        // The button credits the coins only; the main prize (whatever it is)
+        // is handed over by an admin, so the copy never says it has arrived.
+        final coins = b.championPrize?.coins ?? 0;
         stripTitle = 'تو قهرمان شدی!';
-        stripSub =
-            b.championPrize == null
-                ? ''
-                : 'جایزه: ${tournamentPrizeLabel(b.championPrize!)}';
-        action =
-            b.prizeClaimed
-                ? TournamentBracketAction.claimed
-                : TournamentBracketAction.claim;
-        label = 'جایزه‌ات رو گرفتی';
+        if (b.prizeClaimed) {
+          stripSub = tournamentMainPrizeSoon;
+          action = TournamentBracketAction.claimed;
+          label = 'سکه‌ها رو گرفتی';
+        } else {
+          stripSub =
+              b.championPrize == null
+                  ? ''
+                  : 'جایزه: ${tournamentPrizeLabel(b.championPrize!)}';
+          action = TournamentBracketAction.claim;
+          label =
+              coins > 0
+                  ? 'دریافت ${formatPersianNumber(coins)} سکه'
+                  : 'دریافت جایزه';
+        }
       } else {
         stripTitle = 'قهرمان: ${champ.name}';
         stripSub =
@@ -551,13 +563,13 @@ class TournamentBracketBar extends StatelessWidget {
         fill: z.amber,
         deep: z.amberDeep,
         onTap: onClaim,
-        semanticLabel: 'دریافت جایزه',
+        semanticLabel: copy.actionLabel,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             TournamentIcons.trophy(z.surface, zs.outline),
             const SizedBox(width: 10),
-            tournamentButtonLabel('دریافت جایزه', 21, z.onAmber),
+            tournamentButtonLabel(copy.actionLabel, 21, z.onAmber),
           ],
         ),
       ),

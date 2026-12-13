@@ -19,7 +19,9 @@ for 16 players: pages 21a–21e details, 21g–21k bracket). The **Tournament ta
 - No-show after `no_show_minutes`, window end (higher score, tie: lower number), walkovers: as before.
 - A loss in a duel is final: no continue offer.
 - Prizes: champion, finalist, both semi-finalists (the same four at every size). The champion's data
-  package is sent by hand.
+  package is sent by hand. The champion's button on the bracket page credits the coins only
+  («دریافت N سکه»), so after it the app just says the main prize is coming (`tournamentMainPrizeSoon`,
+  worded without naming the prize, which may change).
 - Round names come from the number of players left: «دور ۲۵۶ نفره» … «یک‌هشتم نهایی»,
   «یک‌چهارم نهایی», «نیمه‌نهایی», «فینال» (`tournamentRoundName` in Go, `tournamentRoundShort/Long`
   in Dart, `roundLabel` in the panel; keep them in step).
