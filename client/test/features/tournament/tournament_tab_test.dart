@@ -16,11 +16,7 @@ import 'package:wordchain/features/tournament/view/widgets/tournament_registrati
 import '../../helpers/z_test_app.dart';
 import 'tournament_test_support.dart';
 
-Future<void> _pump(
-  WidgetTester tester,
-  Widget child, {
-  Size size = const Size(360, 720),
-}) async {
+Future<void> _pump(WidgetTester tester, Widget child, {Size size = const Size(360, 720)}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
@@ -30,10 +26,7 @@ Future<void> _pump(
       builder:
           (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: child!,
-            ),
+            child: Directionality(textDirection: TextDirection.rtl, child: child!),
           ),
       home: child,
     ),
@@ -99,28 +92,25 @@ void main() {
       expect(cubit.state.hasNew, isFalse);
     });
 
-    test(
-      'a failed reload keeps the list; a failed first load says so',
-      () async {
-        final repo = _repo();
-        final cubit = TournamentsCubit(repo, prefs: prefs);
-        addTearDown(cubit.close);
+    test('a failed reload keeps the list; a failed first load says so', () async {
+      final repo = _repo();
+      final cubit = TournamentsCubit(repo, prefs: prefs);
+      addTearDown(cubit.close);
 
-        repo.failNext = const TournamentException(code: 'x', message: 'نشد');
-        await cubit.load();
-        expect(cubit.state.load, TournamentLoad.failed);
-        expect(cubit.state.message, 'نشد');
+      repo.failNext = const TournamentException(code: 'x', message: 'نشد');
+      await cubit.load();
+      expect(cubit.state.load, TournamentLoad.failed);
+      expect(cubit.state.message, 'نشد');
 
-        await cubit.load();
-        repo.failNext = const TournamentException(code: 'x', message: 'نشد');
-        await cubit.load();
-        expect(cubit.state.load, TournamentLoad.loaded);
+      await cubit.load();
+      repo.failNext = const TournamentException(code: 'x', message: 'نشد');
+      await cubit.load();
+      expect(cubit.state.load, TournamentLoad.loaded);
 
-        repo.noTournament = true;
-        await cubit.load();
-        expect(cubit.state.load, TournamentLoad.empty);
-      },
-    );
+      repo.noTournament = true;
+      await cubit.load();
+      expect(cubit.state.load, TournamentLoad.empty);
+    });
   });
 
   group('Tournament tab', () {
@@ -137,21 +127,14 @@ void main() {
               status: TournamentRegistrationStatus.finished,
               seated: 16,
               drawn: true,
-              champion: const TournamentPlayer(
-                id: 'c',
-                name: 'نوید',
-                initial: 'ن',
-                tint: TournamentTint.teal,
-              ),
+              champion: const TournamentPlayer(id: 'c', name: 'نوید', initial: 'ن', tint: TournamentTint.teal),
             ),
           ],
         ),
       );
     }
 
-    testWidgets('a guest sees the prizes and is invited to register', (
-      t,
-    ) async {
+    testWidgets('a guest sees the prizes and is invited to register', (t) async {
       final log = <String>[];
       await _pump(
         t,
@@ -165,10 +148,7 @@ void main() {
         ),
         size: const Size(360, 2000),
       );
-      expect(
-        find.text('قهرمان می‌بره: بستهٔ اینترنت ۳۰ گیگی + ۱٬۰۰۰ سکه'),
-        findsOneWidget,
-      );
+      expect(find.text('جایزه نفر اول: بستهٔ اینترنت ۳۰ گیگی + ۱٬۰۰۰ سکه'), findsOneWidget);
       expect(find.text('تورنمنت‌های فعال'), findsOneWidget);
       expect(find.text('تموم‌شده‌ها'), findsOneWidget);
       expect(find.text('قهرمان: نوید'), findsOneWidget);
@@ -198,18 +178,12 @@ void main() {
   group('details page at any size', () {
     for (final capacity in [4, 16, 64, 256]) {
       testWidgets('$capacity players', (t) async {
-        final repo = _repo(
-          capacity: capacity,
-          start: TournamentRegistrationStatus.registered,
-        );
+        final repo = _repo(capacity: capacity, start: TournamentRegistrationStatus.registered);
         final r = await repo.fetchRegistration('x');
         await _pump(
           t,
           TournamentRegistrationView(
-            state: TournamentRegistrationState(
-              load: TournamentLoad.loaded,
-              registration: r,
-            ),
+            state: TournamentRegistrationState(load: TournamentLoad.loaded, registration: r),
             now: () => tournamentGoldenNow,
             onBack: () {},
             onRetry: () {},
@@ -226,39 +200,22 @@ void main() {
         );
         expect(t.takeException(), isNull);
         expect(find.textContaining('صندلی'), findsNothing);
-        expect(
-          find.byKey(const ValueKey('tournament-capacity-bar')),
-          capacity > 32 ? findsOneWidget : findsNothing,
-        );
+        expect(find.byKey(const ValueKey('tournament-capacity-bar')), capacity > 32 ? findsOneWidget : findsNothing);
       });
     }
   });
 
   group('big bracket', () {
-    Future<void> open(
-      WidgetTester tester,
-      TournamentBracket b, {
-      Size size = const Size(360, 640),
-    }) async {
+    Future<void> open(WidgetTester tester, TournamentBracket b, {Size size = const Size(360, 640)}) async {
       await _pump(
         tester,
-        Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 300,
-              height: 500,
-              child: TournamentBracketViewport(bracket: b),
-            ),
-          ),
-        ),
+        Scaffold(body: Center(child: SizedBox(width: 300, height: 500, child: TournamentBracketViewport(bracket: b)))),
         size: size,
       );
     }
 
-    Rect viewer(WidgetTester t) =>
-        t.getRect(find.byKey(const ValueKey('tournament-bracket-viewer')));
-    Rect mine(WidgetTester t) =>
-        t.getRect(find.byKey(const ValueKey('tournament-my-position')));
+    Rect viewer(WidgetTester t) => t.getRect(find.byKey(const ValueKey('tournament-bracket-viewer')));
+    Rect mine(WidgetTester t) => t.getRect(find.byKey(const ValueKey('tournament-my-position')));
 
     testWidgets('opens on the player, far down a 256 draw', (t) async {
       // The mock's player is in slot 6; a spectator-sized offset is checked
@@ -287,10 +244,7 @@ void main() {
       final b = (await _repo(capacity: 256, stage: 0).fetchBracket('x'))!;
       await open(t, b);
       final before = mine(t).center;
-      await t.drag(
-        find.byKey(const ValueKey('tournament-bracket-viewer')),
-        const Offset(120, -90),
-      );
+      await t.drag(find.byKey(const ValueKey('tournament-bracket-viewer')), const Offset(120, -90));
       await t.pump();
       final after = mine(t).center;
       expect(after.dx, greaterThan(before.dx));
@@ -298,12 +252,7 @@ void main() {
     });
 
     testWidgets('a knocked-out player is shown where they went out', (t) async {
-      final b =
-          (await _repo(
-            capacity: 64,
-            stage: 3,
-            alive: false,
-          ).fetchBracket('x'))!;
+      final b = (await _repo(capacity: 64, stage: 3, alive: false).fetchBracket('x'))!;
       expect(tournamentBracketFocus(b)!.column, b.myExitRound);
       await open(t, b);
       expect(viewer(t).contains(mine(t).center), isTrue);
@@ -321,16 +270,9 @@ void main() {
   });
 
   group('bottom bar', () {
-    testWidgets('five tabs; the new-tournament dot until it is open', (
-      t,
-    ) async {
-      Widget nav(int current) => Scaffold(
-        bottomNavigationBar: ZBottomNav(
-          currentIndex: current,
-          tournamentBadge: true,
-          onTap: (_) {},
-        ),
-      );
+    testWidgets('five tabs; the new-tournament dot until it is open', (t) async {
+      Widget nav(int current) =>
+          Scaffold(bottomNavigationBar: ZBottomNav(currentIndex: current, tournamentBadge: true, onTap: (_) {}));
       await _pump(t, nav(0));
       expect(t.takeException(), isNull);
       expect(find.text('تورنمنت'), findsOneWidget);

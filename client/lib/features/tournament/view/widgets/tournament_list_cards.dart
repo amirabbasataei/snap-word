@@ -19,10 +19,7 @@ class TournamentListTitle extends StatelessWidget {
     padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10),
     child: Semantics(
       header: true,
-      child: Text(
-        text,
-        style: tournamentText(15, FontWeight.w900, context.z.ink, height: 1.3),
-      ),
+      child: Text(text, style: tournamentText(15, FontWeight.w900, context.z.ink, height: 1.3)),
     ),
   );
 }
@@ -33,11 +30,7 @@ class TournamentGuestCard extends StatelessWidget {
   final TournamentPrize? prize;
   final VoidCallback onJoin;
 
-  const TournamentGuestCard({
-    super.key,
-    required this.prize,
-    required this.onJoin,
-  });
+  const TournamentGuestCard({super.key, required this.prize, required this.onJoin});
 
   @override
   Widget build(BuildContext context) {
@@ -66,25 +59,12 @@ class TournamentGuestCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'ثبت‌نام کن و جایزه ببر',
-                      style: tournamentText(
-                        16,
-                        FontWeight.w900,
-                        z.ink,
-                        height: 1.4,
-                      ),
-                    ),
+                    Text('ثبت‌نام کن و جایزه ببر', style: tournamentText(16, FontWeight.w900, z.ink, height: 1.4)),
                     Text(
                       p == null
                           ? 'با یه نام کاربری می‌تونی توی تورنمنت‌ها بازی کنی.'
-                          : 'قهرمان می‌بره: ${tournamentPrizeLabel(p)}',
-                      style: tournamentText(
-                        12.5,
-                        FontWeight.w800,
-                        z.ink60,
-                        height: 1.5,
-                      ),
+                          : 'جایزه نفر اول: ${tournamentPrizeLabel(p)}',
+                      style: tournamentText(12.5, FontWeight.w800, z.ink60, height: 1.5),
                     ),
                   ],
                 ),
@@ -98,12 +78,7 @@ class TournamentGuestCard extends StatelessWidget {
             height: 50,
             onTap: onJoin,
             semanticLabel: 'ثبت‌نام',
-            child: tournamentButtonLabel(
-              'ثبت‌نام',
-              18,
-              z.onTeal,
-              shadow: z.tealDeep,
-            ),
+            child: tournamentButtonLabel('ثبت‌نام', 18, z.onTeal, shadow: z.tealDeep),
           ),
         ],
       ),
@@ -121,12 +96,7 @@ class TournamentListCard extends StatelessWidget {
   /// Null before the draw: there is no bracket to show.
   final VoidCallback? onBracket;
 
-  const TournamentListCard({
-    super.key,
-    required this.summary,
-    required this.onOpen,
-    required this.onBracket,
-  });
+  const TournamentListCard({super.key, required this.summary, required this.onOpen, required this.onBracket});
 
   bool get _finished => summary.status == TournamentRegistrationStatus.finished;
 
@@ -136,17 +106,9 @@ class TournamentListCard extends StatelessWidget {
     final live = summary.liveRound != null;
     final (text, fill, color) = switch (summary.status) {
       TournamentRegistrationStatus.finished => ('تموم شد', z.wash, z.ink),
-      TournamentRegistrationStatus.closed when live => (
-        'زنده',
-        z.coral,
-        zs.onCoralSm,
-      ),
+      TournamentRegistrationStatus.closed when live => ('زنده', z.coral, zs.onCoralSm),
       TournamentRegistrationStatus.closed => ('ثبت‌نام بسته', z.wash, z.ink),
-      TournamentRegistrationStatus.registered => (
-        'ثبت‌نام شدی',
-        z.teal,
-        zs.onTealSm,
-      ),
+      TournamentRegistrationStatus.registered => ('ثبت‌نام شدی', z.teal, zs.onTealSm),
       TournamentRegistrationStatus.full => ('ظرفیت پر', z.coral, zs.onCoralSm),
       _ => ('ثبت‌نام باز', z.teal, zs.onTealSm),
     };
@@ -182,17 +144,7 @@ class TournamentListCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    e.title,
-                    style: tournamentText(
-                      17,
-                      FontWeight.w900,
-                      z.ink,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
+                Expanded(child: Text(e.title, style: tournamentText(17, FontWeight.w900, z.ink, height: 1.35))),
                 const SizedBox(width: 8),
                 _chip(context),
               ],
@@ -206,24 +158,14 @@ class TournamentListCard extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  TournamentDisc(
-                    size: 36,
-                    tint: champion.tint,
-                    text: champion.initial,
-                    fontSize: 15,
-                  ),
+                  TournamentDisc(size: 36, tint: champion.tint, text: champion.initial, fontSize: 15),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'قهرمان: ${champion.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tournamentText(
-                        14.5,
-                        FontWeight.w900,
-                        z.ink,
-                        height: 1.4,
-                      ),
+                      style: tournamentText(14.5, FontWeight.w900, z.ink, height: 1.4),
                     ),
                   ),
                 ],
@@ -232,10 +174,7 @@ class TournamentListCard extends StatelessWidget {
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: z.wash,
-                borderRadius: BorderRadius.circular(14),
-              ),
+              decoration: BoxDecoration(color: z.wash, borderRadius: BorderRadius.circular(14)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -249,23 +188,13 @@ class TournamentListCard extends StatelessWidget {
                             width: 78,
                             child: Text(
                               tournamentPrizeTitle(p.tier),
-                              style: tournamentText(
-                                12,
-                                FontWeight.w900,
-                                z.ink,
-                                height: 1.5,
-                              ),
+                              style: tournamentText(12, FontWeight.w900, z.ink, height: 1.5),
                             ),
                           ),
                           Expanded(
                             child: Text(
                               tournamentPrizeLabel(p),
-                              style: tournamentText(
-                                12,
-                                FontWeight.w700,
-                                z.ink,
-                                height: 1.5,
-                              ),
+                              style: tournamentText(12, FontWeight.w700, z.ink, height: 1.5),
                             ),
                           ),
                         ],
@@ -285,12 +214,7 @@ class TournamentListCard extends StatelessWidget {
                     radius: 16,
                     onTap: onOpen,
                     semanticLabel: 'جزئیات ${e.title}',
-                    child: tournamentButtonLabel(
-                      'جزئیات',
-                      15,
-                      z.onIndigo,
-                      shadow: z.indigoDeep,
-                    ),
+                    child: tournamentButtonLabel('جزئیات', 15, z.onIndigo, shadow: z.indigoDeep),
                   ),
                 ),
                 if (onBracket != null) ...[
@@ -304,10 +228,7 @@ class TournamentListCard extends StatelessWidget {
                       highlight: false,
                       onTap: onBracket,
                       semanticLabel: 'جدول ${e.title}',
-                      child: Text(
-                        _finished ? 'جدول نهایی' : 'جدول',
-                        style: tournamentText(15, FontWeight.w900, z.ink),
-                      ),
+                      child: Text(_finished ? 'جدول نهایی' : 'جدول', style: tournamentText(15, FontWeight.w900, z.ink)),
                     ),
                   ),
                 ],

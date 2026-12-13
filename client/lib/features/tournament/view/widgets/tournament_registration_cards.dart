@@ -15,10 +15,7 @@ import 'package:wordchain/features/tournament/view/widgets/tournament_parts.dart
 class TournamentRegisteredBanner extends StatelessWidget {
   final int drawMinutesBefore;
 
-  const TournamentRegisteredBanner({
-    super.key,
-    required this.drawMinutesBefore,
-  });
+  const TournamentRegisteredBanner({super.key, required this.drawMinutesBefore});
 
   @override
   Widget build(BuildContext context) {
@@ -48,10 +45,7 @@ class TournamentRegisteredBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'ثبت‌نامت انجام شد!',
-                  style: tournamentText(15, FontWeight.w900, on, height: 1.3),
-                ),
+                Text('ثبت‌نامت انجام شد!', style: tournamentText(15, FontWeight.w900, on, height: 1.3)),
                 Text(
                   'قرعه‌کشی ${toPersianDigits(drawMinutesBefore)} دقیقه قبل از شروع انجام می‌شود',
                   style: tournamentText(12, FontWeight.w800, on, height: 1.35),
@@ -71,11 +65,7 @@ class TournamentIntroCard extends StatelessWidget {
   final TournamentRegistration registration;
   final TournamentNow now;
 
-  const TournamentIntroCard({
-    super.key,
-    required this.registration,
-    required this.now,
-  });
+  const TournamentIntroCard({super.key, required this.registration, required this.now});
 
   String _clockChip() => switch (registration.status) {
     TournamentRegistrationStatus.full => 'ظرفیت پر',
@@ -106,24 +96,11 @@ class TournamentIntroCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      e.title,
-                      style: tournamentText(
-                        21,
-                        FontWeight.w900,
-                        z.ink,
-                        height: 1.2,
-                      ),
-                    ),
+                    Text(e.title, style: tournamentText(21, FontWeight.w900, z.ink, height: 1.2)),
                     const SizedBox(height: 7),
                     Text(
-                      '${toPersianDigits(e.capacity)} نفر · ${toPersianDigits(e.roundCount)} دور · فقط یک شب',
-                      style: tournamentText(
-                        12.5,
-                        FontWeight.w700,
-                        z.ink60,
-                        height: 1.4,
-                      ),
+                      '${toPersianDigits(e.capacity)} نفر · ${toPersianDigits(e.roundCount)} دور  ',
+                      style: tournamentText(12.5, FontWeight.w700, z.ink60, height: 1.4),
                     ),
                     const SizedBox(height: 7),
                     TournamentChip(
@@ -162,9 +139,7 @@ class TournamentIntroCard extends StatelessWidget {
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.only(top: 12),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: z.wash, width: 2)),
-            ),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: z.wash, width: 2))),
             child:
                 registration.status == TournamentRegistrationStatus.finished
                     ? _ChampionRow(champion: champion)
@@ -189,12 +164,7 @@ class TournamentIntroCard extends StatelessWidget {
                             live == null
                                 ? 'دور بعد به‌زودی شروع می‌شه'
                                 : 'تورنمنت شروع شده · ${tournamentRoundLong(live)} در جریان است',
-                            style: tournamentText(
-                              13,
-                              FontWeight.w800,
-                              z.ink,
-                              height: 1.4,
-                            ),
+                            style: tournamentText(13, FontWeight.w800, z.ink, height: 1.4),
                           ),
                         ),
                       ],
@@ -205,21 +175,9 @@ class TournamentIntroCard extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                'تا شروع تورنمنت',
-                                style: tournamentText(
-                                  14.5,
-                                  FontWeight.w900,
-                                  z.ink,
-                                ),
-                              ),
+                              child: Text('تا شروع تورنمنت', style: tournamentText(14.5, FontWeight.w900, z.ink)),
                             ),
-                            TournamentChip(
-                              text: _clockChip(),
-                              fill: z.surface,
-                              color: z.ink,
-                              border: 2,
-                            ),
+                            TournamentChip(text: _clockChip(), fill: z.surface, color: z.ink, border: 2),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -240,11 +198,7 @@ class TournamentCountdownTiles extends StatelessWidget {
   final DateTime target;
   final TournamentNow now;
 
-  const TournamentCountdownTiles({
-    super.key,
-    required this.target,
-    required this.now,
-  });
+  const TournamentCountdownTiles({super.key, required this.target, required this.now});
 
   @override
   Widget build(BuildContext context) {
@@ -261,12 +215,7 @@ class TournamentCountdownTiles extends StatelessWidget {
               enabled: animate,
               builder:
                   (context, ms, child) => Transform.scale(
-                    scale: HomeLoop.keyframes(ms, 1000, const [
-                      (0, 1),
-                      (.15, 1.12),
-                      (.35, 1),
-                      (1, 1),
-                    ]),
+                    scale: HomeLoop.keyframes(ms, 1000, const [(0, 1), (.15, 1.12), (.35, 1), (1, 1)]),
                     child: child,
                   ),
               child: _tile(context, s % 60, 'ثانیه'),
@@ -297,19 +246,10 @@ class TournamentCountdownTiles extends StatelessWidget {
         children: [
           Text(
             toPersianDigits(value.toString().padLeft(2, '0')),
-            style: tournamentText(
-              32,
-              FontWeight.w900,
-              z.onIndigo,
-              height: 1,
-              tabular: true,
-            ),
+            style: tournamentText(32, FontWeight.w900, z.onIndigo, height: 1, tabular: true),
           ),
           const SizedBox(height: 2),
-          Text(
-            label,
-            style: tournamentText(12, FontWeight.w800, z.onIndigo, height: 1),
-          ),
+          Text(label, style: tournamentText(12, FontWeight.w800, z.onIndigo, height: 1)),
         ],
       ),
     );
@@ -332,12 +272,9 @@ class TournamentSeatsCard extends StatelessWidget {
     return switch (r.status) {
       TournamentRegistrationStatus.registered =>
         'شمارهٔ تو ${toPersianDigits(r.mySeat ?? 0)} است · $free جای خالی مانده',
-      TournamentRegistrationStatus.full =>
-        'اگر کسی انصراف بدهد، نفر اول لیست انتظار وارد می‌شود',
-      TournamentRegistrationStatus.closed =>
-        'تورنمنت با ${toPersianDigits(r.edition.capacity)} نفر شروع شد',
-      TournamentRegistrationStatus.finished =>
-        'تورنمنت با ${toPersianDigits(r.edition.capacity)} نفر برگزار شد',
+      TournamentRegistrationStatus.full => 'اگر کسی انصراف بدهد، نفر اول لیست انتظار وارد می‌شود',
+      TournamentRegistrationStatus.closed => 'تورنمنت با ${toPersianDigits(r.edition.capacity)} نفر شروع شد',
+      TournamentRegistrationStatus.finished => 'تورنمنت با ${toPersianDigits(r.edition.capacity)} نفر برگزار شد',
       _ => '$free جای خالی مانده · با پر شدن ظرفیت ثبت‌نام بسته می‌شود',
     };
   }
@@ -361,12 +298,7 @@ class TournamentSeatsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  'ظرفیت',
-                  style: tournamentText(16, FontWeight.w900, z.ink),
-                ),
-              ),
+              Expanded(child: Text('ظرفیت', style: tournamentText(16, FontWeight.w900, z.ink))),
               TournamentChip(
                 text:
                     full
@@ -410,17 +342,7 @@ class TournamentSeatsCard extends StatelessWidget {
             children: [
               TournamentIcons.info(z.ink60, size: 15),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _note(),
-                  style: tournamentText(
-                    12,
-                    FontWeight.w700,
-                    z.ink60,
-                    height: 1.4,
-                  ),
-                ),
-              ),
+              Expanded(child: Text(_note(), style: tournamentText(12, FontWeight.w700, z.ink60, height: 1.4))),
             ],
           ),
         ],
@@ -437,12 +359,7 @@ class _Seat extends StatelessWidget {
   /// False past the capacity: the cell of a short last row stays empty.
   final bool exists;
 
-  const _Seat({
-    required this.number,
-    required this.seat,
-    required this.mine,
-    this.exists = true,
-  });
+  const _Seat({required this.number, required this.seat, required this.mine, this.exists = true});
 
   static const size = 33.0;
 
@@ -466,10 +383,7 @@ class _Seat extends StatelessWidget {
           width: size,
           height: size,
           child: Center(
-            child: Text(
-              toPersianDigits(number),
-              style: tournamentText(11.5, FontWeight.w800, z.ink60, height: 1),
-            ),
+            child: Text(toPersianDigits(number), style: tournamentText(11.5, FontWeight.w800, z.ink60, height: 1)),
           ),
         ),
       );

@@ -69,9 +69,7 @@ class ZWaitOpponentView extends StatelessWidget {
     this.onWaitMore,
   });
 
-  bool get _late =>
-      phase == ZWaitPhase.waiting &&
-      secondsLeft <= GameConstants.roomWaitLateSeconds;
+  bool get _late => phase == ZWaitPhase.waiting && secondsLeft <= GameConstants.roomWaitLateSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -90,16 +88,10 @@ class ZWaitOpponentView extends StatelessWidget {
                   _Enter(
                     kind: _EnterKind.down,
                     delayMs: 0,
-                    child: _Header(
-                      onClose: phase == ZWaitPhase.found ? null : onCancel,
-                    ),
+                    child: _Header(onClose: phase == ZWaitPhase.found ? null : onCancel),
                   ),
                   Expanded(child: _Body(view: this)),
-                  _Enter(
-                    kind: _EnterKind.up,
-                    delayMs: 380,
-                    child: _Footer(view: this),
-                  ),
+                  _Enter(kind: _EnterKind.up, delayMs: 380, child: _Footer(view: this)),
                 ],
               ),
             ),
@@ -115,13 +107,7 @@ class ZWaitOpponentView extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// A canvas text style: Vazirmatn at [size]/[weight] with a CSS line box.
-TextStyle _t(
-  double size,
-  FontWeight weight,
-  Color color, {
-  double height = 1.2,
-  List<Shadow>? shadows,
-}) => TextStyle(
+TextStyle _t(double size, FontWeight weight, Color color, {double height = 1.2, List<Shadow>? shadows}) => TextStyle(
   fontFamily: 'Vazirmatn',
   fontSize: size,
   fontWeight: weight,
@@ -162,11 +148,7 @@ class _Enter extends StatefulWidget {
   final int delayMs;
   final Widget child;
 
-  const _Enter({
-    required this.kind,
-    required this.delayMs,
-    required this.child,
-  });
+  const _Enter({required this.kind, required this.delayMs, required this.child});
 
   @override
   State<_Enter> createState() => _EnterState();
@@ -180,10 +162,7 @@ class _EnterState extends State<_Enter> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null || homeReducedMotion(context)) return;
-    _controller = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: widget.delayMs + _ms),
-    )..forward();
+    _controller = AnimationController(vsync: this, duration: Duration(milliseconds: widget.delayMs + _ms))..forward();
   }
 
   @override
@@ -201,24 +180,15 @@ class _EnterState extends State<_Enter> with SingleTickerProviderStateMixin {
       animation: controller,
       child: widget.child,
       builder: (context, child) {
-        final p = ((controller.value * total - widget.delayMs) / _ms).clamp(
-          0.0,
-          1.0,
-        );
+        final p = ((controller.value * total - widget.delayMs) / _ms).clamp(0.0, 1.0);
         final e = _spring.transform(p);
         final opacity = e.clamp(0.0, 1.0);
         return Opacity(
           opacity: opacity,
           child: switch (widget.kind) {
             _EnterKind.pop => Transform.scale(scale: .6 + .4 * e, child: child),
-            _EnterKind.down => Transform.translate(
-              offset: Offset(0, -36 * (1 - e)),
-              child: child,
-            ),
-            _EnterKind.up => Transform.translate(
-              offset: Offset(0, 28 * (1 - e)),
-              child: child,
-            ),
+            _EnterKind.down => Transform.translate(offset: Offset(0, -36 * (1 - e)), child: child),
+            _EnterKind.up => Transform.translate(offset: Offset(0, 28 * (1 - e)), child: child),
           },
         );
       },
@@ -244,10 +214,7 @@ class _PopInState extends State<_PopIn> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null || homeReducedMotion(context)) return;
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-    )..forward();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 420))..forward();
   }
 
   @override
@@ -257,9 +224,7 @@ class _PopInState extends State<_PopIn> with SingleTickerProviderStateMixin {
   }
 
   static double scaleAt(double p) =>
-      p < .55
-          ? .7 + (1.12 - .7) * _spring.transform(p / .55)
-          : 1.12 + (1 - 1.12) * _spring.transform((p - .55) / .45);
+      p < .55 ? .7 + (1.12 - .7) * _spring.transform(p / .55) : 1.12 + (1 - 1.12) * _spring.transform((p - .55) / .45);
 
   @override
   Widget build(BuildContext context) {
@@ -268,9 +233,7 @@ class _PopInState extends State<_PopIn> with SingleTickerProviderStateMixin {
     return AnimatedBuilder(
       animation: controller,
       child: widget.child,
-      builder:
-          (context, child) =>
-              Transform.scale(scale: scaleAt(controller.value), child: child),
+      builder: (context, child) => Transform.scale(scale: scaleAt(controller.value), child: child),
     );
   }
 }
@@ -294,24 +257,13 @@ class _Header extends StatelessWidget {
       highlight: false,
       width: 44,
       height: 44,
-      child: Center(
-        child: _svg(
-          '<path d="M5 5l14 14M19 5L5 19"/>',
-          z.ink,
-          size: 18,
-          width: 3.4,
-        ),
-      ),
+      child: Center(child: _svg('<path d="M5 5l14 14M19 5L5 19"/>', z.ink, size: 18, width: 3.4)),
     );
     if (onClose != null) {
       close = Semantics(
         button: true,
         label: 'بی‌خیال',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onClose,
-          child: close,
-        ),
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onClose, child: close),
       );
     } else {
       close = ExcludeSemantics(child: close);
@@ -392,22 +344,14 @@ class _Body extends StatelessWidget {
                           // The mascot stands 14 dp into the card.
                           Padding(
                             padding: EdgeInsets.only(top: mascotHeight - 14),
-                            child: _Enter(
-                              kind: _EnterKind.pop,
-                              delayMs: 120,
-                              child: _StatusCard(view: view),
-                            ),
+                            child: _Enter(kind: _EnterKind.pop, delayMs: 120, child: _StatusCard(view: view)),
                           ),
                           Align(
                             alignment: Alignment.topCenter,
                             child: _Enter(
                               kind: _EnterKind.down,
                               delayMs: 60,
-                              child: ZMascot(
-                                mood: mood,
-                                size: mascotSize,
-                                shadow: false,
-                              ),
+                              child: ZMascot(mood: mood, size: mascotSize, shadow: false),
                             ),
                           ),
                         ],
@@ -436,20 +380,14 @@ class _StatusCard extends StatelessWidget {
     final z = context.z;
     final phase = view.phase;
     final (headline, sub) = switch (phase) {
-      ZWaitPhase.found => (
-        'حریفت اومد!',
-        'بازی تا چند لحظه‌ی دیگه شروع می‌شه.',
-      ),
+      ZWaitPhase.found => ('حریفت اومد!', 'بازی تا چند لحظه‌ی دیگه شروع می‌شه.'),
       ZWaitPhase.timeout => (
         'حریفت نیومد',
         view.canWaitMore
             ? 'شاید اینترنتش قطع شده. می‌تونی کمی دیگه صبر کنی یا بی‌خیال بشی.'
             : 'شاید اینترنتش قطع شده. بازی لغو شد و سکه‌ای از تو کم نشد.',
       ),
-      ZWaitPhase.waiting => (
-        'منتظریم حریفت بیاد تو بازی…',
-        'اگه تا آخر زمان نیاد، بازی لغو می‌شه.',
-      ),
+      ZWaitPhase.waiting => ('منتظریم حریفت بیاد تو بازی…', 'اگه  نیاد، بازی لغو می‌شه.'),
     };
     return ChunkyBox(
       fill: z.surface,
@@ -466,17 +404,9 @@ class _StatusCard extends StatelessWidget {
             liveRegion: true,
             child: Column(
               children: [
-                Text(
-                  headline,
-                  textAlign: TextAlign.center,
-                  style: _t(21, FontWeight.w900, z.ink, height: 1.35),
-                ),
+                Text(headline, textAlign: TextAlign.center, style: _t(21, FontWeight.w900, z.ink, height: 1.35)),
                 const SizedBox(height: 5),
-                Text(
-                  sub,
-                  textAlign: TextAlign.center,
-                  style: _t(13.5, FontWeight.w700, z.ink60, height: 1.65),
-                ),
+                Text(sub, textAlign: TextAlign.center, style: _t(13.5, FontWeight.w700, z.ink60, height: 1.65)),
               ],
             ),
           ),
@@ -508,9 +438,7 @@ class _Ring extends StatelessWidget {
       ZWaitPhase.waiting => view.secondsLeft / view.totalSeconds,
     };
     final center = switch (phase) {
-      ZWaitPhase.found => _PopIn(
-        child: _svg(_check, zs.tealInk, size: 64, width: 4),
-      ),
+      ZWaitPhase.found => _PopIn(child: _svg(_check, zs.tealInk, size: 64, width: 4)),
       ZWaitPhase.timeout => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -521,10 +449,7 @@ class _Ring extends StatelessWidget {
             width: 2.6,
           ),
           const SizedBox(height: 6),
-          Text(
-            'وقت تمام شد',
-            style: _t(12.5, FontWeight.w800, z.ink60, height: 1),
-          ),
+          Text('وقت تمام شد', style: _t(12.5, FontWeight.w800, z.ink60, height: 1)),
         ],
       ),
       ZWaitPhase.waiting => Column(
@@ -532,12 +457,7 @@ class _Ring extends StatelessWidget {
         children: [
           Text(
             toPersianDigits(view.secondsLeft),
-            style: _t(
-              50,
-              FontWeight.w900,
-              late ? zs.coralInk : z.ink,
-              height: 1,
-            ),
+            style: _t(50, FontWeight.w900, late ? zs.coralInk : z.ink, height: 1),
           ),
           const SizedBox(height: 3),
           Text('ثانیه', style: _t(12.5, FontWeight.w800, z.ink60, height: 1)),
@@ -546,19 +466,11 @@ class _Ring extends StatelessWidget {
     };
     return Semantics(
       label: switch (phase) {
-        ZWaitPhase.waiting =>
-          '${toPersianDigits(view.secondsLeft)} ثانیه مونده',
+        ZWaitPhase.waiting => '${toPersianDigits(view.secondsLeft)} ثانیه مونده',
         ZWaitPhase.found => 'حریف اومد',
         ZWaitPhase.timeout => 'وقت تمام شد',
       },
-      child: ExcludeSemantics(
-        child: ZCountdownRing(
-          size: 150,
-          progress: progress,
-          arc: arc,
-          child: center,
-        ),
-      ),
+      child: ExcludeSemantics(child: ZCountdownRing(size: 150, progress: progress, arc: arc, child: center)),
     );
   }
 }
@@ -577,20 +489,10 @@ class _PlayersRow extends StatelessWidget {
     final phase = view.phase;
     return Row(
       children: [
-        Expanded(
-          child: _Enter(
-            kind: _EnterKind.up,
-            delayMs: 260,
-            child: _MeCard(name: view.myName),
-          ),
-        ),
+        Expanded(child: _Enter(kind: _EnterKind.up, delayMs: 260, child: _MeCard(name: view.myName))),
         SizedBox(width: 76, height: 28, child: _Chain(phase: phase)),
         Expanded(
-          child: _Enter(
-            kind: _EnterKind.up,
-            delayMs: 320,
-            child: _OpponentCard(phase: phase, name: view.opponentName),
-          ),
+          child: _Enter(kind: _EnterKind.up, delayMs: 320, child: _OpponentCard(phase: phase, name: view.opponentName)),
         ),
       ],
     );
@@ -622,12 +524,7 @@ class _MeCard extends StatelessWidget {
               circle: true,
               width: 52,
               height: 52,
-              child: Center(
-                child: Text(
-                  avatarInitial(name),
-                  style: _t(23, FontWeight.w900, z.onIndigo, height: 1),
-                ),
-              ),
+              child: Center(child: Text(avatarInitial(name), style: _t(23, FontWeight.w900, z.onIndigo, height: 1))),
             ),
             const SizedBox(height: 5),
             Text('تو', style: _t(14.5, FontWeight.w900, z.ink)),
@@ -693,29 +590,16 @@ class _OpponentCard extends StatelessWidget {
             height: 52,
             decoration: BoxDecoration(color: z.surface, shape: BoxShape.circle),
             alignment: Alignment.center,
-            child: Text(
-              avatarInitial(displayName, fallback: 'ح'),
-              style: _t(23, FontWeight.w900, z.ink60, height: 1),
-            ),
+            child: Text(avatarInitial(displayName, fallback: 'ح'), style: _t(23, FontWeight.w900, z.ink60, height: 1)),
           ),
         ),
       );
     }
 
     final chip = switch (phase) {
-      ZWaitPhase.found => _Chip(
-        text: 'آمد',
-        fill: z.teal,
-        ink: zs.onTealSm,
-        outlined: true,
-      ),
+      ZWaitPhase.found => _Chip(text: 'آمد', fill: z.teal, ink: zs.onTealSm, outlined: true),
       ZWaitPhase.timeout => _Chip(text: 'نیومد', fill: z.surface, ink: z.ink60),
-      ZWaitPhase.waiting => _Chip(
-        text: 'در راه',
-        fill: z.surface,
-        ink: z.ink60,
-        trailing: const _Dots(),
-      ),
+      ZWaitPhase.waiting => _Chip(text: 'در راه', fill: z.surface, ink: z.ink60, trailing: const _Dots()),
     };
 
     final content = Padding(
@@ -725,12 +609,7 @@ class _OpponentCard extends StatelessWidget {
         children: [
           disc,
           const SizedBox(height: 5),
-          Text(
-            displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: _t(14.5, FontWeight.w900, z.ink),
-          ),
+          Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w900, z.ink)),
           const SizedBox(height: 5),
           chip,
         ],
@@ -740,13 +619,7 @@ class _OpponentCard extends StatelessWidget {
     return MergeSemantics(
       child:
           found
-              ? ChunkyBox(
-                fill: z.surface,
-                depth: 4,
-                radius: 18,
-                highlight: false,
-                child: content,
-              )
+              ? ChunkyBox(fill: z.surface, depth: 4, radius: 18, highlight: false, child: content)
               : CustomPaint(
                 foregroundPainter: DashedBorderPainter(
                   radius: 18,
@@ -758,15 +631,9 @@ class _OpponentCard extends StatelessWidget {
                   cssPhase: true,
                 ),
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: z.wash,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+                  decoration: BoxDecoration(color: z.wash, borderRadius: BorderRadius.circular(18)),
                   // The 3 dp the solid card's border takes.
-                  child: Padding(
-                    padding: const EdgeInsets.all(ZGame.outline),
-                    child: content,
-                  ),
+                  child: Padding(padding: const EdgeInsets.all(ZGame.outline), child: content),
                 ),
               ),
     );
@@ -800,10 +667,7 @@ class _Chip extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: outlined ? context.zs.outline : Colors.transparent,
-          width: ZGame.outlineInner,
-        ),
+        border: Border.all(color: outlined ? context.zs.outline : Colors.transparent, width: ZGame.outlineInner),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -841,12 +705,8 @@ class _Dots extends StatelessWidget {
   }
 
   /// 0 → 1 → 0 over the cycle; null (reduced motion) draws the base dot.
-  static double _lift(double ms, double delay) => HomeLoop.keyframes(
-    ms,
-    1200,
-    const [(0, 0), (.5, 1), (1, 0)],
-    delayMs: delay.round(),
-  );
+  static double _lift(double ms, double delay) =>
+      HomeLoop.keyframes(ms, 1200, const [(0, 0), (.5, 1), (1, 0)], delayMs: delay.round());
 
   static Widget _dot(Color color, double? k) {
     final v = k ?? 1.0;
@@ -855,11 +715,7 @@ class _Dots extends StatelessWidget {
       offset: Offset(0, k == null ? 0 : -3 * v),
       child: Opacity(
         opacity: opacity,
-        child: Container(
-          width: 3.5,
-          height: 3.5,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
+        child: Container(width: 3.5, height: 3.5, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
       ),
     );
   }
@@ -916,8 +772,7 @@ class _PopChain extends StatefulWidget {
   State<_PopChain> createState() => _PopChainState();
 }
 
-class _PopChainState extends State<_PopChain>
-    with SingleTickerProviderStateMixin {
+class _PopChainState extends State<_PopChain> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 420),
@@ -932,9 +787,7 @@ class _PopChainState extends State<_PopChain>
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _controller,
-    builder:
-        (context, _) =>
-            widget.builder(1, _PopInState.scaleAt(_controller.value)),
+    builder: (context, _) => widget.builder(1, _PopInState.scaleAt(_controller.value)),
   );
 }
 
@@ -961,10 +814,7 @@ class _ChainPainter extends CustomPainter {
     required this.pop,
   });
 
-  static RRect _link(double x) => RRect.fromRectAndRadius(
-    Rect.fromLTWH(x, 3, 30, 18),
-    const Radius.circular(9),
-  );
+  static RRect _link(double x) => RRect.fromRectAndRadius(Rect.fromLTWH(x, 3, 30, 18), const Radius.circular(9));
 
   void _solid(Canvas canvas, double x, Color fill) {
     final r = _link(x);
@@ -987,22 +837,13 @@ class _ChainPainter extends CustomPainter {
         Path()
           ..moveTo(r.left + 9, r.top)
           ..lineTo(r.right - 9, r.top)
-          ..arcToPoint(
-            Offset(r.right - 9, r.bottom),
-            radius: const Radius.circular(9),
-          )
+          ..arcToPoint(Offset(r.right - 9, r.bottom), radius: const Radius.circular(9))
           ..lineTo(r.left + 9, r.bottom)
-          ..arcToPoint(
-            Offset(r.left + 9, r.top),
-            radius: const Radius.circular(9),
-          );
+          ..arcToPoint(Offset(r.left + 9, r.top), radius: const Radius.circular(9));
     final dashed = Path();
     for (final m in path.computeMetrics()) {
       for (var d = 0.0; d < m.length; d += 8) {
-        dashed.addPath(
-          m.extractPath(d, math.min(d + 4, m.length)),
-          Offset.zero,
-        );
+        dashed.addPath(m.extractPath(d, math.min(d + 4, m.length)), Offset.zero);
       }
     }
     canvas.drawPath(
@@ -1077,44 +918,38 @@ class _Footer extends StatelessWidget {
     const tealReserve = 5 + ZGame.outline;
     const neutralReserve = 4 + ZGame.outline;
 
-    Widget teal({
-      required String label,
-      required Widget icon,
-      VoidCallback? onTap,
-      double size = 20,
-    }) => ChunkyPressable(
-      depth: 5,
-      onTap: onTap,
-      semanticLabel: label,
-      builder:
-          (context, depth, pressed) => ChunkyBox(
-            fill: z.teal,
-            deep: z.tealDeep,
-            depth: depth,
-            radius: 20,
-            height: 58,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                icon,
-                const SizedBox(width: 10),
-                Text(
-                  label,
-                  maxLines: 1,
-                  style: _t(
-                    size,
-                    FontWeight.w900,
-                    z.onTeal,
-                    height: 1,
-                    shadows: [
-                      Shadow(color: z.tealDeep, offset: const Offset(0, 2)),
-                    ],
-                  ),
+    Widget teal({required String label, required Widget icon, VoidCallback? onTap, double size = 20}) =>
+        ChunkyPressable(
+          depth: 5,
+          onTap: onTap,
+          semanticLabel: label,
+          builder:
+              (context, depth, pressed) => ChunkyBox(
+                fill: z.teal,
+                deep: z.tealDeep,
+                depth: depth,
+                radius: 20,
+                height: 58,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    icon,
+                    const SizedBox(width: 10),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: _t(
+                        size,
+                        FontWeight.w900,
+                        z.onTeal,
+                        height: 1,
+                        shadows: [Shadow(color: z.tealDeep, offset: const Offset(0, 2))],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-    );
+              ),
+        );
 
     Widget cancel() => ChunkyPressable(
       depth: 4,
@@ -1128,12 +963,7 @@ class _Footer extends StatelessWidget {
             radius: 18,
             highlight: false,
             height: 54,
-            child: Center(
-              child: Text(
-                'بی‌خیال',
-                style: _t(17, FontWeight.w900, z.ink, height: 1),
-              ),
-            ),
+            child: Center(child: Text('بی‌خیال', style: _t(17, FontWeight.w900, z.ink, height: 1))),
           ),
     );
 
@@ -1185,12 +1015,9 @@ class _Footer extends StatelessWidget {
         first = cancel();
     }
 
-    final tealFirst =
-        phase == ZWaitPhase.found ||
-        (phase == ZWaitPhase.timeout && view.canWaitMore);
+    final tealFirst = phase == ZWaitPhase.found || (phase == ZWaitPhase.timeout && view.canWaitMore);
     final firstReserve = tealFirst ? tealReserve : neutralReserve;
-    final lastReserve =
-        second != null || !tealFirst ? neutralReserve : tealReserve;
+    final lastReserve = second != null || !tealFirst ? neutralReserve : tealReserve;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 12, 20, 30 - lastReserve),
       child: Column(

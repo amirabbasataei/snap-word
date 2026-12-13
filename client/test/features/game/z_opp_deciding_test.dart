@@ -6,12 +6,7 @@ import 'package:wordchain/features/game/view/widgets/z_opp_deciding.dart';
 
 import '../../helpers/z_test_app.dart';
 
-Future<void> _show(
-  WidgetTester tester, {
-  required int remaining,
-  String? lossReason,
-  VoidCallback? onUnderTap,
-}) async {
+Future<void> _show(WidgetTester tester, {required int remaining, String? lossReason, VoidCallback? onUnderTap}) async {
   tester.view.physicalSize = const Size(396, 812);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -20,12 +15,7 @@ Future<void> _show(
       Material(
         child: Stack(
           children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onUnderTap,
-              ),
-            ),
+            Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onUnderTap)),
             ZOppDecidingOverlay(remaining: remaining, lossReason: lossReason),
           ],
         ),
@@ -38,8 +28,7 @@ Future<void> _show(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-Color _numberColor(WidgetTester tester, String digits) =>
-    tester.widget<Text>(find.text(digits)).style!.color!;
+Color _numberColor(WidgetTester tester, String digits) => tester.widget<Text>(find.text(digits)).style!.color!;
 
 void main() {
   setUpAll(loadVazirmatn);
@@ -55,21 +44,14 @@ void main() {
     await _show(tester, remaining: 9);
     expect(find.text('۹'), findsOneWidget);
     await tester.pumpWidget(
-      zTestApp(
-        Material(
-          child: Stack(children: const [ZOppDecidingOverlay(remaining: 8)]),
-        ),
-        reduceMotion: true,
-      ),
+      zTestApp(Material(child: Stack(children: const [ZOppDecidingOverlay(remaining: 8)])), reduceMotion: true),
     );
     await tester.pump();
     expect(find.text('۸'), findsOneWidget);
     expect(find.text('۹'), findsNothing);
   });
 
-  testWidgets('the number turns coral for the last three seconds', (
-    tester,
-  ) async {
+  testWidgets('the number turns coral for the last three seconds', (tester) async {
     await _show(tester, remaining: 4);
     final zs = tester.element(find.byType(ZOppDecidingCard)).zs;
     expect(_numberColor(tester, '۴'), isNot(zs.coralInk));
@@ -78,13 +60,11 @@ void main() {
     expect(_numberColor(tester, '۳'), zs.coralInk);
   });
 
-  testWidgets('states the real continue price, not the canvas 20', (
-    tester,
-  ) async {
+  testWidgets('states the real continue price, not the canvas 20', (tester) async {
     await _show(tester, remaining: 10);
     expect(find.text('۲۵ سکه'), findsOneWidget);
     expect(GameConstants.continueCostCoins, 25);
-    expect(find.text('اگه تا آخر زمان ادامه نده، تو می‌بری'), findsOneWidget);
+    expect(find.text('اگه  ادامه نده، تو می‌بری'), findsOneWidget);
   });
 
   testWidgets('the body names why the opponent lost', (tester) async {

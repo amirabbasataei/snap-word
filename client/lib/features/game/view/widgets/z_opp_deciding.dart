@@ -23,11 +23,7 @@ class ZOppDecidingOverlay extends StatelessWidget {
   /// Why the opponent lost (`invalid_word` | `timeout`); null → rejected word.
   final String? lossReason;
 
-  const ZOppDecidingOverlay({
-    super.key,
-    required this.remaining,
-    this.lossReason,
-  });
+  const ZOppDecidingOverlay({super.key, required this.remaining, this.lossReason});
 
   @override
   Widget build(BuildContext context) {
@@ -39,22 +35,10 @@ class ZOppDecidingOverlay extends StatelessWidget {
             child: Padding(
               // The card's solid edge is reserved below it (ZDialogCard); the
               // canvas centres the card without it, so mirror it above.
-              padding: const EdgeInsets.fromLTRB(
-                ZGame.dialogInset,
-                ZGame.dialogDepth,
-                ZGame.dialogInset,
-                0,
-              ),
+              padding: const EdgeInsets.fromLTRB(ZGame.dialogInset, ZGame.dialogDepth, ZGame.dialogInset, 0),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: ZGame.dialogMaxWidth,
-                ),
-                child: ZDropIn(
-                  child: ZOppDecidingCard(
-                    remaining: remaining,
-                    lossReason: lossReason,
-                  ),
-                ),
+                constraints: const BoxConstraints(maxWidth: ZGame.dialogMaxWidth),
+                child: ZDropIn(child: ZOppDecidingCard(remaining: remaining, lossReason: lossReason)),
               ),
             ),
           ),
@@ -81,11 +65,7 @@ class ZOppDecidingCard extends StatelessWidget {
     final timeout = lossReason == 'timeout';
     return ZDialogCard(
       semanticLabel: 'حریف داره تصمیم می‌گیره',
-      mascot: const ZMascot(
-        mood: ZMascotMood.thinking,
-        size: ZGame.dialogMascotSize,
-        shadow: false,
-      ),
+      mascot: const ZMascot(mood: ZMascotMood.thinking, size: ZGame.dialogMascotSize, shadow: false),
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
         child: Column(
@@ -94,21 +74,12 @@ class ZOppDecidingCard extends StatelessWidget {
           children: [
             const Center(child: _StatusPill()),
             const SizedBox(height: 14),
-            Center(
-              child: _CountdownRing(
-                left: left,
-                total: GameConstants.continueWindowSec,
-              ),
-            ),
+            Center(child: _CountdownRing(left: left, total: GameConstants.continueWindowSec)),
             const SizedBox(height: 14),
             Text(
               'حریف داره تصمیم می‌گیره…',
               textAlign: TextAlign.center,
-              style: ZTypography.screenTitle.copyWith(
-                fontSize: 22,
-                height: 1.3,
-                color: z.ink,
-              ),
+              style: ZTypography.screenTitle.copyWith(fontSize: 22, height: 1.3, color: z.ink),
             ),
             const SizedBox(height: 6),
             Text(
@@ -116,12 +87,7 @@ class ZOppDecidingCard extends StatelessWidget {
                   ? 'وقت حریف تموم شد. یه فرصت دیگه داره که بازی رو ادامه بده.'
                   : 'کلمهٔ حریف رد شد. یه فرصت دیگه داره که بازی رو ادامه بده.',
               textAlign: TextAlign.center,
-              style: ZTypography.body.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                height: 1.65,
-                color: z.ink60,
-              ),
+              style: ZTypography.body.copyWith(fontSize: 14, fontWeight: FontWeight.w700, height: 1.65, color: z.ink60),
             ),
             const SizedBox(height: 14),
             const _CostPanel(),
@@ -181,19 +147,10 @@ class _PulseDot extends StatelessWidget {
       enabled: !homeReducedMotion(context),
       builder:
           (context, ms, child) => Transform.scale(
-            scale: HomeLoop.keyframes(ms, 2200, const [
-              (0, 1),
-              (.2, 1.035),
-              (.4, 1),
-              (1, 1),
-            ], delayMs: 800),
+            scale: HomeLoop.keyframes(ms, 2200, const [(0, 1), (.2, 1.035), (.4, 1), (1, 1)], delayMs: 800),
             child: child,
           ),
-      child: Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      ),
+      child: Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
     );
   }
 }
@@ -231,12 +188,7 @@ class _CountdownRing extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             'ثانیه',
-            style: ZTypography.metaLabel.copyWith(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              height: 1,
-              color: z.ink60,
-            ),
+            style: ZTypography.metaLabel.copyWith(fontSize: 12, fontWeight: FontWeight.w800, height: 1, color: z.ink60),
           ),
         ],
       ),
@@ -254,10 +206,7 @@ class _CostPanel extends StatelessWidget {
     final z = context.z;
     return Container(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: z.wash,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      decoration: BoxDecoration(color: z.wash, borderRadius: BorderRadius.circular(18)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -318,7 +267,7 @@ class _WinNote extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              'اگه تا آخر زمان ادامه نده، تو می‌بری',
+              'اگه  ادامه نده، تو می‌بری',
               style: ZTypography.metaLabel.copyWith(
                 fontSize: 14,
                 fontWeight: FontWeight.w900,
