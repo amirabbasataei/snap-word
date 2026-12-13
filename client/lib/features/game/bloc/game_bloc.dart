@@ -71,13 +71,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final void Function(int delta)? _onCoinsChanged;
   int _entryFee = 0;
 
-  /// A league duel: no continue offer, a loss is final.
-  bool _league = false;
+  /// A tournament duel: no continue offer, a loss is final.
+  bool _tournament = false;
 
-  /// When a league duel's round window closes (the higher score then wins),
-  /// from the server's remaining time at `game_start`; null outside the league.
-  DateTime? _leagueEndsAt;
-  DateTime? get leagueEndsAt => _leagueEndsAt;
+  /// When a tournament duel's round window closes (the higher score then wins),
+  /// from the server's remaining time at `game_start`; null outside the tournament.
+  DateTime? _tournamentEndsAt;
+  DateTime? get tournamentEndsAt => _tournamentEndsAt;
 
   /// Coins this player paid to enter the running online match (0 for solo,
   /// vs-AI and matches against the AI fallback).
@@ -189,7 +189,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     emit(const GameLoading());
 
     _isMultiplayer = event.roomId != null;
-    _league = event.league;
+    _tournament = event.tournament;
     _myPlayerId = event.myPlayerId ?? '';
     _linkPosition = 1;
     _powerupCounts = _isGuest ? const {} : await _loadPowerupCounts();
@@ -1151,10 +1151,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final players = (gameState['players'] as List<dynamic>?) ?? [];
     final mode = gameState['mode'] as String? ?? 'classic';
     _entryFee = gameState['entry_fee'] as int? ?? 0;
-    final leagueMs = gameState['league_remaining_ms'];
-    _leagueEndsAt =
-        _league && leagueMs is int && leagueMs > 0
-            ? DateTime.now().add(Duration(milliseconds: leagueMs))
+    final tournamentMs = gameState['tournament_remaining_ms'];
+    _tournamentEndsAt =
+        _tournament && tournamentMs is int && tournamentMs > 0
+            ? DateTime.now().add(Duration(milliseconds: tournamentMs))
             : null;
     if (_entryFee > 0) _onCoinsChanged?.call(-_entryFee);
     final currentPlayer = gameState['current_turn'] as String? ?? '';
@@ -1296,7 +1296,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (playerId == _myPlayerId) {
       // My loss — show continue prompt (Classic only)
       final canContinue =
-          !_league && active.mode == 'classic' && !active.continueUsed;
+          !_tournament && active.mode == 'classic' && !active.continueUsed;
       _activeBeforeLoss = active;
       final refused = _lastWsRejection;
       _lastWsRejection = null;
@@ -1325,8 +1325,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         ),
       );
       if (canContinue) _startContinueTimer();
-    } else if (!_league) {
-      // Opponent lost — show "Opponent deciding..." overlay (never in a league
+    } else if (!_tournament) {
+      // Opponent lost — show "Opponent deciding..." overlay (never in a tournament
       // duel: the server ends it at once)
       emit(
         active.copyWith(
@@ -1498,14 +1498,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       );
       return;
     }
-    // A league duel nobody (or only one player) turned up for in time: the
-    // server already gave it to whoever was there (docs/league.md § Rules).
-    if (data['reason'] == 'league_walkover') {
+    // A tournament duel nobody (or only one player) turned up for in time: the
+    // server already gave it to whoever was there (docs/tournament.md § Rules).
+    if (data['reason'] == 'tournament_walkover') {
       final won = (data['winner'] as String? ?? '') == _myPlayerId;
       emit(
         GameError(
           won
-              ? 'حریفت سر وقت نیومد و بازی رو بردی. جدول لیگ رو ببین.'
+              ? 'حریفت سر وقت نیومد و بازی رو بردی. جدول تورنمنت رو ببین.'
               : 'وقت ورود به این بازی تموم شد و بازی به حریفت رسید.',
           title: won ? 'بازی رو بردی!' : 'بازی از دست رفت',
           positive: won,
@@ -1545,7 +1545,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }) async {
     _aiTimer?.cancel();
     final canContinue =
-        !_league && active.mode == 'classic' && !active.continueUsed;
+        !_tournament && active.mode == 'classic' && !active.continueUsed;
 
     if (canContinue) {
       emit(

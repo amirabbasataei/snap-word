@@ -9,7 +9,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/app_typography.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 
-enum _Glyph { home, board, friends, me }
+enum _Glyph { home, board, tournament, friends, me }
 
 class _ZBottomNavItem {
   final _Glyph glyph;
@@ -19,9 +19,10 @@ class _ZBottomNavItem {
 }
 
 /// The bottom dock — canvas turn 7, component `ZNav`: a floating rounded
-/// panel (3px outline, solid depth edge) holding four tabs with filled,
+/// panel (3px outline, solid depth edge) holding five tabs with filled,
 /// colourful glyphs. The selected tab is a raised chunky tile in its own
-/// accent (home indigo · board amber · friends coral · me teal).
+/// accent (home indigo · board amber · tournament indigo · friends coral ·
+/// me teal).
 ///
 /// Tab indices match `MainTab` (`core/utils/tab_refresh.dart`); in RTL the
 /// first item (home) sits at the right.
@@ -37,12 +38,18 @@ class ZBottomNav extends StatelessWidget {
   /// selected (the profile screen carries the «آپدیت» button).
   final bool profileBadge;
 
-  static const friendsIndex = 2;
-  static const profileIndex = 3;
+  /// A tournament the player has not looked at yet: a dot on its tab while it
+  /// is not selected.
+  final bool tournamentBadge;
+
+  static const tournamentIndex = 2;
+  static const friendsIndex = 3;
+  static const profileIndex = 4;
 
   static const _items = [
     _ZBottomNavItem(glyph: _Glyph.home, label: 'خانه'),
     _ZBottomNavItem(glyph: _Glyph.board, label: 'جدول'),
+    _ZBottomNavItem(glyph: _Glyph.tournament, label: 'تورنمنت'),
     _ZBottomNavItem(glyph: _Glyph.friends, label: 'دوستان'),
     _ZBottomNavItem(glyph: _Glyph.me, label: 'من'),
   ];
@@ -53,6 +60,7 @@ class ZBottomNav extends StatelessWidget {
     required this.onTap,
     this.friendsBadge = 0,
     this.profileBadge = false,
+    this.tournamentBadge = false,
   });
 
   @override
@@ -116,7 +124,9 @@ class ZBottomNav extends StatelessWidget {
                       item: _items[i],
                       selected: i == currentIndex,
                       badge: i == friendsIndex ? friendsBadge : 0,
-                      dot: i == profileIndex && profileBadge,
+                      dot:
+                          (i == profileIndex && profileBadge) ||
+                          (i == tournamentIndex && tournamentBadge),
                       onTap: () => onTap(i),
                     ),
                   ),
@@ -167,6 +177,7 @@ class _DockTabState extends State<_DockTab> {
     final (accent, accentDeep, onAccent) = switch (item.glyph) {
       _Glyph.home => (z.indigo, z.indigoDeep, z.onIndigo),
       _Glyph.board => (z.amber, z.amberDeep, z.onAmber),
+      _Glyph.tournament => (z.indigo, z.indigoDeep, z.onIndigo),
       _Glyph.friends => (z.coral, z.coralDeep, z.onCoral),
       _Glyph.me => (z.teal, z.tealDeep, z.onTeal),
     };
@@ -176,7 +187,7 @@ class _DockTabState extends State<_DockTab> {
       selected: widget.selected,
       label:
           widget.dot && !widget.selected
-              ? '${item.label}، آپدیت جدید'
+              ? '${item.label}، ${item.glyph == _Glyph.tournament ? 'تورنمنت جدید' : 'آپدیت جدید'}'
               : item.label,
       onTap: widget.onTap,
       excludeSemantics: true,
@@ -276,14 +287,19 @@ class _DockTabState extends State<_DockTab> {
                           bottom: 0,
                           height: ZGame.dockLabelHeight,
                           child: Center(
-                            child: Text(
-                              item.label,
-                              maxLines: 1,
-                              style: ZTypography.button.copyWith(
-                                fontSize: ZGame.dockLabelSize,
-                                height: 1.2,
-                                fontWeight: FontWeight.w900,
-                                color: Color.lerp(zs.onDock60, zs.onDock, t),
+                            // Five tabs on a narrow phone: a long word
+                            // shrinks instead of being cut.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                style: ZTypography.button.copyWith(
+                                  fontSize: ZGame.dockLabelSize,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color.lerp(zs.onDock60, zs.onDock, t),
+                                ),
                               ),
                             ),
                           ),
@@ -300,7 +316,13 @@ class _DockTabState extends State<_DockTab> {
                                       : 15,
                                   -4,
                                 ),
-                                child: const _Dot(),
+                                child: _Dot(
+                                  key: ValueKey(
+                                    item.glyph == _Glyph.tournament
+                                        ? 'nav-tournament-dot'
+                                        : 'nav-update-dot',
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -363,14 +385,13 @@ class _DockTabState extends State<_DockTab> {
 }
 
 class _Dot extends StatelessWidget {
-  const _Dot();
+  const _Dot({super.key});
 
   @override
   Widget build(BuildContext context) {
     final z = context.z;
     final zs = context.zs;
     return Container(
-      key: const ValueKey('nav-update-dot'),
       width: ZGame.dockBadge - 4,
       height: ZGame.dockBadge - 4,
       decoration: BoxDecoration(
@@ -445,6 +466,8 @@ class _GlyphView extends StatelessWidget {
         '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
     _Glyph.board:
         '<path d="M8.5 7h7v14h-7z"/><path d="M2 12.5h6.5V21H2z"/><path d="M15.5 10.5H22V21h-6.5z"/>',
+    _Glyph.tournament:
+        '<path d="M7 6H3.5c0 3 1.7 4.6 4.2 4.8M17 6h3.5c0 3-1.7 4.6-4.2 4.8" fill="none"/><path d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M10.3 13.8h3.4v3.4h-3.4z"/><path d="M7 21v-1.8a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2V21z"/>',
     _Glyph.friends:
         '<circle cx="17" cy="8.5" r="3"/><path d="M13 20.5c0-3.4 1.9-5.8 4.2-5.8s4.3 2.4 4.3 5.8z"/><circle cx="9" cy="8" r="3.8"/><path d="M2 21c0-4 3-6.6 7-6.6s7 2.6 7 6.6z"/>',
     _Glyph.me:

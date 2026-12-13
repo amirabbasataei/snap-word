@@ -40,9 +40,9 @@ class GameRouteArgs {
   /// the harder variants).
   final int linkPosition;
 
-  /// A «لیگ حذفی» duel (opened from the bracket): the result screen leads
+  /// A «تورنمنت» duel (opened from the bracket): the result screen leads
   /// back to the bracket instead of a rematch.
-  final bool league;
+  final String? tournamentId;
 
   const GameRouteArgs({
     required this.mode,
@@ -53,7 +53,7 @@ class GameRouteArgs {
     this.startLetter,
     this.opponentName,
     this.linkPosition = 1,
-    this.league = false,
+    this.tournamentId,
   });
 
   bool get isMultiplayer => roomId != null;
@@ -92,7 +92,7 @@ class GameScreen extends StatelessWidget {
               myPlayerId: args.myPlayerId ?? _authenticatedUserId(),
               startLetter: args.startLetter,
               linkPosition: args.linkPosition,
-              league: args.league,
+              tournament: args.tournamentId != null,
             ),
           ),
       child: GameSoundListener(child: _GameView(args: args)),
@@ -259,7 +259,7 @@ class _GameView extends StatelessWidget {
 
     // ZOver handles solo, vs-AI and true multiplayer (see its dispatch).
     if (state is GameOver) {
-      return ZOverScreen(state: state, league: args.league);
+      return ZOverScreen(state: state, tournamentId: args.tournamentId);
     }
 
     if (state is GameActive) {
@@ -322,7 +322,7 @@ class _DisconnectedBanner extends StatelessWidget {
   }
 }
 
-/// A match that could not run (cancelled room, league walkover, …): the
+/// A match that could not run (cancelled room, tournament walkover, …): the
 /// mascot-led state card on the calm sky scene, like the other no-list screens.
 class ZGameErrorView extends StatelessWidget {
   final GameError error;

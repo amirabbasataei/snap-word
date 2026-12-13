@@ -65,15 +65,15 @@ RewardFace rewardFace(RewardItem item) {
         glyph: 'ز',
         accent: ZDialogAccent.coral,
       );
-    case 'league_prize':
+    case 'tournament_prize':
       // detail = the tier: finalist | semi_finalist.
       final finalist = item.detail == 'finalist';
       return RewardFace(
-        title: 'جایزهٔ لیگ حذفی',
+        title: 'جایزهٔ تورنمنت',
         body:
             finalist
-                ? 'تو لیگ حذفی به فینال رسیدی! $coins سکه هدیه بگیر.'
-                : 'تو لیگ حذفی به نیمه‌نهایی رسیدی! $coins سکه هدیه بگیر.',
+                ? 'تو تورنمنت به فینال رسیدی! $coins سکه هدیه بگیر.'
+                : 'تو تورنمنت به نیمه‌نهایی رسیدی! $coins سکه هدیه بگیر.',
         glyph: 'ل',
         accent: ZDialogAccent.indigo,
       );

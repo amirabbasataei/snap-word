@@ -88,9 +88,9 @@ type gameStartState struct {
 	NextLetter  string         `json:"next_letter,omitempty"`
 	// EntryFee is the coins already deducted from each player (0 vs AI).
 	EntryFee int `json:"entry_fee,omitempty"`
-	// LeagueRemainingMS is the time left of a league duel's round window (the
-	// higher score wins when it ends); absent outside the league.
-	LeagueRemainingMS int64 `json:"league_remaining_ms,omitempty"`
+	// TournamentRemainingMS is the time left of a tournament duel's round window (the
+	// higher score wins when it ends); absent outside the tournament.
+	TournamentRemainingMS int64 `json:"tournament_remaining_ms,omitempty"`
 	// Avatars maps userID → premium avatar ID for players who have one.
 	Avatars map[string]string `json:"avatars,omitempty"`
 	// Premium lists the players with an active subscription (badge + taunts).
@@ -265,8 +265,8 @@ type Room struct {
 	waitTimer   *time.Timer
 	waitTimeout time.Duration
 
-	// league is set for a «لیگ حذفی» duel (see league.go); nil for every other room.
-	league *leagueRoom
+	// tournament is set for a «تورنمنت» duel (see tournament.go); nil for every other room.
+	tournament *tournamentRoom
 }
 
 func newRoom(id, mode string, hub *Hub, deps RoomDeps) *Room {
@@ -353,8 +353,8 @@ func (r *Room) Join(client *Client) error {
 	if len(r.playerOrder) >= maxPlayers {
 		return fmt.Errorf("room is full")
 	}
-	if r.league != nil && !r.league.allowed[client.userID] {
-		return fmt.Errorf("not a player of this league match")
+	if r.tournament != nil && !r.tournament.allowed[client.userID] {
+		return fmt.Errorf("not a player of this tournament match")
 	}
 
 	r.playerOrder = append(r.playerOrder, client.userID)
@@ -855,8 +855,8 @@ func (r *Room) forfeit(client *Client) {
 // hasEntryFee reports whether this match charges an entry fee: two humans and
 // a configured ledger. Matches against the AI fallback are free.
 func (r *Room) hasEntryFee() bool {
-	if r.deps.Coins == nil || config.EntryFeeCoins <= 0 || r.league != nil {
-		return false // league duels are free entry
+	if r.deps.Coins == nil || config.EntryFeeCoins <= 0 || r.tournament != nil {
+		return false // tournament duels are free entry
 	}
 	for _, pid := range r.playerOrder {
 		if pid == config.SystemAIUserID {
@@ -992,7 +992,7 @@ func (r *Room) startGame() {
 			Chain:             []string{},
 			Scores:            scoresCopy,
 			EntryFee:          r.feePaid(),
-			LeagueRemainingMS: r.league.remainingMS(),
+			TournamentRemainingMS: r.tournament.remainingMS(),
 			Premium:           premium,
 			Avatars:           avatars,
 			Ratings:           r.ratingState(),
@@ -1083,9 +1083,9 @@ func (r *Room) handleLoss(playerID, reason string) {
 		Reason:   reason,
 	}))
 
-	// If continue already used, opponent wins immediately. A league duel never
-	// offers a continue: the loss stands (docs/league.md § Rules).
-	if r.continueUsed[playerID] || r.league != nil {
+	// If continue already used, opponent wins immediately. A tournament duel never
+	// offers a continue: the loss stands (docs/tournament.md § Rules).
+	if r.continueUsed[playerID] || r.tournament != nil {
 		r.resolveGame(r.opponentOf(playerID))
 		return
 	}
@@ -1164,8 +1164,8 @@ func (r *Room) resolveGame(winnerID string) {
 // and two human players. Draws and AI-fallback rooms are unrated; cancelled
 // rooms never reach resolveGame. Must be called with r.mu held.
 func (r *Room) isRatedResult(winnerID string) bool {
-	if r.deps.Rating == nil || winnerID == "" || len(r.playerOrder) != maxPlayers || r.league != nil {
-		return false // a league duel never moves the «جام»
+	if r.deps.Rating == nil || winnerID == "" || len(r.playerOrder) != maxPlayers || r.tournament != nil {
+		return false // a tournament duel never moves the «جام»
 	}
 	for _, pid := range r.playerOrder {
 		if pid == config.SystemAIUserID {
@@ -1180,7 +1180,7 @@ func (r *Room) isRatedResult(winnerID string) bool {
 // game_over as a rating_update event), then closing the connections, then the
 // rest of the bookkeeping.
 func (r *Room) afterGame(winnerID string, rated bool, chain []string, scores map[string]int) {
-	r.reportLeagueResult(winnerID, scores)
+	r.reportTournamentResult(winnerID, scores)
 	if rated {
 		r.applyRating(winnerID, r.opponentOf(winnerID))
 	}
@@ -1321,7 +1321,7 @@ func (r *Room) finalizeToDB(winnerID string, chain []string, scores map[string]i
 				slog.Error("ws: AddXP failed", "room", r.id, "player", playerID, "error", err)
 			}
 		}
-		if r.deps.LeaderboardSvc != nil && !vsAI && r.league == nil {
+		if r.deps.LeaderboardSvc != nil && !vsAI && r.tournament == nil {
 			if err := r.deps.LeaderboardSvc.AddTotalScore(ctx, playerID, score); err != nil {
 				slog.Error("ws: AddTotalScore failed", "room", r.id, "player", playerID, "error", err)
 			}
@@ -1361,7 +1361,7 @@ func (r *Room) sendCurrentState(client *Client) {
 			Chain:             append([]string{}, r.chain...),
 			Scores:            scoresCopy,
 			NextLetter:        nextLetter,
-			LeagueRemainingMS: r.league.remainingMS(),
+			TournamentRemainingMS: r.tournament.remainingMS(),
 			Premium:           premium,
 			Avatars:           avatars,
 			Ratings:           r.ratingState(),

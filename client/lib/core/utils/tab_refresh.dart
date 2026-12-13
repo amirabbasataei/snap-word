@@ -7,8 +7,9 @@ import 'package:wordchain/core/di/injection.dart';
 abstract final class MainTab {
   static const home = 0;
   static const board = 1;
-  static const friends = 2;
-  static const profile = 3;
+  static const tournament = 2;
+  static const friends = 3;
+  static const profile = 4;
 }
 
 /// Fires the tapped tab's index on every bottom-nav tap (including a re-tap of

@@ -53,7 +53,7 @@ void main() {
                             onlineCount: suffix.isEmpty ? null : 3401,
                           ),
                           onPlay: noop,
-                          onLeague: noop,
+                          onTournament: noop,
                           onOnline: noop,
                           onDaily: noop,
                           onChest: noop,

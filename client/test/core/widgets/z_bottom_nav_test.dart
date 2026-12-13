@@ -35,10 +35,10 @@ void main() {
   testWidgets('reports tab indices in tab order', (tester) async {
     final tapped = <int>[];
     await pump(tester, onTap: tapped.add);
-    for (final label in ['جدول', 'دوستان', 'من', 'خانه']) {
+    for (final label in ['جدول', 'تورنمنت', 'دوستان', 'من', 'خانه']) {
       await tester.tap(find.text(label));
     }
-    expect(tapped, [1, 2, 3, 0]);
+    expect(tapped, [1, 2, 3, 4, 0]);
   });
 
   testWidgets('home sits at the right (RTL), me at the left', (tester) async {
@@ -76,7 +76,7 @@ void main() {
 
   testWidgets('pressed tab sinks and springs back', (tester) async {
     await pump(tester);
-    final glyph = find.byType(SvgPicture).at(3); // «من», not selected
+    final glyph = find.byType(SvgPicture).at(4); // «من», not selected
     final rest = tester.getTopLeft(glyph).dy;
     final gesture = await tester.startGesture(tester.getCenter(glyph));
     await tester.pump(const Duration(milliseconds: 200)); // press timeout
@@ -90,7 +90,7 @@ void main() {
   testWidgets('tap targets are at least 44dp', (tester) async {
     await pump(tester);
     final nav = tester.getRect(find.byType(ZBottomNav));
-    for (final label in ['خانه', 'جدول', 'دوستان', 'من']) {
+    for (final label in ['خانه', 'جدول', 'تورنمنت', 'دوستان', 'من']) {
       // The tab's tappable box is the full-height cell around its label.
       final cell = tester.getRect(
         find
@@ -109,7 +109,7 @@ void main() {
       ) async {
         await pump(
           tester,
-          index: 2,
+          index: ZBottomNav.friendsIndex,
           badge: 12,
           brightness: brightness,
           size: Size(w, 640),
@@ -117,7 +117,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await pump(
           tester,
-          index: 3,
+          index: ZBottomNav.profileIndex,
           badge: 12,
           brightness: brightness,
           size: Size(w, 640),

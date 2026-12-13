@@ -89,7 +89,7 @@ class ZVersusActiveScreen extends StatelessWidget {
           calm: true,
         ),
         below:
-            _LeagueClockChip.maybe(context) ?? _EntryFeeChip.maybe(context),
+            _TournamentClockChip.maybe(context) ?? _EntryFeeChip.maybe(context),
       ),
       body: ZVersusChain(
         state: state,
@@ -158,24 +158,24 @@ class _EntryFeeChip extends StatelessWidget {
   }
 }
 
-/// «زمان باقی‌مونده ۴:۲۰» — a league duel's round window. When it hits zero the
+/// «زمان باقی‌مونده ۴:۲۰» — a tournament duel's round window. When it hits zero the
 /// server gives the duel to the higher score and the result screen opens
-/// (a few seconds later at most: the league ticker runs every 5 s).
-class _LeagueClockChip extends StatefulWidget {
+/// (a few seconds later at most: the tournament ticker runs every 5 s).
+class _TournamentClockChip extends StatefulWidget {
   final DateTime endsAt;
 
-  const _LeagueClockChip(this.endsAt);
+  const _TournamentClockChip(this.endsAt);
 
   static Widget? maybe(BuildContext context) {
-    final ends = context.read<GameBloc>().leagueEndsAt;
-    return ends == null ? null : Center(child: _LeagueClockChip(ends));
+    final ends = context.read<GameBloc>().tournamentEndsAt;
+    return ends == null ? null : Center(child: _TournamentClockChip(ends));
   }
 
   @override
-  State<_LeagueClockChip> createState() => _LeagueClockChipState();
+  State<_TournamentClockChip> createState() => _TournamentClockChipState();
 }
 
-class _LeagueClockChipState extends State<_LeagueClockChip> {
+class _TournamentClockChipState extends State<_TournamentClockChip> {
   Timer? _timer;
 
   @override
@@ -201,7 +201,7 @@ class _LeagueClockChipState extends State<_LeagueClockChip> {
         '${toPersianDigits(secs ~/ 60)}:${toPersianDigits((secs % 60).toString().padLeft(2, '0'))}';
     final late = secs <= 60;
     return Semantics(
-      label: 'زمان باقی‌مونده از دور لیگ، $clock',
+      label: 'زمان باقی‌مونده از دور تورنمنت، $clock',
       excludeSemantics: true,
       child: ZChunkPill(
         fill: late ? z.tintCoral : z.surface,

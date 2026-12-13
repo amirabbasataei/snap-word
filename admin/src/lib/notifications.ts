@@ -25,6 +25,7 @@ export type PushState = 'granted' | 'unknown' | 'denied' | 'not_determined' | 'n
 export const ROUTE_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'فقط باز شدن برنامه' },
   { value: '/home', label: 'صفحهٔ اصلی' },
+  { value: '/tournaments', label: 'تورنمنت' },
   { value: '/daily', label: 'چالش روزانه' },
   { value: '/friends', label: 'دوستان' },
   { value: '/leaderboard', label: 'جدول امتیازات' },

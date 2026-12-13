@@ -25,6 +25,7 @@ import 'package:wordchain/core/theme/app_theme.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/features/app_update/app_update_prompter.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
+import 'package:wordchain/features/tournament/cubit/tournaments_cubit.dart';
 import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
@@ -99,6 +100,13 @@ Future<void> main() async {
   userSocket.events
       .where((e) => e.type == 'rewards_changed')
       .listen((_) => unawaited(getIt<RewardsCubit>().refresh()));
+
+  // The Tournament tab's list and its «new» dot, guests included (they have no
+  // event socket): read at start and on every return to the app.
+  unawaited(getIt<TournamentsCubit>().load());
+  AppLifecycleListener(
+    onResume: () => unawaited(getIt<TournamentsCubit>().load()),
+  );
 
   // A mandatory update blocks the game with a dialog, the notes of the
   // version just installed are shown once; neither gates the first frame.

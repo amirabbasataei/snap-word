@@ -42,7 +42,7 @@ export const NAV: NavGroup[] = [
       { to: '/matches', label: 'مسابقه‌ها', icon: Swords },
       { to: '/messages', label: 'پیام‌های بازیکنان', icon: MessagesSquare },
       { to: '/notifications', label: 'اعلان‌ها', icon: Bell },
-      { to: '/league', label: 'لیگ حذفی', icon: Crown },
+      { to: '/tournament', label: 'تورنمنت', icon: Crown },
       { to: '/releases', label: 'نسخه‌های برنامه', icon: Rocket },
     ],
   },

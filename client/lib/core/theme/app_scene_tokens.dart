@@ -62,7 +62,7 @@ class ZScene extends ThemeExtension<ZScene> {
   final Color onTealSm;
 
   /// Disabled / "not yet" control: fill and its label — `--muted`,
-  /// `--mutedInk` (the waiting button of the league bracket).
+  /// `--mutedInk` (the waiting button of the tournament bracket).
   final Color muted;
   final Color mutedInk;
 

@@ -39,6 +39,9 @@ export function eventLabel(name: string): string {
 const SCREEN_LABEL: Record<string, string> = {
   '/home': 'خانه',
   '/leaderboard': 'جدول',
+  '/tournaments': 'تورنمنت',
+  '/tournaments/detail': 'جزئیات تورنمنت',
+  '/tournaments/detail/bracket': 'جدول تورنمنت',
   '/friends': 'دوستان',
   '/profile': 'من',
   '/game': 'بازی',

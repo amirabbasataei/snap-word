@@ -347,7 +347,7 @@ const (
 
 // NotifRoutes are the deep links a push or in-app message may carry (the
 // client's go_router paths); empty means "just open the app".
-var NotifRoutes = []string{"/home", "/daily", "/friends", "/leaderboard", "/rewards", "/profile", "/messages"}
+var NotifRoutes = []string{"/home", "/tournaments", "/daily", "/friends", "/leaderboard", "/rewards", "/profile", "/messages"}
 
 // RewardClaimedRetention is how long a claimed reward stays listed on the rewards screen.
 const RewardClaimedRetention = 24 * time.Hour

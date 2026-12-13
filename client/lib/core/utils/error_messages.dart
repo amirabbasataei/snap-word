@@ -100,18 +100,18 @@ const _faByCode = <String, String>{
   'word_unknown': 'این کلمه در دیکشنری نیست',
   'word_already_reviewed': 'این کلمه قبلاً بررسی شده',
 
-  // League («لیگ حذفی»).
-  'league_not_found': 'الان لیگی در کار نیست',
+  // Tournament («تورنمنت»).
+  'tournament_not_found': 'الان تورنمنتی در کار نیست',
   'phone_not_verified': 'اول شمارهٔ موبایلت رو تأیید کن',
-  'league_full': 'ظرفیت لیگ پر شده',
-  'league_not_full': 'هنوز جای خالی هست، ثبت‌نام کن',
-  'league_closed': 'ثبت‌نام این لیگ بسته شده',
-  'league_not_registered': 'اول باید توی لیگ ثبت‌نام کنی',
-  'league_not_drawn': 'قرعه‌کشی هنوز انجام نشده',
-  'league_round_not_started': 'هنوز نوبت دور تو نشده',
-  'league_no_match': 'الان بازی‌ای برای تو نیست',
-  'league_late': 'وقت ورود به این بازی تموم شده',
-  'league_no_prize': 'جایزه‌ای برای گرفتن نداری',
+  'tournament_full': 'ظرفیت تورنمنت پر شده',
+  'tournament_not_full': 'هنوز جای خالی هست، ثبت‌نام کن',
+  'tournament_closed': 'ثبت‌نام این تورنمنت بسته شده',
+  'tournament_not_registered': 'اول باید توی تورنمنت ثبت‌نام کنی',
+  'tournament_not_drawn': 'قرعه‌کشی هنوز انجام نشده',
+  'tournament_round_not_started': 'هنوز نوبت دور تو نشده',
+  'tournament_no_match': 'الان بازی‌ای برای تو نیست',
+  'tournament_late': 'وقت ورود به این بازی تموم شده',
+  'tournament_no_prize': 'جایزه‌ای برای گرفتن نداری',
 
   // Leaderboard.
   'leaderboard_error': 'جدول امتیازها لود نشد',

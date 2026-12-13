@@ -29,8 +29,9 @@ import 'package:wordchain/features/messages/data/inbox_repository.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 import 'package:wordchain/features/rewards/data/rewards_repository.dart';
 import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart';
-import 'package:wordchain/features/league/data/league_repository.dart';
-import 'package:wordchain/features/league/data/http_league_repository.dart';
+import 'package:wordchain/features/tournament/data/tournament_repository.dart';
+import 'package:wordchain/features/tournament/data/http_tournament_repository.dart';
+import 'package:wordchain/features/tournament/cubit/tournaments_cubit.dart';
 import 'package:wordchain/features/lobby/data/lobby_repository.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
 import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
@@ -213,9 +214,16 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
     () => ProfileRepository(dio: getIt<DioClient>().dio),
   );
 
-  // League («لیگ حذفی»). MockLeagueRepository stays for widget and golden tests.
-  getIt.registerLazySingleton<LeagueRepository>(
-    () => HttpLeagueRepository(dio: getIt<DioClient>().dio),
+  // Tournament («تورنمنت»). MockTournamentRepository stays for widget and golden tests.
+  getIt.registerLazySingleton<TournamentRepository>(
+    () => HttpTournamentRepository(dio: getIt<DioClient>().dio),
+  );
+  getIt.registerLazySingleton<TournamentsCubit>(
+    () => TournamentsCubit(
+      getIt<TournamentRepository>(),
+      prefs: prefs,
+      socket: getIt<UserSocketService>(),
+    ),
   );
 
   // Daily challenge

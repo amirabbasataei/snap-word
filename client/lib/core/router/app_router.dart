@@ -21,8 +21,11 @@ import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
 import 'package:wordchain/features/home/view/home_screen.dart';
 import 'package:wordchain/features/leaderboard/view/z_board_screen.dart';
-import 'package:wordchain/features/league/view/league_bracket_screen.dart';
-import 'package:wordchain/features/league/view/league_registration_screen.dart';
+import 'package:wordchain/features/tournament/view/tournament_bracket_screen.dart';
+import 'package:wordchain/features/tournament/view/tournament_registration_screen.dart';
+import 'package:wordchain/features/tournament/cubit/tournaments_cubit.dart';
+import 'package:wordchain/features/tournament/data/tournament_routes.dart';
+import 'package:wordchain/features/tournament/view/tournaments_screen.dart';
 import 'package:wordchain/features/lobby/view/lobby_screen.dart';
 import 'package:wordchain/features/profile/view/z_profile_screen.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
@@ -147,6 +150,14 @@ GoRouter buildAppRouter() {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: TournamentRoutes.list,
+                builder: (context, state) => const TournamentsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: '/friends',
                 builder: (context, state) => const ZFriendsScreen(),
               ),
@@ -200,12 +211,16 @@ GoRouter buildAppRouter() {
       ),
       GoRoute(path: '/lobby', builder: (context, state) => const LobbyScreen()),
       GoRoute(
-        path: LeagueRegistrationScreen.route,
-        builder: (context, state) => const LeagueRegistrationScreen(),
+        path: TournamentRoutes.detailPattern,
+        builder:
+            (context, state) =>
+                TournamentRegistrationScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
-        path: LeagueBracketScreen.route,
-        builder: (context, state) => const LeagueBracketScreen(),
+        path: TournamentRoutes.bracketPattern,
+        builder:
+            (context, state) =>
+                TournamentBracketScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/daily',
@@ -233,7 +248,7 @@ class _MainShellState extends State<_MainShell> {
   @override
   void initState() {
     super.initState();
-    // The four tabs share one calm loop; a match swaps it for its own.
+    // The tabs share one calm loop; a match swaps it for its own.
     Sfx.music(MusicTrack.menu);
   }
 
@@ -254,19 +269,34 @@ class _MainShellState extends State<_MainShell> {
               bloc: getIt<AppUpdateCubit>(),
               buildWhen: (a, b) => a.updateAvailable != b.updateAvailable,
               builder:
-                  (context, update) => ZBottomNav(
-                    currentIndex: shell.currentIndex,
-                    friendsBadge: messages.count,
-                    profileBadge: update.updateAvailable,
-                    onTap: (index) {
-                      Sfx.play(Sound.tab);
-                      shell.goBranch(
-                        index,
-                        initialLocation: index == shell.currentIndex,
-                      );
-                      getIt<TabRefreshBus>().notify(index);
-                    },
-                  ),
+                  (context, update) =>
+                      BlocBuilder<TournamentsCubit, TournamentsState>(
+                        bloc: getIt<TournamentsCubit>(),
+                        buildWhen: (a, b) => a.hasNew != b.hasNew,
+                        builder: (context, tournaments) {
+                          // Looking at the tab is seeing what is listed.
+                          if (tournaments.hasNew &&
+                              shell.currentIndex == MainTab.tournament) {
+                            WidgetsBinding.instance.addPostFrameCallback(
+                              (_) => getIt<TournamentsCubit>().markSeen(),
+                            );
+                          }
+                          return ZBottomNav(
+                            currentIndex: shell.currentIndex,
+                            friendsBadge: messages.count,
+                            profileBadge: update.updateAvailable,
+                            tournamentBadge: tournaments.hasNew,
+                            onTap: (index) {
+                              Sfx.play(Sound.tab);
+                              shell.goBranch(
+                                index,
+                                initialLocation: index == shell.currentIndex,
+                              );
+                              getIt<TabRefreshBus>().notify(index);
+                            },
+                          );
+                        },
+                      ),
             ),
       ),
     );

@@ -28,8 +28,8 @@ func (s *MatchmakingService) FallbackDifficulty(ctx context.Context, userID stri
 	return s.fallbackDifficulty(ctx, userID)
 }
 
-// SetNow lets tests move the league clock.
-func (s *LeagueService) SetNow(f func() time.Time) { s.now = f }
+// SetNow lets tests move the tournament clock.
+func (s *TournamentService) SetNow(f func() time.Time) { s.now = f }
 
-// SetShuffle makes the league draw deterministic.
-func (s *LeagueService) SetShuffle(f func([]string)) { s.shuffle = f }
+// SetShuffle makes the tournament draw deterministic.
+func (s *TournamentService) SetShuffle(f func([]string)) { s.shuffle = f }

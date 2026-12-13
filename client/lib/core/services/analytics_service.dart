@@ -346,8 +346,11 @@ class RouterScreenTracker {
   void dispose() => _router.routerDelegate.removeListener(_onChange);
 }
 
-/// The screen name recorded for a route path; null for the splash intro.
+/// The screen name recorded for a route path; null for the splash intro. A
+/// tournament's id is left out, so its pages count as one screen each.
 String? screenNameForPath(String path) {
   if (path.isEmpty || path == '/splash') return null;
-  return path;
+  return path.replaceFirst(_tournamentId, '/tournaments/detail');
 }
+
+final _tournamentId = RegExp(r'^/tournaments/[^/]+(?=/|$)');

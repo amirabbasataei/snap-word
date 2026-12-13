@@ -31,6 +31,7 @@ import 'package:wordchain/features/game/view/widgets/z_over_hero.dart';
 import 'package:wordchain/features/game/view/widgets/z_over_rating.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 import 'package:wordchain/features/words/view/z_over_report_word.dart';
+import 'package:wordchain/features/tournament/data/tournament_routes.dart';
 
 const _aiLevels = {'ai_easy': 'آسان', 'ai_medium': 'متوسط', 'ai_hard': 'سخت'};
 
@@ -44,10 +45,10 @@ const _aiLevels = {'ai_easy': 'آسان', 'ai_medium': 'متوسط', 'ai_hard': 
 class ZOverScreen extends StatefulWidget {
   final GameOver state;
 
-  /// A «لیگ حذفی» duel: there is no rematch, the way on is the bracket.
-  final bool league;
+  /// A «تورنمنت» duel: there is no rematch, the way on is the bracket.
+  final String? tournamentId;
 
-  const ZOverScreen({super.key, required this.state, this.league = false});
+  const ZOverScreen({super.key, required this.state, this.tournamentId});
 
   @override
   State<ZOverScreen> createState() => _ZOverScreenState();
@@ -88,9 +89,10 @@ class _ZOverScreenState extends State<ZOverScreen> {
   /// Same opponent again for solo / vs-AI; multiplayer has no rematch, so it
   /// goes back to the lobby for a new one.
   void _playAgain(BuildContext context, GameOver s) {
-    if (widget.league) {
+    final tournamentId = widget.tournamentId;
+    if (tournamentId != null) {
       // `go`, not push: the bracket under the game would show the old round.
-      context.go('/league/bracket');
+      context.go(TournamentRoutes.bracket(tournamentId));
       return;
     }
     final type = s.opponentType;
@@ -219,8 +221,8 @@ class _ZOverScreenState extends State<ZOverScreen> {
                   )
                   : ZOverFinalActions(
                     playLabel:
-                        widget.league
-                            ? 'جدول لیگ'
+                        widget.tournamentId != null
+                            ? 'جدول تورنمنت'
                             : (isVersus ? 'حریف جدید' : 'بازی دوباره'),
                     onPlay:
                         state.isSaved ? () => _playAgain(context, state) : null,

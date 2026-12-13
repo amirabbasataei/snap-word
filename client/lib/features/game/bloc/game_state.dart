@@ -425,7 +425,7 @@ class GameError extends GameState {
   /// Heading of the error screen; null falls back to a generic one.
   final String? title;
 
-  /// The outcome is good news for this player (a league walkover win): the
+  /// The outcome is good news for this player (a tournament walkover win): the
   /// error screen shows the happy mascot instead of the sad one.
   final bool positive;
 

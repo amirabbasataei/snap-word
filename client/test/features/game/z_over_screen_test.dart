@@ -219,7 +219,7 @@ class _Harness {
     GameOver over, {
     Brightness brightness = Brightness.light,
     bool reduceMotion = false,
-    bool league = false,
+    bool tournament = false,
   }) {
     final router = GoRouter(
       routes: [
@@ -228,7 +228,10 @@ class _Harness {
           builder:
               (context, _) => BlocProvider<GameBloc>.value(
                 value: bloc,
-                child: ZOverScreen(state: over, league: league),
+                child: ZOverScreen(
+                  state: over,
+                  tournamentId: tournament ? 'ed-1' : null,
+                ),
               ),
         ),
         GoRoute(
@@ -239,9 +242,9 @@ class _Harness {
           },
         ),
         GoRoute(
-          path: '/league/bracket',
+          path: '/tournaments/ed-1/bracket',
           builder: (context, _) {
-            routes.add('/league/bracket');
+            routes.add('/tournaments/ed-1/bracket');
             return const Text('BRACKET');
           },
         ),
@@ -306,7 +309,7 @@ void main() {
     GameOver over, {
     Brightness brightness = Brightness.light,
     bool reduceMotion = false,
-    bool league = false,
+    bool tournament = false,
     double w = 396,
     double hgt = 812,
   }) async {
@@ -316,7 +319,7 @@ void main() {
         over,
         brightness: brightness,
         reduceMotion: reduceMotion,
-        league: league,
+        tournament: tournament,
       ),
     );
     await _settle(t);
@@ -683,11 +686,13 @@ void main() {
       expect(find.text('LOBBY'), findsOneWidget);
     });
 
-    testWidgets('league duel: «جدول لیگ» replaces the rematch', (t) async {
+    testWidgets('tournament duel: «جدول تورنمنت» replaces the rematch', (
+      t,
+    ) async {
       h.register();
-      await show(t, _versusLoss(), league: true);
+      await show(t, _versusLoss(), tournament: true);
       expect(find.text('حریف جدید'), findsNothing);
-      await t.tap(find.text('جدول لیگ'));
+      await t.tap(find.text('جدول تورنمنت'));
       await t.pumpAndSettle();
       expect(find.text('BRACKET'), findsOneWidget);
       expect(h.routes, isNot(contains('/lobby')));

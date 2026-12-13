@@ -7,8 +7,8 @@ import 'package:wordchain/features/home/view/widgets/home_logo.dart';
 import 'package:wordchain/core/widgets/motion.dart';
 import 'package:wordchain/features/home/view/widgets/home_progress_path.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
-import 'package:wordchain/features/league/data/home_league.dart';
-import 'package:wordchain/features/league/view/widgets/league_parts.dart';
+import 'package:wordchain/features/tournament/data/home_tournament.dart';
+import 'package:wordchain/features/tournament/view/widgets/tournament_parts.dart';
 
 /// Everything ZHome v2 shows, as plain values — the loader
 /// (`home_screen.dart`) fills it from the real providers, tests and previews
@@ -33,9 +33,9 @@ class HomeViewData {
   /// then shows a plain description instead of a number).
   final int? onlineCount;
 
-  /// The scheduled league night (canvas 21p–21r), or null for none (the
+  /// The scheduled tournament night (canvas 21p–21r), or null for none (the
   /// button stays, idle).
-  final HomeLeagueModule? league;
+  final HomeTournamentModule? tournament;
 
   const HomeViewData({
     this.coins = 0,
@@ -48,7 +48,7 @@ class HomeViewData {
     this.dailyAttempted = false,
     this.hasActiveMatch = false,
     this.onlineCount,
-    this.league,
+    this.tournament,
   });
 }
 
@@ -64,18 +64,18 @@ class HomeView extends StatelessWidget {
   final VoidCallback onLevel;
   final VoidCallback onResume;
 
-  /// The league button: the page [HomeViewData.league] points at, or a note
-  /// that no league is on.
-  final VoidCallback onLeague;
+  /// The tournament button: the page [HomeViewData.tournament] points at, or a note
+  /// that no tournament is on.
+  final VoidCallback onTournament;
 
-  /// Clock of the league countdown (a fixed one in goldens).
-  final LeagueNow leagueNow;
+  /// Clock of the tournament countdown (a fixed one in goldens).
+  final TournamentNow tournamentNow;
 
   const HomeView({
     super.key,
     required this.data,
     required this.onPlay,
-    required this.onLeague,
+    required this.onTournament,
     required this.onOnline,
     required this.onDaily,
     required this.onChest,
@@ -84,7 +84,7 @@ class HomeView extends StatelessWidget {
     required this.onSettings,
     required this.onLevel,
     required this.onResume,
-    this.leagueNow = DateTime.now,
+    this.tournamentNow = DateTime.now,
   });
 
   /// A valid chain: each word starts with the previous word's last letter.
@@ -186,9 +186,9 @@ class HomeView extends StatelessWidget {
                                     dailyDot: !data.dailyAttempted,
                                     onDaily: onDaily,
                                     onChest: onChest,
-                                    league: data.league,
-                                    onLeague: onLeague,
-                                    leagueNow: leagueNow,
+                                    tournament: data.tournament,
+                                    onTournament: onTournament,
+                                    tournamentNow: tournamentNow,
                                   ),
                                 ),
                               ),

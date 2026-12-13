@@ -68,7 +68,7 @@ void main() {
                 dailyDot: true,
                 onDaily: noop,
                 onChest: noop,
-                onLeague: noop,
+                onTournament: noop,
               ),
               // The ribbon's live Iran-midnight countdown is the only moving
               // part; cover it so the golden is stable.

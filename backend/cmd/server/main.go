@@ -166,9 +166,10 @@ func main() {
 	settingsSvc := service.NewSettingsService(repository.NewSettingsRepository(db), auditSvc, kavenegarClient.Configured)
 	authSvc.WithSettings(settingsSvc)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsSvc)
-	leagueSvc := service.NewLeagueService(repository.NewLeagueRepository(db), userRepo, hub, notifSvc, auditSvc)
-	leagueSvc.SetNotifier(userHub)
-	leagueHandler := handler.NewLeagueHandler(leagueSvc, authSvc)
+	tournamentSvc := service.NewTournamentService(repository.NewTournamentRepository(db), userRepo, hub, notifSvc, auditSvc)
+	tournamentSvc.SetNotifier(userHub)
+	tournamentSvc.SetBroadcaster(userHub)
+	tournamentHandler := handler.NewTournamentHandler(tournamentSvc, authSvc)
 	appVersionHandler := handler.NewAppVersionHandler(service.NewAppVersionService(repository.NewAppReleaseRepository(db), auditSvc))
 	catalogHandler := handler.NewCatalogHandler(catalogSvc, auditSvc)
 	adminAuthHandler := handler.NewAdminAuthHandler(adminAuthSvc, auditSvc, cfg.AdminAPIKey)
@@ -218,7 +219,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go sched.Start(ctx)
-	go leagueSvc.Run(ctx)
+	go tournamentSvc.Run(ctx)
 
 	api := router.Group("/api/v1")
 
@@ -245,11 +246,12 @@ func main() {
 
 	// Update check (public: guests are asked to update too).
 	api.GET("/app/version", appVersionHandler.Check)
-	// League: the edition and the bracket are public (a guest sees them, a
+	// Tournament: the edition and the bracket are public (a guest sees them, a
 	// Bearer token adds the caller's own place); everything that changes
 	// something is under `protected` below.
-	api.GET("/league", leagueHandler.Registration)
-	api.GET("/league/bracket", leagueHandler.Bracket)
+	api.GET("/tournaments", tournamentHandler.Overview)
+	api.GET("/tournaments/:id", tournamentHandler.Registration)
+	api.GET("/tournaments/:id/bracket", tournamentHandler.Bracket)
 
 	// Product analytics ingest: public so guests are tracked; a Bearer token
 	// only fills user_id server-side.
@@ -293,8 +295,8 @@ func main() {
 	admin.POST("/notifications/preview", adminNotifHandler.Preview)
 	admin.GET("/settings/otp", adminSettingsHandler.OTP)
 	admin.GET("/app-releases", appVersionHandler.AdminList)
-	admin.GET("/league/editions", leagueHandler.AdminList)
-	admin.GET("/league/editions/:id", leagueHandler.AdminGet)
+	admin.GET("/tournaments", tournamentHandler.AdminList)
+	admin.GET("/tournaments/:id", tournamentHandler.AdminGet)
 	admin.GET("/taunts", adminContentHandler.Taunts)
 	admin.GET("/avatars", adminContentHandler.Avatars)
 	admin.GET("/avatars/:id/usage", adminContentHandler.AvatarUsage)
@@ -319,10 +321,10 @@ func main() {
 	operator.POST("/users/:id/avatar/clear", adminUsersHandler.ClearAvatar)
 	operator.POST("/users/:id/ban", adminUsersHandler.Ban)
 	operator.POST("/users/:id/unban", adminUsersHandler.Unban)
-	operator.POST("/league/editions", leagueHandler.AdminCreate)
-	operator.PUT("/league/editions/:id", leagueHandler.AdminUpdate)
-	operator.POST("/league/editions/:id/cancel", leagueHandler.AdminCancel)
-	operator.POST("/league/editions/:id/prizes/:userId/paid", leagueHandler.AdminMarkPaid)
+	operator.POST("/tournaments", tournamentHandler.AdminCreate)
+	operator.PUT("/tournaments/:id", tournamentHandler.AdminUpdate)
+	operator.POST("/tournaments/:id/cancel", tournamentHandler.AdminCancel)
+	operator.POST("/tournaments/:id/prizes/:userId/paid", tournamentHandler.AdminMarkPaid)
 	operator.POST("/app-releases", appVersionHandler.AdminCreate)
 	operator.PUT("/app-releases/:build", appVersionHandler.AdminUpdate)
 	operator.DELETE("/app-releases/:build", appVersionHandler.AdminDelete)
@@ -366,14 +368,14 @@ func main() {
 	protected.POST("/friends/respond", friendHandler.RespondToRequest)
 	protected.DELETE("/friends/:friendId", friendHandler.RemoveFriend)
 
-	// League («لیگ حذفی»)
-	protected.POST("/league/register", leagueHandler.Register)
-	protected.DELETE("/league/register", leagueHandler.Cancel)
-	protected.POST("/league/waiting", leagueHandler.JoinWaiting)
-	protected.DELETE("/league/waiting", leagueHandler.LeaveWaiting)
-	protected.PUT("/league/reminder", leagueHandler.Reminder)
-	protected.POST("/league/match/join", leagueHandler.JoinMatch)
-	protected.POST("/league/prize/claim", leagueHandler.ClaimPrize)
+	// Tournament («تورنمنت»)
+	protected.POST("/tournaments/:id/register", tournamentHandler.Register)
+	protected.DELETE("/tournaments/:id/register", tournamentHandler.Cancel)
+	protected.POST("/tournaments/:id/waiting", tournamentHandler.JoinWaiting)
+	protected.DELETE("/tournaments/:id/waiting", tournamentHandler.LeaveWaiting)
+	protected.PUT("/tournaments/:id/reminder", tournamentHandler.Reminder)
+	protected.POST("/tournaments/:id/match/join", tournamentHandler.JoinMatch)
+	protected.POST("/tournaments/:id/prize/claim", tournamentHandler.ClaimPrize)
 
 	// Friend challenges
 	protected.POST("/challenges", challengeHandler.Create)

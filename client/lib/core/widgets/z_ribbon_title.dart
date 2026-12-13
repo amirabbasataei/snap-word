@@ -24,7 +24,7 @@ class ZRibbonTitle extends StatelessWidget {
   final bool expand;
 
   /// Space between the plate's edge and its text. Null keeps the default
-  /// (18 when [expand], 24 when hugging); the league pages draw 22.
+  /// (18 when [expand], 24 when hugging); the tournament pages draw 22.
   final double? horizontalPadding;
 
   const ZRibbonTitle(
