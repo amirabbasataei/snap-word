@@ -867,6 +867,37 @@ func (r *TournamentRepository) UnsettledPrizes(ctx context.Context) ([]Tournamen
 	return out, rows.Err()
 }
 
+// TournamentBadge is one «تورنمنت» badge a player holds.
+type TournamentBadge struct {
+	EditionID string
+	Title     string
+	Tier      string
+	EarnedAt  time.Time
+}
+
+// Badges lists the player's badges, newest first. Claiming the prize does not
+// matter: a badge is earned the moment the final is decided.
+func (r *TournamentRepository) Badges(ctx context.Context, userID string) ([]TournamentBadge, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT p.edition_id::text, e.title, p.tier, COALESCE(e.finished_at, e.starts_at)
+		FROM tournament_prizes p JOIN tournament_editions e ON e.id = p.edition_id
+		WHERE p.user_id=$1 AND p.badge
+		ORDER BY COALESCE(e.finished_at, e.starts_at) DESC, p.edition_id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("TournamentRepository.Badges: %w", err)
+	}
+	defer rows.Close()
+	var out []TournamentBadge
+	for rows.Next() {
+		var b TournamentBadge
+		if err := rows.Scan(&b.EditionID, &b.Title, &b.Tier, &b.EarnedAt); err != nil {
+			return nil, fmt.Errorf("scan tournament badge: %w", err)
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
 // SettlePrize marks a prize as handled by the reward inbox.
 func (r *TournamentRepository) SettlePrize(ctx context.Context, editionID, userID string) error {
 	_, err := r.db.ExecContext(ctx,

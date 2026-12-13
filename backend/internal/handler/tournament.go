@@ -89,6 +89,13 @@ func (h *TournamentHandler) fail(c *gin.Context, err error) {
 
 func uid(c *gin.Context) string { return c.GetString(middleware.ContextKeyUserID) }
 
+// Badges handles GET /api/v1/profile/badges (protected): the caller's
+// tournament badges.
+func (h *TournamentHandler) Badges(c *gin.Context) {
+	v, err := h.svc.Badges(c.Request.Context(), uid(c))
+	h.data(c, v, v == nil, err)
+}
+
 // Overview handles GET /api/v1/tournaments (public): the active and finished
 // tournaments of the Tournament tab.
 func (h *TournamentHandler) Overview(c *gin.Context) {

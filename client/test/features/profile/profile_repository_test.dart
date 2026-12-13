@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
+import 'package:wordchain/features/tournament/data/tournament_models.dart';
 
 /// Answers each path with a canned status + body.
 class _Adapter implements HttpClientAdapter {
@@ -125,6 +126,36 @@ void main() {
         }).fetchPerks();
     expect(perks.isPremium, isFalse);
     expect(perks.avatarId, isNull);
+  });
+
+  test('badges are parsed; an unknown tier is left out', () async {
+    final badges =
+        await _repo({
+          '/profile/badges': (
+            200,
+            {
+              'data': {
+                'badges': [
+                  {
+                    'edition_id': 'e1',
+                    'title': 'جام مهر',
+                    'tier': 'semi_finalist',
+                    'earned_at': '2026-11-03T12:00:00Z',
+                  },
+                  {'edition_id': 'e2', 'title': 'x', 'tier': 'quarter'},
+                ],
+              },
+            },
+          ),
+        }).fetchBadges();
+    expect(badges, [
+      TournamentBadge(
+        editionId: 'e1',
+        title: 'جام مهر',
+        tier: TournamentPrizeTier.semiFinalist,
+        earnedAt: DateTime.utc(2026, 11, 3, 12),
+      ),
+    ]);
   });
 
   test('a free player picking an avatar gets the Persian refusal', () async {

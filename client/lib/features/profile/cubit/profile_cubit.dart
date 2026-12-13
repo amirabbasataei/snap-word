@@ -106,6 +106,14 @@ class ProfileCubit extends Cubit<ProfileState> {
       perks = await _repo.fetchPerks();
     } catch (_) {}
 
+    // Badges are decoration too. A failed reload keeps the ones on screen.
+    final previous = state;
+    var badges =
+        previous is ProfileLoaded ? previous.badges : const <TournamentBadge>[];
+    try {
+      badges = await _repo.fetchBadges();
+    } catch (_) {}
+
     emit(
       ProfileLoaded(
         stats: ProfileStats(
@@ -129,6 +137,7 @@ class ProfileCubit extends Cubit<ProfileState> {
         powerups: powerups,
         isGuest: false,
         perks: perks,
+        badges: badges,
       ),
     );
   }

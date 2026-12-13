@@ -479,6 +479,40 @@ func TestTournamentProgressionAndPrizes(t *testing.T) {
 	}
 }
 
+func TestTournamentBadges(t *testing.T) {
+	e := newTournamentEnv(t)
+	ctx := context.Background()
+	ids := e.drawn(t)
+
+	// Nothing before the final is decided; the list is empty, never null.
+	v, err := e.svc.Badges(ctx, ids[0])
+	if err != nil || v.Badges == nil || len(v.Badges) != 0 {
+		t.Fatalf("before the night: %+v %v", v, err)
+	}
+	for round := 0; round < 4; round++ {
+		e.playRound(t, round)
+	}
+
+	// The champion and both semi-finalists hold one, without claiming anything.
+	// The finalist's prize carries no badge.
+	tiers := map[string]int{}
+	for _, id := range ids {
+		v, err := e.svc.Badges(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range v.Badges {
+			if b.EditionID != e.ed || b.Title != "تورنمنت تست" || b.EarnedAt.IsZero() {
+				t.Fatalf("badge: %+v", b)
+			}
+			tiers[b.Tier]++
+		}
+	}
+	if len(tiers) != 2 || tiers[repository.TournamentTierChampion] != 1 || tiers[repository.TournamentTierSemi] != 2 {
+		t.Fatalf("badges per tier: %v", tiers)
+	}
+}
+
 // ---- joining a match, no-shows, window end ----
 
 func TestTournamentJoinMyMatch(t *testing.T) {

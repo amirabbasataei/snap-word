@@ -351,6 +351,7 @@ func main() {
 	protected.GET("/profile/stats", gameHandler.GetStats)
 	protected.PATCH("/profile/username", authHandler.UpdateUsername)
 	protected.GET("/profile/perks", perksHandler.Get)
+	protected.GET("/profile/badges", tournamentHandler.Badges)
 	protected.PATCH("/profile/avatar", perksHandler.SetAvatar)
 	protected.GET("/powerup/inventory", powerupHandler.GetInventory)
 	protected.POST("/powerup/use", powerupHandler.Use)

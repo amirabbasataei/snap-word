@@ -39,6 +39,7 @@ import 'package:wordchain/features/profile/view/widgets/profile_header.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_parts.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_settings.dart';
 import 'package:wordchain/features/profile/view/z_profile_screen.dart';
+import 'package:wordchain/features/tournament/data/tournament_models.dart';
 
 import '../../helpers/contrast.dart';
 import '../../helpers/z_test_app.dart';
@@ -144,6 +145,10 @@ class _FakeRepo extends Fake implements ProfileRepository {
   int statsFetches = 0;
   int inventoryFetches = 0;
   final avatarsSet = <String>[];
+  List<TournamentBadge> badges = const [];
+
+  @override
+  Future<List<TournamentBadge>> fetchBadges() async => badges;
 
   @override
   Future<ProfileStats> fetchStats() async {
@@ -540,7 +545,6 @@ void main() {
       await open(tester);
       await scrollTo(tester, find.text('خروج از حساب'));
       for (final omitted in [
-        'نشان‌ها',
         'برد آنلاین',
         'کلمهٔ درست',
         'کلمهٔ یکتا ساختی',
@@ -603,6 +607,70 @@ void main() {
       final disc = tester.widget<ZDiscAvatar>(find.byType(ZDiscAvatar));
       expect(disc.letter, 'آ');
       expect(disc.avatarId, isNull);
+    });
+  });
+
+  group('tournament badges', () {
+    TournamentBadge badge(String title, TournamentPrizeTier tier) =>
+        TournamentBadge(
+          editionId: title,
+          title: title,
+          tier: tier,
+          earnedAt: DateTime.utc(2026, 11, 3, 12),
+        );
+
+    testWidgets('no badge: no row', (tester) async {
+      await open(tester);
+      expect(find.text('قهرمان'), findsNothing);
+      expect(find.text('نیمه‌نهایی'), findsNothing);
+    });
+
+    testWidgets('one medal per tier, under the name, with a count', (
+      tester,
+    ) async {
+      h.repo.badges = [
+        badge('جام پاییز', TournamentPrizeTier.semiFinalist),
+        badge('جام مهر', TournamentPrizeTier.champion),
+        badge('جام آبان', TournamentPrizeTier.semiFinalist),
+      ];
+      await open(tester);
+      final champion = find.text('قهرمان');
+      final semi = find.text('نیمه‌نهایی ×۲');
+      expect(champion, findsOneWidget);
+      expect(semi, findsOneWidget);
+      // Above the level bar, i.e. at the top of the page.
+      expect(
+        tester.getTopLeft(champion).dy,
+        greaterThan(tester.getBottomLeft(find.text('آرش')).dy),
+      );
+      expect(
+        tester.getBottomLeft(champion).dy,
+        lessThan(tester.getTopLeft(find.text('جام تو')).dy),
+      );
+    });
+
+    testWidgets('a tap lists the tournaments', (tester) async {
+      h.repo.badges = [badge('جام مهر', TournamentPrizeTier.champion)];
+      await open(tester);
+      expect(find.text('جام مهر'), findsNothing);
+      await tester.tap(find.text('قهرمان'));
+      await _settle(tester);
+      expect(find.text('جام مهر'), findsOneWidget);
+      expect(find.text('قهرمان · ۱۲ آبان ۱۴۰۵'), findsOneWidget);
+      await tester.tap(find.text('باشه'));
+      await _settle(tester);
+      expect(find.text('جام مهر'), findsNothing);
+    });
+
+    testWidgets('all three tiers fit a 320 phone with large text', (
+      tester,
+    ) async {
+      h.repo.badges = [
+        for (final tier in TournamentPrizeTier.values)
+          for (var i = 0; i < 12; i++) badge('${tier.name} $i', tier),
+      ];
+      await open(tester, w: 320, hgt: 568, textScale: 2);
+      expect(tester.takeException(), isNull);
     });
   });
 

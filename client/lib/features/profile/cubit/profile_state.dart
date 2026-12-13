@@ -21,11 +21,15 @@ class ProfileLoaded extends ProfileState {
   final bool isGuest;
   final PremiumPerks perks;
 
+  /// Tournament badges, newest first.
+  final List<TournamentBadge> badges;
+
   const ProfileLoaded({
     required this.stats,
     required this.powerups,
     required this.isGuest,
     this.perks = PremiumPerks.none,
+    this.badges = const [],
   });
 
   ProfileLoaded copyWith({PremiumPerks? perks}) => ProfileLoaded(
@@ -33,6 +37,7 @@ class ProfileLoaded extends ProfileState {
     powerups: powerups,
     isGuest: isGuest,
     perks: perks ?? this.perks,
+    badges: badges,
   );
 
   @override
@@ -43,6 +48,7 @@ class ProfileLoaded extends ProfileState {
     perks.isPremium,
     perks.premiumUntil,
     perks.avatarId,
+    badges,
   ];
 }
 

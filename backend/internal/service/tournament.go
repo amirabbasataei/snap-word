@@ -284,6 +284,34 @@ type TournamentBracketView struct {
 	PrizeClaimed  bool                   `json:"prize_claimed"`
 }
 
+type TournamentBadgeView struct {
+	EditionID string    `json:"edition_id"`
+	Title     string    `json:"title"`
+	Tier      string    `json:"tier"`
+	EarnedAt  time.Time `json:"earned_at"`
+}
+
+// TournamentBadgesView is what GET /profile/badges returns.
+type TournamentBadgesView struct {
+	Badges []TournamentBadgeView `json:"badges"`
+}
+
+// Badges returns the «تورنمنت» badges the player has earned, newest first.
+func (s *TournamentService) Badges(ctx context.Context, userID string) (*TournamentBadgesView, error) {
+	badges, err := s.repo.Badges(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	// Never nil: the JSON field is an array even with nothing to show.
+	out := &TournamentBadgesView{Badges: make([]TournamentBadgeView, 0, len(badges))}
+	for _, b := range badges {
+		out.Badges = append(out.Badges, TournamentBadgeView{
+			EditionID: b.EditionID, Title: b.Title, Tier: b.Tier, EarnedAt: b.EarnedAt,
+		})
+	}
+	return out, nil
+}
+
 func tintFor(id string) string {
 	sum := 0
 	for i := 0; i < len(id); i++ {

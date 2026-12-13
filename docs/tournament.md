@@ -24,6 +24,17 @@ for 16 players: pages 21a–21e details, 21g–21k bracket). The **Tournament ta
   «یک‌چهارم نهایی», «نیمه‌نهایی», «فینال» (`tournamentRoundName` in Go, `tournamentRoundShort/Long`
   in Dart, `roundLabel` in the panel; keep them in step).
 
+## Badges on the profile
+- A badge is a `tournament_prizes` row with `badge = true`: always the champion, the semi-finalists
+  when the edition's `prize_semi_badge` is on, **never the finalist**. It is held from the moment the
+  final is decided, claimed or not.
+- `GET /api/v1/profile/badges` (auth) → `{badges: [{edition_id, title, tier, earned_at}]}`, newest
+  first.
+- App: `ProfileBadgesRow` (`features/profile/view/widgets/profile_badges_row.dart`) under the name at
+  the top of ZProfile — one medal per tier with «×N», a tap lists the tournaments. Nothing is drawn
+  without a badge, for guests, or against a server without the route. Only your own profile shows
+  them.
+
 ## API (`/api/v1`)
 - Public (guests too; an expired Bearer token answers `401`, not guest):
   `GET /tournaments` → `{active[], completed[] (latest 20)}`, each

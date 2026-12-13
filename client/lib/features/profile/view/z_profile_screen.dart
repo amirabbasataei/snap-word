@@ -34,6 +34,7 @@ import 'package:wordchain/features/words/view/suggest_word_dialog.dart';
 import 'package:wordchain/features/profile/cubit/profile_cubit.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/profile/view/widgets/logout_without_phone_dialog.dart';
+import 'package:wordchain/features/profile/view/widgets/profile_badges_row.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_header.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_invite_card.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_premium_card.dart';
@@ -46,13 +47,12 @@ import 'package:wordchain/features/profile/view/widgets/profile_xp_bar.dart';
 import 'package:wordchain/core/services/analytics_service.dart';
 
 /// «پروفایل» — the profile tab, "A · mascot-led" (canvas `ZProfileA`): sky
-/// scene, the player's disc in an XP ring, level bar, stat tiles, the invite
-/// card and the settings controls.
+/// scene, the player's disc in an XP ring, the tournament badges, level bar,
+/// stat tiles, the invite card and the settings controls.
 ///
 /// Omitted because nothing backs them (see REDESIGN_PLAN.md § ZProfile): the
-/// badges row, the join date, «برد آنلاین», accuracy % and unique-word count,
-/// the invite counter / chest progress and the cosmetic sound / reminder
-/// toggles. The canvas's gear has no screen behind it, so the coin balance
+/// join date, «برد آنلاین», accuracy % and unique-word count, the invite
+/// counter / chest progress and the cosmetic sound / reminder toggles. The canvas's gear has no screen behind it, so the coin balance
 /// takes that corner.
 class ZProfileScreen extends StatelessWidget {
   const ZProfileScreen({super.key});
@@ -299,6 +299,7 @@ class _LoadedView extends StatelessWidget {
                   ),
               onEdit: () => showEditUsernameDialog(context),
             ),
+            ProfileBadgesRow(badges: state.badges),
             BlocBuilder<AppUpdateCubit, AppUpdateState>(
               bloc: getIt<AppUpdateCubit>(),
               builder: (context, update) {

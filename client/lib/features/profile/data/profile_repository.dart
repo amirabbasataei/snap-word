@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:equatable/equatable.dart';
 import 'package:wordchain/core/network/api_endpoints.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
+import 'package:wordchain/features/tournament/data/tournament_models.dart';
 
 class ProfileException implements Exception {
   final String message;
@@ -126,6 +128,43 @@ class PremiumPerks {
   );
 }
 
+/// A «تورنمنت» badge the player has earned (`GET /profile/badges`).
+class TournamentBadge extends Equatable {
+  final String editionId;
+
+  /// The edition's name.
+  final String title;
+  final TournamentPrizeTier tier;
+  final DateTime? earnedAt;
+
+  const TournamentBadge({
+    required this.editionId,
+    required this.title,
+    required this.tier,
+    this.earnedAt,
+  });
+
+  /// Null for a tier this build does not know: it must not pose as another one.
+  static TournamentBadge? tryParse(Map<String, dynamic> json) {
+    final tier = switch (json['tier']) {
+      'champion' => TournamentPrizeTier.champion,
+      'finalist' => TournamentPrizeTier.finalist,
+      'semi_finalist' => TournamentPrizeTier.semiFinalist,
+      _ => null,
+    };
+    if (tier == null) return null;
+    return TournamentBadge(
+      editionId: json['edition_id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      tier: tier,
+      earnedAt: DateTime.tryParse(json['earned_at'] as String? ?? ''),
+    );
+  }
+
+  @override
+  List<Object?> get props => [editionId, title, tier, earnedAt];
+}
+
 class ProfileRepository {
   final Dio _dio;
 
@@ -165,6 +204,22 @@ class ProfileRepository {
       return PremiumPerks.fromJson(
         response.data['data'] as Map<String, dynamic>,
       );
+    } on DioException catch (e) {
+      throw ProfileException(
+        apiErrorMessage(e, fallback: loadProfileFailedMessage),
+      );
+    }
+  }
+
+  Future<List<TournamentBadge>> fetchBadges() async {
+    try {
+      final response = await _dio.get(ApiEndpoints.profileBadges);
+      final data = response.data['data'] as Map<String, dynamic>?;
+      final list = (data?['badges'] as List<dynamic>?) ?? [];
+      return list
+          .map((e) => TournamentBadge.tryParse(e as Map<String, dynamic>))
+          .whereType<TournamentBadge>()
+          .toList();
     } on DioException catch (e) {
       throw ProfileException(
         apiErrorMessage(e, fallback: loadProfileFailedMessage),

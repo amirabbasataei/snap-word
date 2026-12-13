@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/database/app_database.dart';
 import 'package:wordchain/features/profile/cubit/profile_cubit.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
+import 'package:wordchain/features/tournament/data/tournament_models.dart';
 
 const _remote = ProfileStats(
   totalMatches: 40,
@@ -41,6 +42,15 @@ class _Repo extends Fake implements ProfileRepository {
   Future<PremiumPerks> fetchPerks() async {
     if (perksError != null) throw perksError!;
     return perks;
+  }
+
+  Object? badgesError;
+  List<TournamentBadge> badges = const [];
+
+  @override
+  Future<List<TournamentBadge>> fetchBadges() async {
+    if (badgesError != null) throw badgesError!;
+    return badges;
   }
 
   @override
@@ -196,6 +206,32 @@ void main() {
         expect(cubit.state, isA<ProfileError>());
       },
     );
+  });
+
+  group('badges', () {
+    const cup = TournamentBadge(
+      editionId: 'e1',
+      title: 'جام مهر',
+      tier: TournamentPrizeTier.champion,
+    );
+
+    test('come with the profile; a failed reload keeps them', () async {
+      repo.badges = const [cup];
+      final cubit = make();
+      await cubit.load();
+      expect((cubit.state as ProfileLoaded).badges, [cup]);
+
+      repo.badgesError = const ProfileException('x');
+      await cubit.load(silent: true);
+      expect((cubit.state as ProfileLoaded).badges, [cup]);
+    });
+
+    test('a failed lookup does not break the profile', () async {
+      repo.badgesError = const ProfileException('x');
+      final cubit = make();
+      await cubit.load();
+      expect((cubit.state as ProfileLoaded).badges, isEmpty);
+    });
   });
 
   group('setAvatar', () {
