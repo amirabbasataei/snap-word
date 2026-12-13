@@ -80,6 +80,13 @@ cancel|data_paid` (older rows say `league.*`).
 - Local test night: `scripts/seed/tournament.py create --start-in 3 --round-minutes 5
   --no-show-minutes 1 --draw-minutes-before 1 --capacity 16`, then `seed` and `bots`.
 
+- **Looking at a big bracket (local DB only):**
+  `bash scripts/seed/tournament_fill.sh --me <username> [--played K] [--start-in N]` fills the newest
+  undrawn edition with `bot_NNN` accounts by SQL and moves its draw to now (seconds, any size;
+  `--played 8` finishes a 256 draw). Bots never join a duel, so the lower seat number wins: with
+  `--me` on a fresh edition you have seat 1 and win every walkover. Use `tournament.py` instead when
+  the real register/duel paths are what you are testing.
+
 ## Not done / not verified
 - **Not verified on a device** (touch panning and zoom feel, performance of a 256 bracket on a low-end
   phone, the dot) and **not deployed to prod**.
