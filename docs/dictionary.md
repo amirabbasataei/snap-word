@@ -12,4 +12,6 @@
 
 **2026-11-04 two-letter pass (−42 / +21 words):** lowering the minimum length to 2 exposed the 218 two-letter entries that came along unreviewed in the original 17k list (they could never be played under the ≥3 rule). Removed 42 non-words/abbreviations/archaisms (آک اب ار ام بث بخ بش بغ بل بژ بک تپ خن دک رج رق رل سک شم طل عز غث فغ فم فژ لس لش لم لپ لچ مص مع مف مل نچ ود ور چم چو کپ کژ پز) and inserted (in code-point order, like the rest of the file) 21 common words that were missing (از او را که یک سه شد زد بز قو ژن ژل وی هی ری قم دی کی سی خز آخ — function words, numbers, one bare past form each of شدن/زدن, a few nouns/cities); 197 two-letter words remain, reviewed by hand with no external frequency source, so expect gaps — the word-suggestion loop covers them. The daily start-letter pool still counts only ≥3-letter words (`dailyLetterMinWordLen`), so letters/seeds are unchanged.
 
+**2026-12-13 manual additions (+378 words, 24,232 → 24,610):** a hand-picked list from the owner (including person and place names), merged in code-point order into both copies. The same day the owner removed 72 words (−72 → 24,538), including ظبط and ابولفضل from that addition; don't re-add them in a rebuild.
+
 The English `word_freq_ranks.txt` and `engine/frequency.go` were deleted — there is no English data left in the project.
