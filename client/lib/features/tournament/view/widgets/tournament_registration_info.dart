@@ -341,13 +341,6 @@ class TournamentRulesList extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _Rule(
-          tint: TournamentTint.teal,
-          icon: TournamentIcons.shieldCheck(zs.onTealSm),
-          title: 'یک جایزه برای هر شماره',
-          body: 'جایزه‌ی نقدی فقط با شماره‌ی تأییدشده داده می‌شود',
-        ),
-        const SizedBox(height: 12),
-        _Rule(
           tint: TournamentTint.coral,
           icon: TournamentIcons.bell(zs.onCoralSm),
           title: 'یادآوری شروع دور',
