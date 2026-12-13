@@ -6,13 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"strings"
 
+	"wordchain/backend/internal/config"
 	"wordchain/backend/internal/repository"
 	"wordchain/backend/internal/ws"
 )
 
 var (
-	ErrNotFriends        = errors.New("users are not friends")
+	ErrSelfChallenge     = errors.New("cannot challenge yourself")
+	ErrPlayerNotFound    = errors.New("player not found")
 	ErrChallengeNotFound = errors.New("challenge not found")
 	ErrChallengeExpired  = errors.New("challenge has expired")
 	ErrNotChallenged     = errors.New("you are not the challenged player")
@@ -28,7 +32,11 @@ type UserNotifier interface {
 	Notify(userID, eventType string, payload map[string]any)
 }
 
-// ChallengeService manages friend challenge creation and responses.
+// userIDPattern rejects ids Postgres could not parse, so they read as "no such
+// player" and not as a server error.
+var userIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$`)
+
+// ChallengeService manages challenge creation and responses.
 type ChallengeService struct {
 	challengeRepo *repository.ChallengeRepository
 	friendRepo    *repository.FriendshipRepository
@@ -64,18 +72,44 @@ func (s *ChallengeService) notify(userID, eventType string, payload map[string]a
 	}
 }
 
-// CreateChallenge validates that the two users are friends, then creates a pending challenge.
+// CreateChallenge creates a pending challenge to any registered player; the two
+// do not have to be friends. A non-friend who has not answered an earlier
+// invitation is not invited again: that challenge is returned and no second
+// notification goes out.
 func (s *ChallengeService) CreateChallenge(ctx context.Context, challengerID, challengedID, mode string) (*repository.FriendChallenge, error) {
 	if mode != "classic" {
 		return nil, fmt.Errorf("invalid mode: %s", mode)
 	}
 
-	friendship, err := s.friendRepo.GetFriendship(ctx, challengerID, challengedID)
-	if err != nil || friendship.Status != "accepted" {
-		return nil, ErrNotFriends
+	if strings.EqualFold(challengerID, challengedID) {
+		return nil, ErrSelfChallenge
+	}
+	if !userIDPattern.MatchString(challengedID) || challengedID == config.SystemAIUserID {
+		return nil, ErrPlayerNotFound
+	}
+	target, err := s.userRepo.GetUserByID(ctx, challengedID)
+	if errors.Is(err, repository.ErrUserNotFound) {
+		return nil, ErrPlayerNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("CreateChallenge target: %w", err)
+	}
+	if target.SignedUpAt == nil || target.BannedAt != nil {
+		return nil, ErrPlayerNotFound
 	}
 	if err := ensureCanAffordEntry(ctx, s.userRepo, challengerID); err != nil {
 		return nil, err
+	}
+
+	friendship, err := s.friendRepo.GetFriendship(ctx, challengerID, challengedID)
+	if err != nil || friendship.Status != "accepted" {
+		pending, err := s.challengeRepo.FindPending(ctx, challengerID, challengedID, mode)
+		if err != nil {
+			return nil, fmt.Errorf("CreateChallenge: %w", err)
+		}
+		if pending != nil {
+			return pending, nil
+		}
 	}
 
 	ch, err := s.challengeRepo.CreateChallenge(ctx, challengerID, challengedID, mode)

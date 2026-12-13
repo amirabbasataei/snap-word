@@ -13,20 +13,22 @@ import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart'
 /// Persian around it (semantics labels).
 String isolate(String name) => '\u2068$name\u2069';
 
-/// What tapping a player on a board does: the friend-request dialog. Null (not
-/// tappable) for the player's own row and on the friends board, whose rows are
-/// friends already.
+/// What tapping a player on a board does: the dialog to challenge them or send
+/// a friend request (only the challenge on the friends board, whose rows are
+/// friends already). Null (not tappable) for the player's own row.
 VoidCallback? boardEntryTap(
   BuildContext context, {
   required BoardTab tab,
   required LeaderboardEntry entry,
   required bool mine,
 }) {
-  if (mine || tab == BoardTab.friends) return null;
-  return () => promptFriendRequest(
+  if (mine) return null;
+  return () => promptPlayerActions(
     context,
+    userId: entry.userId,
     username: entry.username,
     avatarId: entry.avatarId,
+    canAddFriend: tab != BoardTab.friends,
   );
 }
 
@@ -105,8 +107,15 @@ class BoardScoreText extends StatelessWidget {
   }
 }
 
-/// The sub-line of a row under the name: the Daily chain, or the games (and,
-/// this week, wins) behind the rating. Null when the server sent none.
+/// «۸ برد · ۴ باخت», or null when the server sent no record.
+String? boardRecord(int? wins, int? losses) =>
+    wins == null || losses == null
+        ? null
+        : '${toPersianDigits(wins)} برد · ${toPersianDigits(losses)} باخت';
+
+/// The sub-line of a row under the name: the Daily chain, or the games behind
+/// the rating (with this week's wins, or the all-time wins and losses). Null
+/// when the server sent none.
 String? boardRowSub(BoardTab tab, LeaderboardEntry e) {
   if (tab == BoardTab.daily) {
     final chain = e.chainLength;
@@ -115,6 +124,8 @@ String? boardRowSub(BoardTab tab, LeaderboardEntry e) {
   final games = e.games;
   if (games == null) return null;
   final played = '${toPersianDigits(games)} بازی';
+  final record = boardRecord(e.wins, e.losses);
+  if (tab == BoardTab.allTime && record != null) return '$played · $record';
   final wins = e.wins;
   return tab == BoardTab.weekly && wins != null
       ? '$played · ${toPersianDigits(wins)} برد'
@@ -130,6 +141,8 @@ String selfSubtitle(
   int rank,
   int? score, {
   int? games,
+  int? wins,
+  int? losses,
   int? chain,
 }) {
   const play = 'یه بازی آنلاین بزن';
@@ -158,16 +171,11 @@ String selfSubtitle(
           ? 'جزو ده نفر برتری!'
           : '${toPersianDigits(rank - 10)} پله تا ده‌تای اول';
     case BoardTab.allTime:
-      if (rank <= 0) {
-        // Below ten rated games the rating is shown but not ranked yet.
-        final played = games ?? 0;
-        return played < GameConstants.ratingMinGamesForBoard
-            ? 'بعد از ${toPersianDigits(GameConstants.ratingMinGamesForBoard)} '
-                'بازی رتبه می‌گیری. تا الان ${toPersianDigits(played)} بازی کردی.'
-            : 'هنوز رتبه نداری. $play';
-      }
-      return rank <= 10
-          ? 'جزو ده نفر برتری!'
-          : '${toPersianDigits(rank - 10)} پله تا ده‌تای اول';
+      // The record, not a gap to the top ten: this tab is about the totals.
+      final played = games ?? 0;
+      final record = boardRecord(wins, losses);
+      if (played == 0) return 'هنوز بازی آنلاین نکردی. $play';
+      final total = '${toPersianDigits(played)} بازی';
+      return record == null ? total : '$total · $record';
   }
 }

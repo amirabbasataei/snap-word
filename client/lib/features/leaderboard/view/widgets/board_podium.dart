@@ -74,7 +74,18 @@ class _Pedestal extends StatelessWidget {
     final z = context.z;
     final zs = context.zs;
     final first = place == 1;
-    final sub = tab == BoardTab.daily ? boardRowSub(tab, entry) : null;
+    // Under the name: the Daily chain, or the all-time games and record. The
+    // record takes its own line because the pedestals are narrow.
+    final games = entry.games;
+    final record = boardRecord(entry.wins, entry.losses);
+    final subLines = <String>[
+      if (tab == BoardTab.daily)
+        if (boardRowSub(tab, entry) case final chain?) chain,
+      if (tab == BoardTab.allTime && games != null)
+        '${toPersianDigits(games)} بازی',
+      if (tab == BoardTab.allTime && record != null) record,
+    ];
+    final sub = subLines.isEmpty ? null : subLines.join('، ');
     final disc = first ? 66.0 : 56.0;
     final (discFill, onDisc) = switch (place) {
       1 => (z.indigo, z.onIndigo),
@@ -214,12 +225,11 @@ class _Pedestal extends StatelessWidget {
                             color: onBlock,
                           ),
                         ),
-                        if (sub != null)
-                          // The record: how many words the run chained.
+                        for (final line in subLines)
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              sub,
+                              line,
                               maxLines: 1,
                               style: ZTypography.metaLabel.copyWith(
                                 fontSize: 11.5,

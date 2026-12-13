@@ -101,6 +101,8 @@ class BoardResultView extends StatelessWidget {
               result.playerRank,
               result.playerScore,
               games: result.playerGames,
+              wins: result.playerWins,
+              losses: result.playerLosses,
               chain: _selfChain(),
             ),
           ),

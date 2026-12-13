@@ -61,8 +61,10 @@ func (h *ChallengeHandler) Create(c *gin.Context) {
 	ch, err := h.svc.CreateChallenge(c.Request.Context(), challengerID, req.ChallengedID, req.Mode)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrNotFriends):
-			respondError(c, http.StatusForbidden, "not_friends", "you must be friends to challenge this player")
+		case errors.Is(err, service.ErrSelfChallenge):
+			respondError(c, http.StatusBadRequest, "self_challenge", "you cannot challenge yourself")
+		case errors.Is(err, service.ErrPlayerNotFound):
+			respondError(c, http.StatusNotFound, "player_not_found", "player not found")
 		case errors.Is(err, service.ErrInsufficientCoins):
 			respondError(c, http.StatusPaymentRequired, "insufficient_coins", "not enough coins for the entry fee")
 		case errors.Is(err, service.ErrAccountBanned):

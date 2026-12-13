@@ -60,10 +60,7 @@ class BoardNote extends StatelessWidget {
       prizeLine(GameConstants.dailyPrizeCoins),
       'تا پایان امروز ${formatCountdownFa(untilIranMidnight(now))} مونده',
     ],
-    BoardTab.allTime => [
-      'جام همهٔ بازی‌های آنلاین',
-      'بعد از ${toPersianDigits(GameConstants.ratingMinGamesForBoard)} بازی رتبه می‌گیری',
-    ],
+    BoardTab.allTime => ['جام همهٔ بازی‌های آنلاین'],
     BoardTab.friends => ['جام تو و دوستانت'],
   };
 

@@ -260,7 +260,6 @@ const (
 	RatingKStable          = 16   // K afterwards
 	RatingProvisionalGames = 30
 	RatingPairCapPerDay    = 3   // rated games per pair of players per Iran day; later ones change nothing
-	RatingMinGamesForBoard = 5   // rated games needed to get a rank on the all-time board (same number as WeeklyMinRatedGames)
 	WeeklyMinRatedGames    = 5   // rated games in the week needed for a weekly prize (plus a positive net Δ)
 	WeeklyPrizeScanLimit   = 200 // weekly rows scanned for the 3 prize-eligible players
 )

@@ -800,7 +800,7 @@ func (s *TournamentService) onFinished(ctx context.Context, editionID string, pr
 	s.settleInbox(ctx, prizes)
 	for _, p := range prizes {
 		if p.Tier == repository.TournamentTierChampion {
-			go s.pushTo(p.UserID, "قهرمان تورنمنت!", "قهرمان شدی! بیا جایزه‌ت رو بگیر")
+			go s.pushTo(p.UserID, "قهرمان تورنمنت!", "قهرمان شدی! جایزه برات ارسال میشه")
 		}
 	}
 }

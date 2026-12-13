@@ -1,8 +1,9 @@
 part of 'leaderboard_cubit.dart';
 
-/// The board's tabs, in canvas order (this week · challenge · all time ·
-/// friends). [daily] is the Daily Challenge board, shown per type (variant).
-enum BoardTab { weekly, daily, allTime, friends }
+/// The board's tabs, in the order they are laid out from the right: all time ·
+/// this week · challenge · friends. [allTime] is the one the board opens on.
+/// [daily] is the Daily Challenge board, shown per type (variant).
+enum BoardTab { allTime, weekly, daily, friends }
 
 /// What the board shows. Tabs load on their own: [boards] holds every result
 /// fetched so far, [errors] the tabs whose first load failed (nothing to keep
@@ -22,7 +23,7 @@ class LeaderboardState extends Equatable {
 
   const LeaderboardState({
     required this.currentUserId,
-    this.tab = BoardTab.weekly,
+    this.tab = BoardTab.allTime,
     this.boards = const {},
     this.errors = const {},
     this.loading = const {},

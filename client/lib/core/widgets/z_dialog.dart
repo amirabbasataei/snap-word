@@ -295,16 +295,21 @@ class ZDialogButton extends StatelessWidget {
                   if (icon != null) ...[icon!, const SizedBox(width: 8)],
                   // The pressable already announces [label]; the visible text
                   // would make a screen reader say it twice.
-                  ExcludeSemantics(
-                    child: Text(
-                      label,
-                      style: ZTypography.button.copyWith(
-                        fontSize: fontSize ?? 19,
-                        height: 1,
-                        color: on,
-                        shadows: [
-                          Shadow(color: deep, offset: const Offset(0, 2)),
-                        ],
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          label,
+                          style: ZTypography.button.copyWith(
+                            fontSize: fontSize ?? 19,
+                            height: 1,
+                            color: on,
+                            shadows: [
+                              Shadow(color: deep, offset: const Offset(0, 2)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),

@@ -46,6 +46,26 @@ func (r *ChallengeRepository) CreateChallenge(ctx context.Context, challengerID,
 	return r.scanRow(r.db.QueryRowContext(ctx, q, challengerID, challengedID, mode))
 }
 
+// FindPending returns the unexpired, unanswered challenge one player already
+// sent the other, or nil when there is none.
+func (r *ChallengeRepository) FindPending(ctx context.Context, challengerID, challengedID, mode string) (*FriendChallenge, error) {
+	const q = `
+		SELECT id, challenger_id, challenged_id, mode, match_id, room_id, status, created_at, expires_at
+		FROM friend_challenges
+		WHERE challenger_id = $1 AND challenged_id = $2 AND mode = $3 AND status = 'pending' AND expires_at > now()
+		ORDER BY created_at DESC
+		LIMIT 1`
+
+	ch, err := r.scanRow(r.db.QueryRowContext(ctx, q, challengerID, challengedID, mode))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("FindPending: %w", err)
+	}
+	return ch, nil
+}
+
 // GetChallenge retrieves a single challenge by ID.
 func (r *ChallengeRepository) GetChallenge(ctx context.Context, challengeID string) (*FriendChallenge, error) {
 	const q = `

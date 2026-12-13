@@ -188,46 +188,63 @@ func setRating(t *testing.T, db *sql.DB, id string, rating, games int) {
 	}
 }
 
-func TestAllTimeBoard_RatingWithMinGames(t *testing.T) {
+func TestAllTimeBoard_ListsEveryPlayerWithRecord(t *testing.T) {
 	svc, _, db := newBoardEnv(t)
 	ctx := context.Background()
-	setRating(t, db, lbA, 1100, config.RatingMinGamesForBoard)   // exactly the minimum
-	setRating(t, db, lbB, 1100, 25)                              // same rating, more games → above A
-	setRating(t, db, lbC, 1300, config.RatingMinGamesForBoard-1) // one game short of the board
-	setRating(t, db, lbD, 950, 40)
+	setRating(t, db, lbA, 1100, 5)
+	setRating(t, db, lbB, 1100, 25) // same rating, more games → above A
+	setRating(t, db, lbC, 1300, 1)  // one game is enough to lead
+	// D has never played: no player_stats row at all.
 	setRating(t, db, lbBanned, 2000, 50)
 	setRating(t, db, config.SystemAIUserID, 3000, 999)
+	// A phone that only asked for a code is not a player yet.
+	if _, err := db.Exec(`INSERT INTO users (phone) VALUES ('09160000099')`); err != nil {
+		t.Fatal(err)
+	}
+	// One rated match, A beat B.
+	const match = "99999999-1111-0000-0000-0000000000f9"
+	if _, err := db.Exec(`INSERT INTO matches (id, mode, status, winner_id) VALUES ($1,'classic','finished',$2)`,
+		match, lbA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO rating_history (match_id, user_id, opponent_id, rating_before, rating_after, delta)
+		VALUES ($1,$2,$3,1084,1100,16), ($1,$3,$2,1116,1100,-16)`, match, lbA, lbB); err != nil {
+		t.Fatal(err)
+	}
 
 	top, err := svc.GetAllTimeTop(ctx, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{lbB, lbA, lbD}
+	want := []struct {
+		id                  string
+		score               float64
+		games, wins, losses int
+	}{{lbC, 1300, 1, 0, 1}, {lbB, 1100, 25, 0, 25}, {lbA, 1100, 5, 1, 4}, {lbD, config.RatingStart, 0, 0, 0}}
 	if len(top) != len(want) {
 		t.Fatalf("board %+v", top)
 	}
-	for i, id := range want {
-		if top[i].UserID != id || top[i].Rank != i+1 || top[i].Wins != nil {
-			t.Fatalf("row %d = %+v, want %s", i, top[i], id)
+	for i, w := range want {
+		e := top[i]
+		if e.UserID != w.id || e.Rank != i+1 || e.Score != w.score || e.Games != w.games ||
+			e.Wins == nil || *e.Wins != w.wins || e.Losses == nil || *e.Losses != w.losses {
+			t.Fatalf("row %d = %+v, want %+v", i, e, w)
 		}
 	}
-	if top[0].Score != 1100 || top[0].Games != 25 {
-		t.Fatalf("row 0 %+v", top[0])
-	}
 
-	if st, err := svc.AllTimeStanding(ctx, lbA); err != nil || st.Rank != 2 || st.Score != 1100 || st.Games != config.RatingMinGamesForBoard {
+	wantA := service.PlayerStanding{Rank: 3, Score: 1100, Games: 5, Wins: 1, Losses: 4}
+	if st, err := svc.AllTimeStanding(ctx, lbA); err != nil || st != wantA {
 		t.Fatalf("standing A %+v %v", st, err)
 	}
-	// Not on the board yet: rank 0, but rating and games are reported.
-	if st, _ := svc.AllTimeStanding(ctx, lbC); st.Rank != 0 || st.Score != 1300 || st.Games != config.RatingMinGamesForBoard-1 {
-		t.Fatalf("standing C %+v", st)
+	wantD := service.PlayerStanding{Rank: 4, Score: config.RatingStart}
+	if st, err := svc.AllTimeStanding(ctx, lbD); err != nil || st != wantD {
+		t.Fatalf("standing of a player with no games %+v %v", st, err)
 	}
 	if st, _ := svc.AllTimeStanding(ctx, lbBanned); st.Rank != 0 {
 		t.Fatalf("banned standing %+v", st)
 	}
-	// No stats row at all: the start rating.
 	if st, _ := svc.AllTimeStanding(ctx, "ffffffff-0000-0000-0000-000000000000"); st.Rank != 0 || st.Score != config.RatingStart {
-		t.Fatalf("no-row standing %+v", st)
+		t.Fatalf("unknown player standing %+v", st)
 	}
 }
 

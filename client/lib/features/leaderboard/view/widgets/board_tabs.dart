@@ -17,9 +17,9 @@ class BoardTabs extends StatelessWidget {
   const BoardTabs({super.key, required this.selected, required this.onSelect});
 
   static const labels = {
+    BoardTab.allTime: 'همیشه',
     BoardTab.weekly: 'این هفته',
     BoardTab.daily: 'چالش',
-    BoardTab.allTime: 'همیشه',
     BoardTab.friends: 'دوستان',
   };
 

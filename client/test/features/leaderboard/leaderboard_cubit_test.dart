@@ -29,10 +29,10 @@ class _Repo extends Fake implements LeaderboardRepository {
   }
 
   @override
-  Future<LeaderboardResult> fetchGlobal() => _answer('weekly', avatar: 'fox');
+  Future<LeaderboardResult> fetchGlobal() => _answer('weekly');
 
   @override
-  Future<LeaderboardResult> fetchAllTime() => _answer('allTime');
+  Future<LeaderboardResult> fetchAllTime() => _answer('allTime', avatar: 'fox');
 
   @override
   Future<LeaderboardResult> fetchDaily(
@@ -58,32 +58,32 @@ void main() {
 
   tearDown(() => cubit.close());
 
-  test('starts on the weekly tab with nothing loaded', () {
-    expect(cubit.state.tab, BoardTab.weekly);
+  test('starts on the all-time tab with nothing loaded', () {
+    expect(cubit.state.tab, BoardTab.allTime);
     expect(cubit.state.boards, isEmpty);
     expect(cubit.state.current, isNull);
   });
 
   test('load fetches only the visible tab and shows a spinner first', () async {
-    final gate = repo.gates['weekly'] = Completer();
+    final gate = repo.gates['allTime'] = Completer();
     final f = cubit.load();
-    expect(cubit.state.loading, {BoardTab.weekly});
+    expect(cubit.state.loading, {BoardTab.allTime});
     gate.complete(_board('w'));
     await f;
     expect(cubit.state.loading, isEmpty);
-    expect(_first(cubit.state, BoardTab.weekly), 'w');
-    expect(repo.calls, ['weekly']);
+    expect(_first(cubit.state, BoardTab.allTime), 'w');
+    expect(repo.calls, ['allTime']);
   });
 
   test('select shows the tab at once and loads it once per visit', () async {
     await cubit.load();
     await cubit.select(BoardTab.daily);
     expect(cubit.state.tab, BoardTab.daily);
-    expect(cubit.state.boards.keys, {BoardTab.weekly, BoardTab.daily});
-    expect(repo.calls, ['weekly', 'daily']);
-    await cubit.select(BoardTab.weekly);
+    expect(cubit.state.boards.keys, {BoardTab.allTime, BoardTab.daily});
+    expect(repo.calls, ['allTime', 'daily']);
+    await cubit.select(BoardTab.allTime);
     // A tab with a result keeps it while it refreshes.
-    expect(repo.calls, ['weekly', 'daily', 'weekly']);
+    expect(repo.calls, ['allTime', 'daily', 'allTime']);
   });
 
   test(
@@ -91,13 +91,13 @@ void main() {
     () async {
       await cubit.load();
       repo.version = 'v2';
-      final gate = repo.gates['weekly'] = Completer();
-      final f = cubit.select(BoardTab.weekly);
-      expect(_first(cubit.state, BoardTab.weekly), 'weekly-v1');
+      final gate = repo.gates['allTime'] = Completer();
+      final f = cubit.select(BoardTab.allTime);
+      expect(_first(cubit.state, BoardTab.allTime), 'allTime-v1');
       expect(cubit.state.loading, isEmpty);
-      gate.complete(_board('weekly-v2'));
+      gate.complete(_board('allTime-v2'));
       await f;
-      expect(_first(cubit.state, BoardTab.weekly), 'weekly-v2');
+      expect(_first(cubit.state, BoardTab.allTime), 'allTime-v2');
     },
   );
 
@@ -105,7 +105,7 @@ void main() {
     for (final t in BoardTab.values) {
       await cubit.select(t);
     }
-    expect(repo.calls, ['weekly', 'daily', 'allTime', 'friends']);
+    expect(repo.calls, ['allTime', 'weekly', 'daily', 'friends']);
   });
 
   test(
@@ -118,21 +118,21 @@ void main() {
         BoardTab.daily: loadLeaderboardFailedMessage,
       });
       expect(cubit.state.current, isNull);
-      expect(cubit.state.boards.containsKey(BoardTab.weekly), isTrue);
-      await cubit.select(BoardTab.weekly);
+      expect(cubit.state.boards.containsKey(BoardTab.allTime), isTrue);
+      await cubit.select(BoardTab.allTime);
       expect(cubit.state.errors, isNotEmpty);
       expect(cubit.state.current, isNotNull);
     },
   );
 
   test('retry after a failure shows a spinner, then the data', () async {
-    repo.fail.add('weekly');
+    repo.fail.add('allTime');
     await cubit.load();
-    expect(cubit.state.errors.keys, {BoardTab.weekly});
+    expect(cubit.state.errors.keys, {BoardTab.allTime});
     repo.fail.clear();
-    final gate = repo.gates['weekly'] = Completer();
+    final gate = repo.gates['allTime'] = Completer();
     final f = cubit.load();
-    expect(cubit.state.loading, {BoardTab.weekly});
+    expect(cubit.state.loading, {BoardTab.allTime});
     expect(cubit.state.errors, isEmpty);
     gate.complete(_board('ok'));
     await f;
@@ -143,37 +143,37 @@ void main() {
   test('a silent reload never shows a spinner and swaps the data in', () async {
     await cubit.load();
     repo.version = 'v2';
-    final gate = repo.gates['weekly'] = Completer();
+    final gate = repo.gates['allTime'] = Completer();
     final f = cubit.load(silent: true);
     expect(cubit.state.loading, isEmpty);
-    expect(_first(cubit.state, BoardTab.weekly), 'weekly-v1');
-    gate.complete(_board('weekly-v2'));
+    expect(_first(cubit.state, BoardTab.allTime), 'allTime-v1');
+    gate.complete(_board('allTime-v2'));
     await f;
-    expect(_first(cubit.state, BoardTab.weekly), 'weekly-v2');
+    expect(_first(cubit.state, BoardTab.allTime), 'allTime-v2');
   });
 
   test(
     'a silent reload that fails keeps the data and shows no error',
     () async {
       await cubit.load();
-      repo.fail.add('weekly');
+      repo.fail.add('allTime');
       await cubit.load(silent: true);
-      expect(_first(cubit.state, BoardTab.weekly), 'weekly-v1');
+      expect(_first(cubit.state, BoardTab.allTime), 'allTime-v1');
       expect(cubit.state.errors, isEmpty);
       expect(cubit.state.loading, isEmpty);
     },
   );
 
   test('a silent reload before the first load still shows the error', () async {
-    repo.fail.add('weekly');
+    repo.fail.add('allTime');
     await cubit.load(silent: true);
-    expect(cubit.state.errors.keys, {BoardTab.weekly});
+    expect(cubit.state.errors.keys, {BoardTab.allTime});
   });
 
   test(
     'a silent reload that fails does not hide an existing error card',
     () async {
-      repo.fail.add('weekly');
+      repo.fail.add('allTime');
       await cubit.load();
       final before = cubit.state;
       await cubit.load(silent: true);
@@ -186,24 +186,24 @@ void main() {
     final bad = _ThrowingRepo();
     final c = LeaderboardCubit(repository: bad, currentUserId: 'me');
     await c.load();
-    expect(c.state.errors[BoardTab.weekly], loadLeaderboardFailedMessage);
+    expect(c.state.errors[BoardTab.allTime], loadLeaderboardFailedMessage);
     await c.close();
   });
 
   test('an older, slower answer cannot overwrite a newer one', () async {
-    final slow = repo.gates['weekly'] = Completer();
+    final slow = repo.gates['allTime'] = Completer();
     final first = cubit.load();
-    repo.gates.remove('weekly');
+    repo.gates.remove('allTime');
     repo.version = 'v2';
     await cubit.load(silent: true);
-    expect(_first(cubit.state, BoardTab.weekly), 'weekly-v2');
+    expect(_first(cubit.state, BoardTab.allTime), 'allTime-v2');
     slow.complete(_board('stale'));
     await first;
-    expect(_first(cubit.state, BoardTab.weekly), 'weekly-v2');
+    expect(_first(cubit.state, BoardTab.allTime), 'allTime-v2');
   });
 
   test('closing mid-request emits nothing and does not throw', () async {
-    final gate = repo.gates['weekly'] = Completer();
+    final gate = repo.gates['allTime'] = Completer();
     final f = cubit.load();
     await cubit.close();
     gate.complete(_board('late'));
@@ -213,7 +213,7 @@ void main() {
   test('selfAvatarId comes from whichever board reported it', () async {
     await cubit.select(BoardTab.daily);
     expect(cubit.state.selfAvatarId, isNull);
-    await cubit.select(BoardTab.weekly);
+    await cubit.select(BoardTab.allTime);
     expect(cubit.state.selfAvatarId, 'fox');
     await cubit.select(BoardTab.daily);
     expect(cubit.state.selfAvatarId, 'fox');
@@ -222,5 +222,5 @@ void main() {
 
 class _ThrowingRepo extends Fake implements LeaderboardRepository {
   @override
-  Future<LeaderboardResult> fetchGlobal() async => throw StateError('boom');
+  Future<LeaderboardResult> fetchAllTime() async => throw StateError('boom');
 }

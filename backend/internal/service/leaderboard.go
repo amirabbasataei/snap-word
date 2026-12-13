@@ -39,19 +39,22 @@ type LeaderboardEntry struct {
 	Username string  `json:"username"`
 	Score    float64 `json:"score"`
 	Games    int     `json:"games"`
-	// Wins is set on the weekly board only (rated wins this week).
-	Wins *int `json:"wins,omitempty"`
+	// Wins is set on the weekly board (rated wins this week) and the all-time
+	// board (ever); Losses on the all-time board only.
+	Wins   *int `json:"wins,omitempty"`
+	Losses *int `json:"losses,omitempty"`
 	// AvatarID is the player's premium avatar; empty for free/lapsed players.
 	AvatarID string `json:"avatar_id,omitempty"`
 }
 
 // PlayerStanding is the requesting player's own row on a board. Rank is 0 when
-// they are not on it (no rated game this week / too few rated games ever).
+// they are not on it (e.g. no rated game this week on the weekly board).
 type PlayerStanding struct {
-	Rank  int64
-	Score float64
-	Games int
-	Wins  int // weekly board only
+	Rank   int64
+	Score  float64
+	Games  int
+	Wins   int // weekly and all-time boards
+	Losses int // all-time board only
 }
 
 // LeaderboardService manages the weekly Redis board, the rating boards and the
@@ -135,33 +138,47 @@ func (s *LeaderboardService) GetAvatarID(ctx context.Context, userID string) str
 
 // ---- all-time (rating) ----
 
-// GetAllTimeTop returns the top n players by rating, among players with at
-// least config.RatingMinGamesForBoard rated games.
+// GetAllTimeTop returns the top n players by rating, with their rated wins and
+// losses. Every registered player is listed, including those who have not
+// played a rated game yet.
 func (s *LeaderboardService) GetAllTimeTop(ctx context.Context, n int) ([]LeaderboardEntry, error) {
-	rows, err := s.ratingRepo.TopRated(ctx, n, config.RatingMinGamesForBoard, config.SystemAIUserID)
+	rows, err := s.ratingRepo.TopRated(ctx, n, config.RatingStart, config.SystemAIUserID)
+	if err != nil {
+		return nil, fmt.Errorf("leaderboard.GetAllTimeTop: %w", err)
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.UserID
+	}
+	wins, err := s.ratingRepo.RatedWins(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("leaderboard.GetAllTimeTop: %w", err)
 	}
 	entries := make([]LeaderboardEntry, len(rows))
 	for i, r := range rows {
+		w := wins[r.UserID]
+		l := max(0, r.RatedGames-w)
 		entries[i] = LeaderboardEntry{Rank: i + 1, UserID: r.UserID, Username: r.Username,
-			Score: float64(r.Rating), Games: r.RatedGames}
+			Score: float64(r.Rating), Games: r.RatedGames, Wins: &w, Losses: &l}
 	}
 	s.attachAvatars(ctx, entries)
 	return entries, nil
 }
 
-// AllTimeStanding is the player's own all-time row: their rating and rated
-// games always, their rank only once they qualify for the board.
+// AllTimeStanding is the player's own all-time row: place, rating, rated games,
+// wins and losses.
 func (s *LeaderboardService) AllTimeStanding(ctx context.Context, userID string) (PlayerStanding, error) {
-	rank, row, err := s.ratingRepo.RatedRank(ctx, userID, config.RatingMinGamesForBoard, config.SystemAIUserID)
+	rank, row, err := s.ratingRepo.RatedRank(ctx, userID, config.RatingStart, config.SystemAIUserID)
 	if err != nil {
 		return PlayerStanding{Score: config.RatingStart}, fmt.Errorf("leaderboard.AllTimeStanding: %w", err)
 	}
 	st := PlayerStanding{Rank: rank, Score: float64(row.Rating), Games: row.RatedGames}
-	if row.Rating == 0 && row.RatedGames == 0 && row.Peak == 0 {
-		st.Score = config.RatingStart // no player_stats row yet
+	wins, err := s.ratingRepo.RatedWins(ctx, []string{userID})
+	if err != nil {
+		return st, fmt.Errorf("leaderboard.AllTimeStanding: %w", err)
 	}
+	st.Wins = wins[userID]
+	st.Losses = max(0, st.Games-st.Wins)
 	return st, nil
 }
 

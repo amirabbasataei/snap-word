@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -128,5 +129,57 @@ func TestRewardHookFiresOnlyForNewRewards(t *testing.T) {
 	}
 	if len(fired) != 1 || fired[0] != u.ID {
 		t.Fatalf("hook fired %v, want exactly once for the user", fired)
+	}
+}
+
+// Anyone can be challenged from the leaderboard, friend or not.
+func TestChallengeWithoutFriendship(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewPostgres(t)
+	users := repository.NewUserRepository(db)
+	notifSvc := service.NewNotificationService(&config.Config{}, repository.NewNotificationRepository(db))
+
+	newUser := func(name, code string) *repository.User {
+		u, err := users.CreateUsernameAccount(ctx, name, code)
+		if err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		if err := users.GrantWelcomeCoins(ctx, u.ID, config.CoinWelcome, config.PhoneReminderCampaignID); err != nil {
+			t.Fatalf("coins %s: %v", name, err)
+		}
+		return u
+	}
+	carol := newUser("carol_ch", "CCCCCC")
+	dave := newUser("dave_ch", "DDDDDD")
+
+	notifier := &recordingNotifier{}
+	chSvc := service.NewChallengeService(repository.NewChallengeRepository(db),
+		repository.NewFriendshipRepository(db), users, ws.NewHub(ws.RoomDeps{}), notifSvc)
+	chSvc.SetNotifier(notifier)
+
+	first, err := chSvc.CreateChallenge(ctx, carol.ID, dave.ID, "classic")
+	if err != nil {
+		t.Fatalf("challenge a stranger: %v", err)
+	}
+	again, err := chSvc.CreateChallenge(ctx, carol.ID, dave.ID, "classic")
+	if err != nil || again.ID != first.ID {
+		t.Fatalf("repeat = %+v, %v; want the pending challenge %s", again, err, first.ID)
+	}
+	if len(notifier.events) != 1 || notifier.events[0].userID != dave.ID {
+		t.Fatalf("events %+v, want one invitation for dave", notifier.events)
+	}
+
+	for name, tc := range map[string]struct {
+		target string
+		want   error
+	}{
+		"self":       {carol.ID, service.ErrSelfChallenge},
+		"unknown":    {"ffffffff-0000-0000-0000-000000000000", service.ErrPlayerNotFound},
+		"not an id":  {"nope", service.ErrPlayerNotFound},
+		"the AI bot": {config.SystemAIUserID, service.ErrPlayerNotFound},
+	} {
+		if _, err := chSvc.CreateChallenge(ctx, carol.ID, tc.target, "classic"); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: err = %v, want %v", name, err, tc.want)
+		}
 	}
 }

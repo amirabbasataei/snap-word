@@ -44,12 +44,11 @@ abstract final class GameConstants {
   static const List<int> dailyPrizeCoins = [100, 60, 30];
 
   // «جام» (Elo rating, Phase 25). Mirror config.RatingStart,
-  // config.RatingPairCapPerDay, config.WeeklyMinRatedGames and
-  // config.RatingMinGamesForBoard: the server decides, the UI only states them.
+  // config.RatingPairCapPerDay and config.WeeklyMinRatedGames: the server
+  // decides, the UI only states them.
   static const int ratingStart = 1000;
   static const int ratingPairCapPerDay = 3;
   static const int weeklyMinRatedGames = 5;
-  static const int ratingMinGamesForBoard = 5;
   static const int continueWindowSec = 15;
   static const int reconnectGraceSec = 30; // server holds the room this long
   static const int continueCostCoins = 25;

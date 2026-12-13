@@ -5,10 +5,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
+import 'package:wordchain/core/services/ad_service.dart';
 import 'package:wordchain/core/theme/app_theme.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
+import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_disc_avatar.dart';
 import 'package:wordchain/core/widgets/z_empty_state.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
@@ -49,6 +51,7 @@ LeaderboardEntry _e(
   int? chain,
   int? games,
   int? wins,
+  int? losses,
 }) => LeaderboardEntry(
   userId: id,
   username: name,
@@ -58,6 +61,7 @@ LeaderboardEntry _e(
   chainLength: chain,
   games: games,
   wins: wins,
+  losses: losses,
 );
 
 const _names = [
@@ -100,14 +104,16 @@ LeaderboardResult _weekly({int? rank, int? score, int? games}) =>
 
 LeaderboardResult _allTime() => LeaderboardResult(
   entries: [
-    _e(1, 'u0', 'نوید ا.', 1480, games: 61),
-    _e(2, 'me-1', 'آرش', 1356, games: 40),
-    _e(3, 'u2', 'حسین ط.', 1204, games: 22),
-    _e(4, 'u3', 'مریم ک.', 1150, games: 12),
+    _e(1, 'u0', 'نوید ا.', 1480, games: 61, wins: 40, losses: 21),
+    _e(2, 'me-1', 'آرش', 1356, games: 40, wins: 30, losses: 10),
+    _e(3, 'u2', 'حسین ط.', 1204, games: 22, wins: 12, losses: 10),
+    _e(4, 'u3', 'مریم ک.', 1150, games: 12, wins: 5, losses: 7),
   ],
   playerRank: 2,
   playerScore: 1356,
   playerGames: 40,
+  playerWins: 30,
+  playerLosses: 10,
 );
 
 LeaderboardResult _daily({bool me = false, int rank = 14}) => LeaderboardResult(
@@ -185,9 +191,23 @@ class _FakeBoards extends Fake implements LeaderboardRepository {
   int count(BoardTab t) => calls.where((c) => c == t).length;
 }
 
+/// The earn-coins dialog asks whether rewarded ads are on.
+class _Ads extends Fake implements AdService {
+  @override
+  bool get rewardedEnabled => false;
+}
+
 class _FakeFriends extends Fake implements FriendsRepository {
   final sent = <String>[];
+  final challenged = <String>[];
   Object? error;
+
+  @override
+  Future<String?> sendChallenge(String friendId, String mode) async {
+    challenged.add('$friendId:$mode');
+    if (error != null) throw error!;
+    return 'c1';
+  }
 
   @override
   Future<void> sendFriendRequest(String username) async {
@@ -207,6 +227,7 @@ class _Harness {
       ..registerSingleton<AuthCubit>(_Auth(state))
       ..registerSingleton<LeaderboardRepository>(repo)
       ..registerSingleton<FriendsRepository>(friends)
+      ..registerSingleton<AdService>(_Ads())
       ..registerSingleton<TabRefreshBus>(bus);
   }
 
@@ -303,28 +324,47 @@ void main() {
     await _settle(tester);
   }
 
+  /// The board opens on «همیشه»; this opens it and switches to «این هفته».
+  Future<void> openWeekly(
+    WidgetTester tester, {
+    AuthState auth = _signedIn,
+    Brightness brightness = Brightness.light,
+    double textScale = 1,
+    double w = 393,
+    double hgt = 852,
+  }) async {
+    await open(
+      tester,
+      auth: auth,
+      brightness: brightness,
+      textScale: textScale,
+      w: w,
+      hgt: hgt,
+    );
+    await goTo(tester, 'این هفته');
+  }
+
   double scaleOf(WidgetTester tester, Finder f) =>
       tester.renderObject<RenderParagraph>(f.first).textScaler.scale(10);
 
-  group('tapping a player offers a friend request', () {
+  group('tapping a player offers a challenge and a friend request', () {
     testWidgets('a row opens the dialog; «بی‌خیال» sends nothing', (
       tester,
     ) async {
-      await open(tester);
+      await openWeekly(tester);
       await tester.tap(find.text('سینا ر.'));
       await _settle(tester);
       expect(find.byType(FriendRequestDialog), findsOneWidget);
-      expect(
-        find.text(FriendRequestDialog.titleFor('سینا ر.')),
-        findsOneWidget,
-      );
+      expect(find.text(FriendRequestDialog.challengeLabel), findsOneWidget);
+      expect(find.text(FriendRequestDialog.friendRequestLabel), findsOneWidget);
       await tester.tap(find.text('بی‌خیال'));
       await _settle(tester);
       expect(find.byType(FriendRequestDialog), findsNothing);
       expect(h.friends.sent, isEmpty);
+      expect(h.friends.challenged, isEmpty);
     });
 
-    testWidgets('a podium place sends the request on confirm', (tester) async {
+    testWidgets('a podium place sends the friend request', (tester) async {
       await open(tester);
       await tester.tap(
         find.descendant(
@@ -333,10 +373,41 @@ void main() {
         ),
       );
       await _settle(tester);
-      await tester.tap(find.text('ارسال درخواست'));
+      await tester.tap(find.text(FriendRequestDialog.friendRequestLabel));
       await _settle(tester);
       expect(h.friends.sent, ['نوید ا.']);
+      expect(h.friends.challenged, isEmpty);
       expect(find.text(friendRequestSentMessage('نوید ا.')), findsOneWidget);
+    });
+
+    testWidgets('«دعوت به بازی» challenges a player who is not a friend', (
+      tester,
+    ) async {
+      await openWeekly(tester);
+      await tester.tap(find.text('سینا ر.'));
+      await _settle(tester);
+      await tester.tap(find.text(FriendRequestDialog.challengeLabel));
+      await _settle(tester);
+      expect(h.friends.challenged, ['u5:classic']);
+      expect(h.friends.sent, isEmpty);
+      expect(find.text(challengeSentMessage), findsOneWidget);
+    });
+
+    testWidgets('a challenge without the coins shows how to earn them', (
+      tester,
+    ) async {
+      h.friends.error = const FriendsException(
+        code: 'insufficient_coins',
+        message: 'سکهٔ کافی نداری',
+      );
+      await openWeekly(tester);
+      await tester.tap(find.text('سینا ر.'));
+      await _settle(tester);
+      await tester.tap(find.text(FriendRequestDialog.challengeLabel));
+      await _settle(tester);
+      expect(find.byType(FriendRequestDialog), findsNothing);
+      expect(find.text(challengeSentMessage), findsNothing);
+      expect(find.byType(ZDialogCard), findsOneWidget);
     });
 
     testWidgets('a refused request shows the Persian reason', (tester) async {
@@ -344,16 +415,16 @@ void main() {
         code: 'request_exists',
         message: 'درخواست دوستی یا دوستی از قبل هست',
       );
-      await open(tester);
+      await openWeekly(tester);
       await tester.tap(find.text('پریسا'));
       await _settle(tester);
-      await tester.tap(find.text('ارسال درخواست'));
+      await tester.tap(find.text(FriendRequestDialog.friendRequestLabel));
       await _settle(tester);
       expect(find.text('درخواست دوستی یا دوستی از قبل هست'), findsOneWidget);
     });
 
     testWidgets('my own row is not tappable', (tester) async {
-      await open(tester);
+      await openWeekly(tester);
       await tester.tap(
         find.descendant(
           of: find.byType(BoardRowsCard),
@@ -364,20 +435,48 @@ void main() {
       expect(find.byType(FriendRequestDialog), findsNothing);
     });
 
-    testWidgets('the friends board rows are not tappable', (tester) async {
+    testWidgets('a friend can be challenged but not added again', (
+      tester,
+    ) async {
       await open(tester);
       await goTo(tester, 'دوستان');
       await tester.tap(find.text('حسین ط.').first);
       await _settle(tester);
-      expect(find.byType(FriendRequestDialog), findsNothing);
+      expect(find.byType(FriendRequestDialog), findsOneWidget);
+      expect(find.text(FriendRequestDialog.friendRequestLabel), findsNothing);
+      await tester.tap(find.text(FriendRequestDialog.challengeLabel));
+      await _settle(tester);
+      expect(h.friends.challenged, ['f2:classic']);
     });
-  });
 
-  group('weekly (the default tab)', () {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('the dialog fits a 320-wide phone at text ×$scale', (
+        tester,
+      ) async {
+        await openWeekly(tester, textScale: scale, w: 320, hgt: 568);
+        final row = find.descendant(
+          of: find.byType(BoardPodium),
+          matching: find.text('پریسا'),
+        );
+        await tester.scrollUntilVisible(
+          row,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(row);
+        await tester.pump();
+        await tester.tap(row);
+        await _settle(tester);
+        expect(find.byType(FriendRequestDialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+  group('weekly', () {
     testWidgets('title, the four tabs, podium, rows and my row', (
       tester,
     ) async {
-      await open(tester);
+      await openWeekly(tester);
       expect(find.byType(ZRibbonTitle), findsOneWidget);
       expect(find.text('جدول'), findsOneWidget);
       for (final label in ['این هفته', 'چالش', 'همیشه', 'دوستان']) {
@@ -420,13 +519,13 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
-      expect(h.repo.calls, [BoardTab.weekly]);
+      expect(h.repo.calls, [BoardTab.allTime, BoardTab.weekly]);
     });
 
     testWidgets('the note states the real prizes and the reset countdown', (
       tester,
     ) async {
-      await open(tester);
+      await openWeekly(tester);
       expect(
         find.text('جایزهٔ سه نفر اول: ۵۰۰ · ۳۰۰ · ۱۰۰ سکه'),
         findsOneWidget,
@@ -442,7 +541,7 @@ void main() {
     });
 
     testWidgets('what nothing backs stays out', (tester) async {
-      await open(tester);
+      await openWeekly(tester);
       for (final omitted in [
         'بلندترین زنجیر',
         'لیگ',
@@ -459,7 +558,7 @@ void main() {
     testWidgets(
       'a premium avatar id reaches the disc; others keep the initial',
       (tester) async {
-        await open(tester);
+        await openWeekly(tester);
         final discs =
             tester.widgetList<ZDiscAvatar>(find.byType(ZDiscAvatar)).toList();
         expect(discs.where((d) => d.avatarId == 'fox'), hasLength(1));
@@ -471,7 +570,7 @@ void main() {
       tester,
     ) async {
       h.repo.results[BoardTab.weekly] = _weekly(rank: 340, score: 80);
-      await open(tester);
+      await openWeekly(tester);
       expect(find.text('۳۳۰ پله تا ده‌تای اول'), findsOneWidget);
       expect(find.text('۳۴۰'), findsOneWidget);
       expect(find.text('+۸۰'), findsOneWidget);
@@ -480,7 +579,7 @@ void main() {
     testWidgets('my row says what the prize still needs', (tester) async {
       // Fewer than five games this week.
       h.repo.results[BoardTab.weekly] = _weekly(games: 3);
-      await open(tester);
+      await openWeekly(tester);
       expect(find.text('برای جایزه ۲ بازی دیگه لازمه'), findsOneWidget);
       expect(find.text('جزو ده نفر برتری!'), findsNothing);
 
@@ -488,7 +587,7 @@ void main() {
       await GetIt.I.reset();
       h = _Harness();
       h.repo.results[BoardTab.weekly] = _weekly(score: -4);
-      await open(tester);
+      await openWeekly(tester);
       expect(
         find.text('برای جایزه، جام این هفته‌ات باید مثبت بشه'),
         findsOneWidget,
@@ -502,7 +601,7 @@ void main() {
       final z = AppTheme.light.extension<ZColors>()!;
       h.repo.results[BoardTab.weekly] = _weekly();
       // Rank 5 is in the rows card (the podium holds 1–3).
-      await open(tester);
+      await openWeekly(tester);
       final tinted = find.descendant(
         of: find.byType(BoardRowsCard),
         matching: find.byWidgetPredicate(
@@ -529,7 +628,7 @@ void main() {
         playerRank: 2,
         playerScore: 800,
       );
-      await open(tester);
+      await openWeekly(tester);
       expect(
         find.descendant(
           of: find.byType(BoardPodium),
@@ -547,7 +646,7 @@ void main() {
         playerRank: 0,
         playerScore: 0,
       );
-      await open(tester);
+      await openWeekly(tester);
       expect(
         find.text('این هفته بازی آنلاین نکردی. یه بازی آنلاین بزن'),
         findsOneWidget,
@@ -570,7 +669,7 @@ void main() {
         playerRank: 2,
         playerScore: 800,
       );
-      await open(tester);
+      await openWeekly(tester);
       expect(find.byType(BoardPodium), findsNothing);
       expect(find.byType(BoardRow), findsNWidgets(2));
       expect(find.text('نوید ا.'), findsOneWidget);
@@ -584,7 +683,7 @@ void main() {
         playerRank: 0,
         playerScore: 0,
       );
-      await open(tester);
+      await openWeekly(tester);
       expect(find.text('این هفته هنوز بازی آنلاینی نبوده'), findsOneWidget);
       expect(find.byType(ZEmptyState), findsOneWidget);
       expect(find.byType(BoardSelfRow), findsNothing);
@@ -594,7 +693,7 @@ void main() {
 
   group('loading and failing', () {
     testWidgets('loading: the thinking mascot, then the list', (tester) async {
-      final gate = h.repo.gates[BoardTab.weekly] = Completer();
+      final gate = h.repo.gates[BoardTab.allTime] = Completer();
       await open(tester);
       expect(find.byType(ZLoadState), findsOneWidget);
       expect(find.text(ZLoadState.loadingLabel), findsOneWidget);
@@ -602,7 +701,7 @@ void main() {
       // The frame is already there.
       expect(find.byType(ZRibbonTitle), findsOneWidget);
       expect(find.byType(BoardTabs), findsOneWidget);
-      gate.complete(_weekly());
+      gate.complete(_allTime());
       await _settle(tester);
       expect(find.byType(ZLoadState), findsNothing);
       expect(find.byType(BoardPodium), findsOneWidget);
@@ -611,7 +710,7 @@ void main() {
     testWidgets('a failed load: the Persian reason and a working retry', (
       tester,
     ) async {
-      h.repo.errors[BoardTab.weekly] = const LeaderboardException(
+      h.repo.errors[BoardTab.allTime] = const LeaderboardException(
         loadLeaderboardFailedMessage,
       );
       await open(tester);
@@ -627,13 +726,13 @@ void main() {
       await _settle(tester);
       expect(find.byType(BoardPodium), findsOneWidget);
       expect(find.text(loadLeaderboardFailedMessage), findsNothing);
-      expect(h.repo.count(BoardTab.weekly), 2);
+      expect(h.repo.count(BoardTab.allTime), 2);
     });
 
     testWidgets('an unexpected error shows the generic Persian message', (
       tester,
     ) async {
-      h.repo.errors[BoardTab.weekly] = StateError('boom');
+      h.repo.errors[BoardTab.allTime] = StateError('boom');
       await open(tester);
       expect(find.text(loadLeaderboardFailedMessage), findsOneWidget);
       expect(find.textContaining('boom'), findsNothing);
@@ -648,10 +747,10 @@ void main() {
       await open(tester);
       await goTo(tester, 'چالش');
       expect(find.text(loadDailyBoardFailedMessage), findsOneWidget);
-      await goTo(tester, 'این هفته');
+      await goTo(tester, 'همیشه');
       expect(find.byType(BoardPodium), findsOneWidget);
       expect(find.text(loadDailyBoardFailedMessage), findsNothing);
-      await goTo(tester, 'همیشه');
+      await goTo(tester, 'این هفته');
       expect(find.byType(BoardPodium), findsOneWidget);
 
       h.repo.errors.clear();
@@ -661,27 +760,37 @@ void main() {
   });
 
   group('tabs', () {
+    testWidgets('right to left: all time, this week, challenge, friends', (
+      tester,
+    ) async {
+      await open(tester);
+      final xs = [
+        for (final label in ['همیشه', 'این هفته', 'چالش', 'دوستان'])
+          tester.getCenter(find.text(label)).dx,
+      ];
+      expect(xs, [...xs]..sort((a, b) => b.compareTo(a)));
+    });
+
     testWidgets('each tab loads on its first visit and shows its board', (
       tester,
     ) async {
       await open(tester);
-      expect(h.repo.calls, [BoardTab.weekly]);
+      expect(h.repo.calls, [BoardTab.allTime]);
+      expect(find.text('جام همهٔ بازی‌های آنلاین'), findsOneWidget);
+      expect(find.text('۱٬۴۸۰'), findsOneWidget);
+
+      await goTo(tester, 'این هفته');
+      expect(h.repo.calls, [BoardTab.allTime, BoardTab.weekly]);
 
       await goTo(tester, 'چالش');
-      expect(h.repo.calls, [BoardTab.weekly, BoardTab.daily]);
+      expect(h.repo.count(BoardTab.daily), 1);
       expect(find.text('چالش روزانهٔ شمارهٔ ۴۲'), findsOneWidget);
-
-      await goTo(tester, 'همیشه');
-      expect(h.repo.count(BoardTab.allTime), 1);
-      expect(find.text('جام همهٔ بازی‌های آنلاین'), findsOneWidget);
-      expect(find.text('بعد از ۵ بازی رتبه می‌گیری'), findsOneWidget);
-      expect(find.text('۱٬۴۸۰'), findsOneWidget);
 
       await goTo(tester, 'دوستان');
       expect(h.repo.count(BoardTab.friends), 1);
       expect(find.text('جام تو و دوستانت'), findsOneWidget);
 
-      await goTo(tester, 'این هفته');
+      await goTo(tester, 'همیشه');
       expect(find.text('نوید ا.'), findsOneWidget);
     });
 
@@ -690,12 +799,12 @@ void main() {
     ) async {
       await open(tester);
       await goTo(tester, 'چالش');
-      final gate = h.repo.gates[BoardTab.weekly] = Completer();
-      await tester.tap(find.text('این هفته'));
+      final gate = h.repo.gates[BoardTab.allTime] = Completer();
+      await tester.tap(find.text('همیشه'));
       await tester.pump();
       expect(find.byType(ZLoadState), findsNothing);
       expect(find.byType(BoardPodium), findsOneWidget);
-      gate.complete(_weekly());
+      gate.complete(_allTime());
       await _settle(tester);
       expect(find.byType(BoardPodium), findsOneWidget);
     });
@@ -706,7 +815,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await open(tester);
       expect(
-        tester.getSemantics(find.bySemanticsLabel('این هفته')),
+        tester.getSemantics(find.bySemanticsLabel('همیشه')),
         isSemantics(isButton: true, isSelected: true),
       );
       expect(
@@ -851,46 +960,57 @@ void main() {
       },
     );
 
-    testWidgets('all-time: ratings, games, my rank from the server', (
+    testWidgets('all-time: games, wins and losses on podium, rows and me', (
       tester,
     ) async {
       await open(tester);
-      await goTo(tester, 'همیشه');
-      expect(find.text('۱٬۳۵۶'), findsWidgets);
-      // 4th place is a row: rating and the games behind it, no wins here.
+      // The top three carry the record on their pedestals.
+      for (final line in ['۶۱ بازی', '۴۰ برد · ۲۱ باخت']) {
+        expect(
+          find.descendant(
+            of: find.byType(BoardPodium),
+            matching: find.text(line),
+          ),
+          findsOneWidget,
+        );
+      }
       expect(find.text('۱٬۱۵۰'), findsOneWidget);
-      expect(find.text('۱۲ بازی'), findsOneWidget);
-      expect(find.text('جزو ده نفر برتری!'), findsOneWidget);
+      expect(find.text('۱۲ بازی · ۵ برد · ۷ باخت'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BoardSelfRow),
+          matching: find.text('۴۰ بازی · ۳۰ برد · ۱۰ باخت'),
+        ),
+        findsOneWidget,
+      );
     });
 
-    testWidgets(
-      'all-time: under five rated games — provisional, rating shown',
-      (tester) async {
-        h.repo.results[BoardTab.allTime] = LeaderboardResult(
-          entries: _allTime().entries,
-          playerRank: 0,
-          playerScore: 1032,
-          playerGames: 4,
-        );
-        await open(tester);
-        await goTo(tester, 'همیشه');
+    testWidgets('all-time: a player with no games still has a place', (
+      tester,
+    ) async {
+      h.repo.results[BoardTab.allTime] = LeaderboardResult(
+        entries: _allTime().entries,
+        playerRank: 57,
+        playerScore: 1000,
+        playerGames: 0,
+        playerWins: 0,
+        playerLosses: 0,
+      );
+      await open(tester);
+      final self = find.byType(BoardSelfRow);
+      for (final text in [
+        '۵۷',
+        '۱٬۰۰۰',
+        'هنوز بازی آنلاین نکردی. یه بازی آنلاین بزن',
+      ]) {
         expect(
-          find.text('بعد از ۵ بازی رتبه می‌گیری. تا الان ۴ بازی کردی.'),
+          find.descendant(of: self, matching: find.text(text)),
           findsOneWidget,
         );
-        final self = find.byType(BoardSelfRow);
-        expect(
-          find.descendant(of: self, matching: find.text('—')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: self, matching: find.text('۱٬۰۳۲')),
-          findsOneWidget,
-        );
-      },
-    );
+      }
+    });
 
-    testWidgets('all-time: nobody ranked yet', (tester) async {
+    testWidgets('all-time: an empty board', (tester) async {
       h.repo.results[BoardTab.allTime] = const LeaderboardResult(
         entries: [],
         playerRank: 0,
@@ -898,14 +1018,8 @@ void main() {
         playerGames: 0,
       );
       await open(tester);
-      await goTo(tester, 'همیشه');
-      expect(find.text('هنوز کسی رتبه نگرفته'), findsOneWidget);
-      expect(
-        find.text('بعد از ۵ بازی آنلاین رتبه می‌گیری. اولین نفر باش.'),
-        findsOneWidget,
-      );
+      expect(find.text('هنوز کسی توی جدول نیست'), findsOneWidget);
     });
-
     testWidgets('friends: my place among friends, not the global rank', (
       tester,
     ) async {
@@ -1002,19 +1116,19 @@ void main() {
         findsOneWidget,
       );
       // Only the visible tab was reloaded.
-      expect(h.repo.count(BoardTab.weekly), 1);
+      expect(h.repo.count(BoardTab.allTime), 1);
     });
 
     testWidgets('a failing refresh keeps the data, no error card', (
       tester,
     ) async {
       await open(tester);
-      h.repo.errors[BoardTab.weekly] = const LeaderboardException(
+      h.repo.errors[BoardTab.allTime] = const LeaderboardException(
         loadLeaderboardFailedMessage,
       );
       h.bus.notify(MainTab.board);
       await _settle(tester);
-      expect(h.repo.count(BoardTab.weekly), 2);
+      expect(h.repo.count(BoardTab.allTime), 2);
       expect(find.byType(BoardPodium), findsOneWidget);
       expect(find.text(loadLeaderboardFailedMessage), findsNothing);
       expect(find.byType(ZLoadState), findsNothing);
@@ -1028,10 +1142,10 @@ void main() {
       h.bus.notify(MainTab.friends);
       h.bus.notify(MainTab.profile);
       await _settle(tester);
-      expect(h.repo.calls, [BoardTab.weekly]);
+      expect(h.repo.calls, [BoardTab.allTime]);
       h.bus.notify(MainTab.board);
       await _settle(tester);
-      expect(h.repo.calls, [BoardTab.weekly, BoardTab.weekly]);
+      expect(h.repo.calls, [BoardTab.allTime, BoardTab.allTime]);
     });
   });
 
@@ -1067,6 +1181,9 @@ void main() {
                   999999 - i * 11,
                   avatar: i == 1 ? 'fox' : null,
                   chain: chain ? 20 - i : null,
+                  games: 9999,
+                  wins: 6000,
+                  losses: 3999,
                 ),
             ],
             playerRank: 7,
@@ -1109,7 +1226,7 @@ void main() {
         testWidgets('loading, error, empty, guest: no overflow $tag', (
           tester,
         ) async {
-          final gate = h.repo.gates[BoardTab.weekly] = Completer();
+          final gate = h.repo.gates[BoardTab.allTime] = Completer();
           await open(
             tester,
             brightness: brightness,
@@ -1117,12 +1234,12 @@ void main() {
             hgt: size.height,
           );
           expect(tester.takeException(), isNull);
-          gate.complete(_weekly());
+          gate.complete(_allTime());
           await _settle(tester);
 
           await GetIt.I.reset();
           h = _Harness();
-          h.repo.errors[BoardTab.weekly] = const LeaderboardException(
+          h.repo.errors[BoardTab.allTime] = const LeaderboardException(
             loadLeaderboardFailedMessage,
           );
           await open(
@@ -1135,7 +1252,7 @@ void main() {
 
           await GetIt.I.reset();
           h = _Harness();
-          h.repo.results[BoardTab.weekly] = const LeaderboardResult(
+          h.repo.results[BoardTab.allTime] = const LeaderboardResult(
             entries: [],
             playerRank: 0,
             playerScore: 0,
@@ -1167,7 +1284,7 @@ void main() {
         tester,
       ) async {
         busy();
-        await open(tester, textScale: scale, w: 320, hgt: 568);
+        await openWeekly(tester, textScale: scale, w: 320, hgt: 568);
         expect(tester.takeException(), isNull);
 
         // Fixed-height controls keep within 1.3×; the ribbon, the tab labels
@@ -1245,7 +1362,6 @@ void main() {
     test('all-time and friends have no prizes or clock', () {
       expect(BoardNote.lines(BoardTab.allTime, now), [
         'جام همهٔ بازی‌های آنلاین',
-        'بعد از ۵ بازی رتبه می‌گیری',
       ]);
       expect(BoardNote.lines(BoardTab.friends, now), ['جام تو و دوستانت']);
     });
@@ -1285,13 +1401,13 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets('weekly ${brightness.name}', (tester) async {
-        await open(tester, brightness: brightness);
+        await openWeekly(tester, brightness: brightness);
         await shot(tester, 'z_board_weekly_${brightness.name}');
       });
     }
 
     testWidgets('weekly small phone dark', (tester) async {
-      await open(tester, brightness: Brightness.dark, w: 320, hgt: 568);
+      await openWeekly(tester, brightness: Brightness.dark, w: 320, hgt: 568);
       await shot(tester, 'z_board_weekly_320_dark');
     });
 
@@ -1308,7 +1424,7 @@ void main() {
     });
 
     testWidgets('empty light', (tester) async {
-      h.repo.results[BoardTab.weekly] = const LeaderboardResult(
+      h.repo.results[BoardTab.allTime] = const LeaderboardResult(
         entries: [],
         playerRank: 0,
         playerScore: 0,
@@ -1318,7 +1434,7 @@ void main() {
     });
 
     testWidgets('error dark', (tester) async {
-      h.repo.errors[BoardTab.weekly] = const LeaderboardException(
+      h.repo.errors[BoardTab.allTime] = const LeaderboardException(
         loadLeaderboardFailedMessage,
       );
       await open(tester, brightness: Brightness.dark);

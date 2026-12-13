@@ -23,8 +23,11 @@ class LeaderboardEntry {
   /// the all-time and friends boards); null on the Daily board.
   final int? games;
 
-  /// Wins this week — the weekly board only.
+  /// Wins: this week on the weekly board, in total on the all-time board.
   final int? wins;
+
+  /// Rated games lost — the all-time board only.
+  final int? losses;
 
   const LeaderboardEntry({
     required this.userId,
@@ -35,6 +38,7 @@ class LeaderboardEntry {
     this.chainLength,
     this.games,
     this.wins,
+    this.losses,
   });
 
   factory LeaderboardEntry.fromJson(Map<String, dynamic> json) =>
@@ -47,6 +51,7 @@ class LeaderboardEntry {
         chainLength: (json['chain_length'] as num?)?.toInt(),
         games: (json['games'] as num?)?.toInt(),
         wins: (json['wins'] as num?)?.toInt(),
+        losses: (json['losses'] as num?)?.toInt(),
       );
 }
 
@@ -61,11 +66,12 @@ class LeaderboardResult {
   final int? playerScore;
   final String? playerAvatarId;
 
-  /// The player's rated games on this board (`player_games`) and, on the
-  /// weekly board, their wins this week (`player_wins`); null when the server
-  /// does not say (Daily).
+  /// The player's rated games on this board (`player_games`), their wins on the
+  /// weekly and all-time boards (`player_wins`) and their losses on the
+  /// all-time board (`player_losses`); null when the server does not say.
   final int? playerGames;
   final int? playerWins;
+  final int? playerLosses;
 
   /// The Daily Challenge number — set on the daily board only.
   final int? dayNumber;
@@ -77,6 +83,7 @@ class LeaderboardResult {
     this.playerAvatarId,
     this.playerGames,
     this.playerWins,
+    this.playerLosses,
     this.dayNumber,
   });
 }
@@ -90,9 +97,8 @@ class LeaderboardRepository {
   /// (`score`, can be negative), wins and rated games.
   Future<LeaderboardResult> fetchGlobal() => _fetch('global');
 
-  /// «همیشه» — `type=alltime`: the rating, only for players with at least ten
-  /// rated games (`player_rank` 0 = not ranked yet, `player_score` is still
-  /// the rating).
+  /// «همیشه» — `type=alltime`: every registered player by rating, with their
+  /// rated games, wins and losses.
   Future<LeaderboardResult> fetchAllTime() => _fetch('alltime');
 
   /// «دوستان» — `type=friends`: the player and their accepted friends by
@@ -153,6 +159,7 @@ class LeaderboardRepository {
         playerAvatarId: _nonEmpty(data['player_avatar_id']),
         playerGames: (data['player_games'] as num?)?.toInt(),
         playerWins: (data['player_wins'] as num?)?.toInt(),
+        playerLosses: (data['player_losses'] as num?)?.toInt(),
       );
     } on DioException catch (e) {
       throw LeaderboardException(

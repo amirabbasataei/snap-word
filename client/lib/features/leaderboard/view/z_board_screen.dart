@@ -3,9 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
-import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
-import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/core/widgets/z_empty_state.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
@@ -24,13 +22,15 @@ import 'package:wordchain/features/leaderboard/view/widgets/board_tabs.dart';
 /// scene, ribbon title, a four-way segmented control, the podium, the ranked
 /// list and the player's own row pinned underneath.
 ///
-/// Tabs: «این هفته» (`type=global`, the net «جام» of the week's rated games),
-/// «چالش» (`GET /daily/leaderboard`, today's Daily Challenge, word points; three sub-tabs «حرف اول / دوم / سوم», one board per type),
-/// «همیشه» (`type=alltime`, the rating, ranked after ten rated games) and
-/// «دوستان» (`type=friends`, friends by rating). The canvas's «بلندترین زنجیر»
-/// sub-line is real only on the daily board (`chain_length`); the rating boards
-/// show the games (and, this week, wins) behind a row instead. No rank deltas, leagues or player
-/// counts exist on the server, so none are drawn.
+/// Tabs, from the right: «همیشه» (`type=alltime`, every registered player by
+/// rating; the one the board opens on), «این هفته» (`type=global`, the net «جام»
+/// of the week's rated games), «چالش» (`GET /daily/leaderboard`, today's Daily
+/// Challenge, word points; three sub-tabs «حرف اول / دوم / سوم», one board per
+/// type) and «دوستان» (`type=friends`, friends by rating). The canvas's
+/// «بلندترین زنجیر» sub-line is real only on the daily board (`chain_length`);
+/// the rating boards show the games behind a row instead (with this week's wins,
+/// or the all-time wins and losses). No rank deltas, leagues or player counts
+/// exist on the server, so none are drawn.
 class ZBoardScreen extends StatelessWidget {
   /// Clock for the countdowns; tests pass a fixed one.
   final DateTime Function()? clock;
@@ -243,11 +243,9 @@ class _EmptyBoard extends StatelessWidget {
         actionLabel: 'چالش روزانه',
         onAction: () => context.push('/daily?variant=$dailyVariant'),
       ),
-      BoardTab.allTime => ZEmptyState(
-        title: 'هنوز کسی رتبه نگرفته',
-        body:
-            'بعد از ${toPersianDigits(GameConstants.ratingMinGamesForBoard)} '
-            'بازی آنلاین رتبه می‌گیری. اولین نفر باش.',
+      BoardTab.allTime => const ZEmptyState(
+        title: 'هنوز کسی توی جدول نیست',
+        body: 'اولین نفر باش. یه بازی آنلاین بزن.',
       ),
       BoardTab.friends => ZEmptyState(
         title: 'هنوز دوستی نداری',

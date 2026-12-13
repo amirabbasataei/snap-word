@@ -23,11 +23,11 @@ func NewLeaderboardHandler(svc *service.LeaderboardService) *LeaderboardHandler 
 // Get handles GET /api/v1/leaderboard?type=global&limit=100   (this week's net «جام»)
 //
 //	and      GET /api/v1/leaderboard?type=friends&limit=100  (friends by rating)
-//	and      GET /api/v1/leaderboard?type=alltime&limit=100  (rating, ≥ 5 rated games)
+//	and      GET /api/v1/leaderboard?type=alltime&limit=100  (every player by rating)
 //
 // player_rank / player_score / player_games are the caller's own row on that
-// board (player_wins on the weekly board only); player_rank is 0 when the
-// caller is not on it.
+// board (player_wins on the weekly and all-time boards, player_losses on the
+// all-time board only); player_rank is 0 when the caller is not on it.
 func (h *LeaderboardHandler) Get(c *gin.Context) {
 	ctx := c.Request.Context()
 	userID := c.GetString(middleware.ContextKeyUserID)
@@ -71,8 +71,12 @@ func (h *LeaderboardHandler) Get(c *gin.Context) {
 		"player_games":     me.Games,
 		"player_avatar_id": h.svc.GetAvatarID(ctx, userID),
 	}
-	if lbType == "global" {
+	// A failed standing lookup must not report a record of zero wins.
+	if lbType == "global" || (lbType == "alltime" && meErr == nil) {
 		data["player_wins"] = me.Wins
+	}
+	if lbType == "alltime" && meErr == nil {
+		data["player_losses"] = me.Losses
 	}
 	c.JSON(http.StatusOK, gin.H{"data": data})
 }

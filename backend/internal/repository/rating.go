@@ -212,17 +212,28 @@ func (r *RatingRepository) GetRatings(ctx context.Context, userIDs []string) (ma
 	return out, rows.Err()
 }
 
-// TopRated is the all-time board: players with at least minGames rated games,
-// highest rating first (ties: more rated games, then the older account). The
-// excluded user (the AI) and banned accounts never appear.
-func (r *RatingRepository) TopRated(ctx context.Context, n, minGames int, excludeUserID string) ([]RatingRow, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT ps.user_id, COALESCE(u.username, ''), ps.rating, ps.rated_games, ps.peak_rating
-		FROM player_stats ps
-		JOIN users u ON u.id = ps.user_id
-		WHERE ps.rated_games >= $2 AND ps.user_id <> $3 AND u.banned_at IS NULL
-		ORDER BY ps.rating DESC, ps.rated_games DESC, u.created_at ASC, ps.user_id ASC
-		LIMIT $1`, n, minGames, excludeUserID)
+// boardPlayers is every player the all-time board lists: each signed-up,
+// non-banned account except the excluded one (the AI), whether or not they have
+// played. Someone with no player_stats row sits on the start rating with no
+// games. $1 = start rating, $2 = excluded user id.
+const boardPlayers = `
+	WITH board AS (
+		SELECT u.id AS user_id, COALESCE(u.username, '') AS username, u.created_at,
+		       COALESCE(ps.rating, $1) AS rating,
+		       COALESCE(ps.rated_games, 0) AS rated_games,
+		       COALESCE(ps.peak_rating, $1) AS peak_rating
+		FROM users u
+		LEFT JOIN player_stats ps ON ps.user_id = u.id
+		WHERE u.signed_up_at IS NOT NULL AND u.banned_at IS NULL AND u.id <> $2
+	)`
+
+// TopRated is the all-time board: highest rating first (ties: more rated games,
+// then the older account).
+func (r *RatingRepository) TopRated(ctx context.Context, n, startRating int, excludeUserID string) ([]RatingRow, error) {
+	rows, err := r.db.QueryContext(ctx, boardPlayers+`
+		SELECT user_id, username, rating, rated_games, peak_rating FROM board
+		ORDER BY rating DESC, rated_games DESC, created_at ASC, user_id ASC
+		LIMIT $3`, startRating, excludeUserID, n)
 	if err != nil {
 		return nil, fmt.Errorf("RatingRepository.TopRated: %w", err)
 	}
@@ -239,35 +250,66 @@ func (r *RatingRepository) TopRated(ctx context.Context, n, minGames int, exclud
 }
 
 // RatedRank returns the player's 1-indexed place on the all-time board (same
-// order as TopRated), or 0 when they are not on it (too few rated games, or
-// banned). The player's own row is returned either way (zero values if none).
-func (r *RatingRepository) RatedRank(ctx context.Context, userID string, minGames int, excludeUserID string) (int64, RatingRow, error) {
-	row := RatingRow{UserID: userID}
+// order as TopRated) with their row, or rank 0 and the start rating when they
+// are not on it (unknown, banned, excluded or not signed up).
+func (r *RatingRepository) RatedRank(ctx context.Context, userID string, startRating int, excludeUserID string) (int64, RatingRow, error) {
+	row := RatingRow{UserID: userID, Rating: startRating, Peak: startRating}
 	var created time.Time
-	var banned bool
-	err := r.db.QueryRowContext(ctx, `
-		SELECT ps.rating, ps.rated_games, ps.peak_rating, u.created_at, u.banned_at IS NOT NULL
-		FROM player_stats ps JOIN users u ON u.id = ps.user_id
-		WHERE ps.user_id = $1`, userID).Scan(&row.Rating, &row.RatedGames, &row.Peak, &created, &banned)
+	err := r.db.QueryRowContext(ctx, boardPlayers+`
+		SELECT rating, rated_games, peak_rating, created_at FROM board WHERE user_id = $3`,
+		startRating, excludeUserID, userID).Scan(&row.Rating, &row.RatedGames, &row.Peak, &created)
 	if err == sql.ErrNoRows {
+		// Keep the stored rating of a player who is off the board (banned).
+		stored, err := r.GetRatings(ctx, []string{userID})
+		if err != nil {
+			return 0, row, fmt.Errorf("RatingRepository.RatedRank: %w", err)
+		}
+		if s, ok := stored[userID]; ok {
+			row = s
+		}
 		return 0, row, nil
 	}
 	if err != nil {
 		return 0, row, fmt.Errorf("RatingRepository.RatedRank: %w", err)
 	}
-	if row.RatedGames < minGames || banned || userID == excludeUserID {
-		return 0, row, nil
-	}
 	var ahead int64
-	if err := r.db.QueryRowContext(ctx, `
-		SELECT count(*) FROM player_stats ps JOIN users u ON u.id = ps.user_id
-		WHERE ps.rated_games >= $2 AND ps.user_id <> $3 AND u.banned_at IS NULL
-		  AND (ps.rating > $4
-		    OR (ps.rating = $4 AND ps.rated_games > $5)
-		    OR (ps.rating = $4 AND ps.rated_games = $5 AND u.created_at < $6)
-		    OR (ps.rating = $4 AND ps.rated_games = $5 AND u.created_at = $6 AND ps.user_id < $1))`,
-		userID, minGames, excludeUserID, row.Rating, row.RatedGames, created).Scan(&ahead); err != nil {
+	if err := r.db.QueryRowContext(ctx, boardPlayers+`
+		SELECT count(*) FROM board
+		WHERE rating > $3
+		   OR (rating = $3 AND rated_games > $4)
+		   OR (rating = $3 AND rated_games = $4 AND created_at < $5)
+		   OR (rating = $3 AND rated_games = $4 AND created_at = $5 AND user_id < $6)`,
+		startRating, excludeUserID, row.Rating, row.RatedGames, created, userID).Scan(&ahead); err != nil {
 		return 0, row, fmt.Errorf("RatingRepository.RatedRank count: %w", err)
 	}
 	return ahead + 1, row, nil
+}
+
+// RatedWins returns how many rated matches each player won. Players with none
+// are absent. Every rated match has one winner, so a player's losses are their
+// rated games minus this.
+func (r *RatingRepository) RatedWins(ctx context.Context, userIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT h.user_id, count(*)
+		FROM rating_history h
+		JOIN matches m ON m.id = h.match_id
+		WHERE h.user_id = ANY($1::uuid[]) AND m.winner_id = h.user_id
+		GROUP BY h.user_id`, pq.Array(userIDs))
+	if err != nil {
+		return nil, fmt.Errorf("RatingRepository.RatedWins: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var wins int
+		if err := rows.Scan(&id, &wins); err != nil {
+			return nil, fmt.Errorf("RatingRepository.RatedWins scan: %w", err)
+		}
+		out[id] = wins
+	}
+	return out, rows.Err()
 }
