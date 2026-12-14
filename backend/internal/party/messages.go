@@ -19,6 +19,7 @@ const (
 	closedWaitTimeout = "wait_timeout" // nobody started (or rematched) in time
 	closedHostGone    = "host_gone"    // a waiting room with nobody left in a seat
 	closedGameStarted = "game_started" // a rematch started without this player
+	closedDisabled    = "rooms_disabled"
 )
 
 const reasonRateLimited = "rate_limited"

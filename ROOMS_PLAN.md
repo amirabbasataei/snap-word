@@ -151,6 +151,15 @@ A row is written when a game **starts** (waiting rooms stay in memory only) and 
 | `POST /rooms/:id/invite` `{user_ids}` | auth, host | invite friends |
 | `GET /rooms/mine` | auth | the room the player sits in (resume after a restart of the app) |
 
+As built (P2 part B):
+- `POST /rooms` takes `mode, visibility, seats, fee, turn_sec, drop_ms, floor_sec, target, rules{rule: letter}`; what is left out takes the default, `rules: {}` means no rules. Create and every join answer `{room_id, code, status}`; `GET /rooms/mine` answers `{room: that | null}`; `GET /rooms` `{rooms: [...], my_room_id?}`; invite `{invited: [ids]}` (friends only, at most 20 per call, one notification per friend per 60 s).
+- Also `invalid_body` (400) and `internal_error` (500). The fee is pre-checked on create and join (`402 insufficient_coins`); it is taken at the start.
+- Rooms switched off: every route answers `403 rooms_disabled` except `/rooms/config`, `/rooms/mine` for a seated player, and the socket of a member (a running game finishes). Waiting and finished rooms are closed with `room_closed rooms_disabled`.
+- The switch: `GET/PUT /api/v1/admin/settings/rooms` `{enabled, reason}` (PUT owner-only, audited `settings.rooms`); the panel page is P5.
+- Socket `error` codes also include `insufficient_coins` (the seat is lost at the start), `internal_error` (the start could not be stored) and `rooms_disabled` (rematch).
+- Fees and the match row are one transaction; so are the result and the prizes. A failed payout is retried (5 s, 30 s, 2 min); a match still `active` at the next server start is refunded and marked `abandoned`.
+- Analytics names (Go): `room_create`, `room_join`, `room_invite`, `room_start`, `room_end`.
+
 Leaving, starting and rematch go over the room socket. New error codes (each needs a Persian entry in `error_messages.dart`): `rooms_disabled`, `invalid_room_settings`, `room_not_found`, `room_full`, `room_started`, `already_in_room`, `no_open_room`, `not_room_host`, plus the existing `insufficient_coins`.
 
 **Room socket protocol (`/api/v1/ws/party/:roomID?token=`)**

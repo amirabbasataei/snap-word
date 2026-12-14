@@ -117,6 +117,19 @@ const _faByCode = <String, String>{
   'tournament_late': 'وقت ورود به این بازی تموم شده',
   'tournament_no_prize': 'جایزه‌ای برای گرفتن نداری',
 
+  // Group rooms «اتاق» (Phase 31). The last two arrive only as a room socket
+  // `error`, the others from the REST routes too.
+  'rooms_disabled': 'اتاق‌ها فعلاً بسته‌ست، به‌زودی باز می‌شه',
+  'invalid_room_settings': 'تنظیمات اتاق درست نیست',
+  'room_not_found': 'این اتاق پیدا نشد',
+  'room_full': 'این اتاق پر شده',
+  'room_started': 'بازی این اتاق شروع شده',
+  'already_in_room': 'الان تو یه اتاق یا بازی دیگه‌ای',
+  'no_open_room': 'الان اتاق بازی نیست. خودت یکی بساز',
+  'not_room_host': 'این کار فقط دست میزبانه',
+  'not_enough_players': 'دست‌کم ۳ نفر لازمه',
+  'players_not_ready': 'یه نفر هنوز وصل نیست، کمی صبر کن',
+
   // Leaderboard.
   'leaderboard_error': 'جدول امتیازها لود نشد',
 };

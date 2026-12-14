@@ -29,6 +29,11 @@ export const EVENT_LABEL: Record<string, string> = {
   friend_request: 'درخواست دوستی',
   challenge_sent: 'ارسال چالش',
   word_suggest: 'پیشنهاد کلمه',
+  room_create: 'ساخت اتاق',
+  room_join: 'ورود به اتاق',
+  room_invite: 'دعوت به اتاق',
+  room_start: 'شروع بازی اتاق',
+  room_end: 'پایان بازی اتاق',
 }
 export const EVENT_NAMES = Object.keys(EVENT_LABEL)
 

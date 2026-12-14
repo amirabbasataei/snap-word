@@ -35,6 +35,9 @@ type Hub struct {
 	rooms   map[string]*Room
 	codes   map[string]string // code → room id
 	members map[string]string // user id → room id
+
+	listAt      time.Time // when the list was last announced
+	listPending bool      // an announcement is scheduled
 }
 
 // NewHub creates a hub with the given room dependencies.
@@ -108,7 +111,7 @@ func (h *Hub) Create(ctx context.Context, hostID string, s Settings, v Visibilit
 	r.startGrace(m)
 	r.startIdle(config.PartyWaitTimeoutMin * time.Minute)
 	slog.Info("party: room created", "room", r.id, "userID", hostID, "mode", s.Mode, "visibility", v)
-	h.changed()
+	h.changed(v)
 	return r, nil
 }
 
@@ -162,13 +165,11 @@ func (h *Hub) Join(ctx context.Context, roomID, userID string) (*Room, error) {
 
 // JoinByCode seats a player in the room with that code, in any letter case.
 func (h *Hub) JoinByCode(ctx context.Context, code, userID string) (*Room, error) {
-	h.mu.Lock()
-	roomID, ok := h.codes[strings.ToUpper(strings.TrimSpace(code))]
-	h.mu.Unlock()
+	r, ok := h.RoomByCode(code)
 	if !ok {
 		return nil, ErrRoomNotFound
 	}
-	return h.Join(ctx, roomID, userID)
+	return h.Join(ctx, r.id, userID)
 }
 
 // QuickJoin seats the player in the fullest public room with a free seat whose
@@ -307,10 +308,53 @@ func (h *Hub) drop(r *Room) {
 	}
 }
 
-// changed is called when the public list may have changed, with a room's lock
-// held, so it must not block or look into a room. It is where the
-// `rooms_changed` user-socket event will hang (P2 part B).
-func (h *Hub) changed() {}
+// changed is called when a room changed, with that room's lock held, so it only
+// schedules the announcement: at once after a quiet spell, else when the
+// throttle allows it.
+func (h *Hub) changed(v Visibility) {
+	if h.deps.OnListChanged == nil || v != VisibilityPublic {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.listPending {
+		return
+	}
+	h.listPending = true
+	next := h.listAt.Add(config.PartyListThrottleSec * time.Second)
+	h.deps.Timing.AfterFunc(max(next.Sub(h.deps.Timing.Now()), 0), h.announceList)
+}
+
+func (h *Hub) announceList() {
+	h.mu.Lock()
+	h.listPending, h.listAt = false, h.deps.Timing.Now()
+	h.mu.Unlock()
+	h.deps.OnListChanged()
+}
+
+// enabled is the kill switch.
+func (h *Hub) enabled() bool { return h.deps.Enabled == nil || h.deps.Enabled() }
+
+// CloseIdle closes every room that is not playing, when rooms are switched off.
+func (h *Hub) CloseIdle() {
+	h.mu.Lock()
+	rooms := make([]*Room, 0, len(h.rooms))
+	for _, r := range h.rooms {
+		rooms = append(rooms, r)
+	}
+	h.mu.Unlock()
+	for _, r := range rooms {
+		r.closeIfIdle(closedDisabled)
+	}
+}
+
+// RoomByCode returns the room with that join code, in any letter case.
+func (h *Hub) RoomByCode(code string) (*Room, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, ok := h.rooms[h.codes[strings.ToUpper(strings.TrimSpace(code))]]
+	return r, ok
+}
 
 func (h *Hub) inDuel(userID string) bool {
 	return h.deps.Duel != nil && h.deps.Duel.InDuel(userID)

@@ -39,7 +39,13 @@ enum AnalyticsEvent {
   share('share'),
   friendRequest('friend_request'),
   challengeSent('challenge_sent'),
-  wordSuggest('word_suggest');
+  wordSuggest('word_suggest'),
+  // Group rooms «اتاق» (Phase 31).
+  roomCreate('room_create'),
+  roomJoin('room_join'),
+  roomInvite('room_invite'),
+  roomStart('room_start'),
+  roomEnd('room_end');
 
   final String wire;
   const AnalyticsEvent(this.wire);

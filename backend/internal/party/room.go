@@ -3,6 +3,7 @@ package party
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -73,6 +74,7 @@ type Room struct {
 	joinSeq int
 
 	game    *Game              // running or just finished; nil while waiting
+	matchID string             // of the running game in the ledger, "" once paid
 	roster  map[string]Profile // the game's players, kept after they leave
 	playing map[string]bool    // the players this room marked as «playing»
 
@@ -253,7 +255,7 @@ func (r *Room) seatsChanged() {
 	}
 	r.updateCountdown()
 	r.broadcastState()
-	r.hub.changed()
+	r.hub.changed(r.visibility)
 }
 
 func (r *Room) setPlaying(userID string, playing bool) {
@@ -491,9 +493,13 @@ func (r *Room) stopCountdown() {
 	r.countdown = nil
 }
 
-// begin starts a game with the seated players.
+// begin starts a game with the seated players: it takes their fees, then deals.
 func (r *Room) begin() {
 	r.stopCountdown()
+	if !r.hub.enabled() {
+		r.shut(closedDisabled)
+		return
+	}
 
 	// A seated player may have gone into a 1v1 match meanwhile.
 	if duel := r.hub.deps.Duel; duel != nil {
@@ -504,8 +510,45 @@ func (r *Room) begin() {
 			}
 		}
 	}
-	if len(r.seatedInOrder()) < config.PartyMinSeats {
-		r.seatsChanged()
+
+	var (
+		game    *Game
+		events  []Event
+		ids     []string
+		roster  map[string]Profile
+		matchID string
+	)
+	for { // again without whoever turns out to be unable to pay
+		seated := r.seatedInOrder()
+		if len(seated) < config.PartyMinSeats {
+			r.seatsChanged()
+			return
+		}
+		ids = make([]string, len(seated))
+		roster = make(map[string]Profile, len(seated))
+		for i, m := range seated {
+			ids[i] = m.ID
+			roster[m.ID] = m.Profile
+		}
+		var err error
+		game, events, err = NewGame(r.settings, ids, r.hub.deps.Timing.Now, r.hub.deps.Rng)
+		if err != nil {
+			slog.Error("party: start failed", "room", r.id, "error", err)
+			return
+		}
+		matchID, err = r.record(game)
+		if err == nil {
+			break
+		}
+		var short *CannotPayError
+		if errors.As(err, &short) && r.dropUnpaid(short.UserIDs) {
+			continue
+		}
+		slog.Error("party: recording the game failed", "room", r.id, "error", err)
+		if host := r.find(r.actingHost()); host != nil {
+			r.sendTo(host, outMsg{Type: msgError, Code: codeInternal})
+		}
+		r.broadcastState()
 		return
 	}
 	// After a rematch, whoever did not tap «دوباره» is dropped.
@@ -516,20 +559,7 @@ func (r *Room) begin() {
 		}
 	}
 
-	seated := r.seatedInOrder()
-	ids := make([]string, len(seated))
-	roster := make(map[string]Profile, len(seated))
-	for i, m := range seated {
-		ids[i] = m.ID
-		roster[m.ID] = m.Profile
-	}
-	game, events, err := NewGame(r.settings, ids, r.hub.deps.Timing.Now, r.hub.deps.Rng)
-	if err != nil {
-		slog.Error("party: start failed", "room", r.id, "error", err)
-		return
-	}
-
-	r.status, r.game, r.roster = StatusActive, game, roster
+	r.status, r.game, r.roster, r.matchID = StatusActive, game, roster, matchID
 	r.tauntCount, r.tauntLast = map[string]int{}, map[string]time.Time{}
 	r.rejectedAt = time.Time{}
 	r.stopIdle()
@@ -543,7 +573,7 @@ func (r *Room) begin() {
 	for _, e := range events {
 		r.emit(e)
 	}
-	r.hub.changed()
+	r.hub.changed(r.visibility)
 }
 
 // apply follows every change of the running game. The room's own state (who is
@@ -583,6 +613,7 @@ func (r *Room) finishGame() {
 	for _, p := range r.game.Players() {
 		ids = append(ids, p.ID) // everyone who started, whoever left included
 	}
+	r.settle()
 	for _, m := range r.members {
 		m.seated = false
 		r.release(m)
@@ -613,6 +644,9 @@ func (r *Room) recordStreaks(userIDs []string) {
 func (r *Room) rematch(m *member) error {
 	if m.seated || (r.status != StatusFinished && r.status != StatusWaiting) {
 		return nil
+	}
+	if !r.hub.enabled() {
+		return ErrRoomsDisabled
 	}
 	if r.status == StatusWaiting && len(r.seatedInOrder()) >= r.settings.Seats {
 		return ErrRoomFull
@@ -736,8 +770,54 @@ func (r *Room) shut(reason string) {
 	for _, m := range slices.Clone(r.members) {
 		r.remove(m)
 	}
-	r.hub.changed()
+	r.hub.changed(r.visibility)
 	slog.Info("party: room closed", "room", r.id, "reason", reason)
+}
+
+// closeIfIdle closes a room that is not playing. A running game goes on: its
+// fees are in.
+func (r *Room) closeIfIdle(reason string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.status != StatusActive {
+		r.shut(reason)
+	}
+}
+
+// Invitation is what an invitation to a room says.
+type Invitation struct {
+	RoomID   string
+	Code     string
+	HostName string
+	Mode     Mode
+	Fee      int
+	Members  []string // who is in the room already
+}
+
+// Invitation describes the room for an invitation by userID, who must be its
+// host while it waits: ErrRoomNotFound (also for a stranger to the room),
+// ErrNotRoomHost or ErrRoomStarted otherwise.
+func (r *Room) Invitation(userID string) (Invitation, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.find(userID)
+	if r.status == statusClosed || m == nil {
+		return Invitation{}, ErrRoomNotFound
+	}
+	if r.status != StatusWaiting {
+		return Invitation{}, ErrRoomStarted
+	}
+	if r.actingHost() != userID {
+		return Invitation{}, ErrNotRoomHost
+	}
+	inv := Invitation{
+		RoomID: r.id, Code: r.code, HostName: m.Username,
+		Mode: r.settings.Mode, Fee: r.settings.Fee,
+	}
+	for _, other := range r.members {
+		inv.Members = append(inv.Members, other.ID)
+	}
+	return inv, nil
 }
 
 // ── Sending ───────────────────────────────────────────────────────────────

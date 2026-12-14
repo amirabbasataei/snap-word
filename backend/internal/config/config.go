@@ -302,6 +302,9 @@ const (
 	PartyTimerUpdateMs     = 500 // how often timer_update is sent during a turn
 	PartyRejectGapMs       = 300 // rejected words closer than this are told only to their sender
 	PartyCodeLength        = 6
+	PartyInviteCooldownSec = 60 // the same host does not notify the same friend again within this
+	PartyInviteMaxUsers    = 20 // friends named in one invite request
+	PartyListThrottleSec   = 2  // at most one rooms_changed per this long
 
 	// PartyCodeCharset is the referral codes' charset (no 0/O/1/I).
 	PartyCodeCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

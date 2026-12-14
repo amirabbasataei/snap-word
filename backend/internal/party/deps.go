@@ -7,9 +7,16 @@ import (
 	"time"
 )
 
+// Codes sent in a socket `error` that are not one of the errors below.
+const (
+	codeInsufficientCoins = "insufficient_coins"
+	codeInternal          = "internal_error"
+)
+
 // The errors of the rooms. Their text is the error code sent to the client, so
 // each one needs a Persian entry in the app.
 var (
+	ErrRoomsDisabled = errors.New("rooms_disabled")
 	ErrRoomNotFound  = errors.New("room_not_found")
 	ErrRoomFull      = errors.New("room_full")
 	ErrRoomStarted   = errors.New("room_started")
@@ -129,6 +136,14 @@ type Deps struct {
 	WordMisses WordMissRecorder
 	Playing    PlayingTracker
 	Duel       DuelPresence
+	Ledger     Ledger // nil: nothing is charged, paid or recorded
+
+	// Enabled is the kill switch; nil means on. It must be quick: it is asked
+	// while a room is locked.
+	Enabled func() bool
+	// OnListChanged is told, at most once per config.PartyListThrottleSec, that
+	// the public list may have changed.
+	OnListChanged func()
 
 	Timing Timing
 	Rng    Shuffler // must be safe for use by several rooms at once

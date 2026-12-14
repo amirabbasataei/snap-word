@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -272,6 +273,9 @@ type live struct {
 	playing *fakePlaying
 	duel    *fakeDuel
 	misses  *fakeMisses
+	ledger  *fakeLedger
+	enabled atomic.Bool  // the kill switch
+	lists   atomic.Int32 // public-list announcements
 }
 
 func newLive(t *testing.T) *live {
@@ -284,17 +288,23 @@ func newLive(t *testing.T) *live {
 		playing: &fakePlaying{now: map[string]bool{}},
 		duel:    &fakeDuel{ids: map[string]bool{}},
 		misses:  &fakeMisses{},
+		ledger:  &fakeLedger{short: map[string]bool{}},
 	}
+	l.enabled.Store(true)
 	l.hub = NewHub(Deps{
-		Usernames:  seatNames{},
-		Perks:      seatPerks{"b": {Premium: true, AvatarID: "lion"}},
-		Taunts:     tauntList{"hurry_up": "زود باش!"},
-		Streak:     l.streak,
-		WordMisses: l.misses,
-		Playing:    l.playing,
-		Duel:       l.duel,
-		Timing:     l.clock,
-		Rng:        keepOrder{},
+		Ledger:        l.ledger,
+		Enabled:       l.enabled.Load,
+		OnListChanged: func() { l.lists.Add(1) },
+
+		Usernames:     seatNames{},
+		Perks:         seatPerks{"b": {Premium: true, AvatarID: "lion"}},
+		Taunts:        tauntList{"hurry_up": "زود باش!"},
+		Streak:        l.streak,
+		WordMisses:    l.misses,
+		Playing:       l.playing,
+		Duel:          l.duel,
+		Timing:        l.clock,
+		Rng:           keepOrder{},
 	})
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

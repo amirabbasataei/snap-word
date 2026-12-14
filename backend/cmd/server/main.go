@@ -22,6 +22,7 @@ import (
 	"wordchain/backend/internal/handler"
 	"wordchain/backend/internal/legal"
 	"wordchain/backend/internal/middleware"
+	"wordchain/backend/internal/party"
 	"wordchain/backend/internal/repository"
 	"wordchain/backend/internal/scheduler"
 	"wordchain/backend/internal/service"
@@ -108,6 +109,9 @@ func main() {
 	wordMissSvc := service.NewWordMissService(rdb)
 
 	userHub := ws.NewUserHub()
+	// The 1v1 rooms report who is playing through this, so that the group rooms
+	// can tell who is in a match; every call is passed on to userHub.
+	duelTracker := party.NewDuelTracker(userHub)
 	hub := ws.NewHub(ws.RoomDeps{
 		MatchRepo:      matchRepo,
 		PowerupSvc:     powerupDeductor{powerupSvc},
@@ -121,7 +125,7 @@ func main() {
 		Messages:       service.NewMessageService(repository.NewPlayerMessageRepository(db)),
 		WordMisses:     wordMissSvc,
 		Rating:         ratingApplier{ratingSvc},
-		Playing:        userHub,
+		Playing:        duelTracker,
 	})
 
 	matchSvc := service.NewMatchmakingService(rdb, hub, userRepo, ratingSvc)
@@ -166,6 +170,42 @@ func main() {
 	settingsSvc := service.NewSettingsService(repository.NewSettingsRepository(db), auditSvc, kavenegarClient.Configured)
 	authSvc.WithSettings(settingsSvc)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsSvc)
+
+	// Group rooms «اتاق» (Phase 31): their own hub, beside the 1v1 one.
+	partyRepo := repository.NewPartyRepository(db)
+	partyHub := party.NewHub(party.Deps{
+		Usernames:     userRepo,
+		Perks:         partyPerks{userRepo},
+		Taunts:        catalogSvc,
+		Streak:        streakSvc,
+		WordMisses:    wordMissSvc,
+		Playing:       userHub,
+		Duel:          duelTracker,
+		Ledger:        service.NewPartyLedger(partyRepo),
+		Enabled:       func() bool { return settingsSvc.RoomsEnabled(context.Background()) },
+		OnListChanged: func() { userHub.Broadcast("rooms_changed", nil) },
+	})
+	settingsSvc.OnRoomsSwitch(func(enabled bool) {
+		if !enabled {
+			partyHub.CloseIdle()
+		}
+	})
+	partySvc := service.NewPartyService(service.PartyServiceDeps{
+		Hub:     partyHub,
+		Users:   userRepo,
+		Friends: friendRepo,
+		Switch:  settingsSvc,
+		Events:  userHub,
+		Push:    notifSvc,
+		Store:   partyRepo,
+	})
+	// No room survived the last process: give back the fees of its games. A
+	// failure is not fatal, the next start tries again.
+	if err := partySvc.RecoverAbandoned(context.Background()); err != nil {
+		slog.Error("party recovery failed", "error", err)
+	}
+	partyHandler := handler.NewPartyHandler(partySvc, authSvc)
+
 	tournamentSvc := service.NewTournamentService(repository.NewTournamentRepository(db), userRepo, hub, notifSvc, auditSvc)
 	tournamentSvc.SetNotifier(userHub)
 	tournamentSvc.SetBroadcaster(userHub)
@@ -306,6 +346,8 @@ func main() {
 	admin.GET("/leaderboards/alltime", adminContentHandler.AllTimeBoard)
 	admin.GET("/leaderboards/rewards", adminContentHandler.WeeklyRewards)
 	admin.PUT("/settings/otp", middleware.RequireRole(service.AdminRoleOwner), adminSettingsHandler.SetOTP)
+	admin.GET("/settings/rooms", adminSettingsHandler.Rooms)
+	admin.PUT("/settings/rooms", middleware.RequireRole(service.AdminRoleOwner), adminSettingsHandler.SetRooms)
 	operator := admin.Group("", middleware.RequireRole(service.AdminRoleOperator))
 	operator.POST("/words/suggestions/:id/approve", adminWordsHandler.Approve)
 	operator.POST("/words/suggestions/:id/reject", adminWordsHandler.Reject)
@@ -368,6 +410,9 @@ func main() {
 	protected.GET("/friends/requests", friendHandler.ListRequests)
 	protected.POST("/friends/respond", friendHandler.RespondToRequest)
 	protected.DELETE("/friends/:friendId", friendHandler.RemoveFriend)
+
+	// Group rooms («اتاق»); the config, the public list and the socket are open.
+	handler.PartyRoutes(api, protected, partyHandler)
 
 	// Tournament («تورنمنت»)
 	protected.POST("/tournaments/:id/register", tournamentHandler.Register)
@@ -511,6 +556,22 @@ func (d powerupDeductor) UseItem(ctx context.Context, userID, powerupType string
 		return ws.PowerupReceipt{}, err
 	}
 	return ws.PowerupReceipt{Remaining: use.Remaining, Coins: use.Coins}, nil
+}
+
+// partyPerks adapts the user repository to party.PerkLookup (the party package
+// does not import repository).
+type partyPerks struct{ repo *repository.UserRepository }
+
+func (p partyPerks) GetPerks(ctx context.Context, userIDs []string) (map[string]party.Perks, error) {
+	perks, err := p.repo.GetPerks(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]party.Perks, len(perks))
+	for id, v := range perks {
+		out[id] = party.Perks{Premium: v.Premium, AvatarID: v.AvatarID}
+	}
+	return out, nil
 }
 
 // ratingApplier adapts service.RatingService to ws.RatingApplier.

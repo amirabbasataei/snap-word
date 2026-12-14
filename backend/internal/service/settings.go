@@ -48,6 +48,12 @@ type SettingsService struct {
 	smsAt   time.Time
 	smsRead bool
 	smsMeta *repository.Setting
+
+	roomsOn   bool
+	roomsAt   time.Time
+	roomsRead bool
+	roomsMeta *repository.Setting
+	roomsHook func(enabled bool)
 }
 
 func NewSettingsService(store settingsStore, audit *AuditService, providerConfigured func() bool) *SettingsService {
@@ -81,6 +87,85 @@ func (s *SettingsService) readSMS(ctx context.Context) (bool, *repository.Settin
 	s.smsAt = time.Now()
 	s.smsRead = true
 	return s.smsOn, s.smsMeta
+}
+
+// SettingRoomsEnabled is the app_settings key of the group rooms' kill switch.
+const SettingRoomsEnabled = "rooms_enabled"
+
+// RoomsStatus is what the admin panel shows about the group rooms.
+type RoomsStatus struct {
+	Enabled   bool       `json:"enabled"`
+	UpdatedAt *time.Time `json:"updated_at"`
+	UpdatedBy string     `json:"updated_by"`
+}
+
+// OnRoomsSwitch is told after an admin flips the rooms switch. Call once at
+// start-up, before serving.
+func (s *SettingsService) OnRoomsSwitch(f func(enabled bool)) { s.roomsHook = f }
+
+// RoomsEnabled reports whether group rooms are open (default false). On a
+// database error it keeps the last known value, else stays closed.
+func (s *SettingsService) RoomsEnabled(ctx context.Context) bool {
+	on, _ := s.readRooms(ctx)
+	return on
+}
+
+func (s *SettingsService) readRooms(ctx context.Context) (bool, *repository.Setting) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.roomsRead && time.Since(s.roomsAt) < settingsCacheTTL {
+		return s.roomsOn, s.roomsMeta
+	}
+	row, err := s.store.Get(ctx, SettingRoomsEnabled)
+	if err != nil {
+		slog.Error("read rooms_enabled failed", "error", err)
+		if s.roomsRead {
+			return s.roomsOn, s.roomsMeta
+		}
+		return false, nil
+	}
+	s.roomsOn = row != nil && row.Value == "true"
+	s.roomsMeta = row
+	s.roomsAt = time.Now()
+	s.roomsRead = true
+	return s.roomsOn, s.roomsMeta
+}
+
+// RoomsStatus returns the switch's state for the panel.
+func (s *SettingsService) RoomsStatus(ctx context.Context) RoomsStatus {
+	on, meta := s.readRooms(ctx)
+	st := RoomsStatus{Enabled: on}
+	if meta != nil {
+		t := meta.UpdatedAt
+		st.UpdatedAt = &t
+		st.UpdatedBy = meta.UpdatedBy
+	}
+	return st
+}
+
+// SetRoomsEnabled flips the rooms switch and writes an audit row. The caller
+// (handler) restricts this to owners and requires a reason.
+func (s *SettingsService) SetRoomsEnabled(ctx context.Context, actor AuditActor, enabled bool, reason string) (RoomsStatus, error) {
+	reason, err := cleanReason(reason)
+	if err != nil {
+		return RoomsStatus{}, err
+	}
+	value := "false"
+	if enabled {
+		value = "true"
+	}
+	if err := s.store.Set(ctx, SettingRoomsEnabled, value, actor.Name); err != nil {
+		return RoomsStatus{}, fmt.Errorf("SettingsService.SetRoomsEnabled: %w", err)
+	}
+	s.mu.Lock()
+	s.roomsRead = false // next read reloads the row, including updated_at/by
+	s.mu.Unlock()
+	s.audit.LogRecord(ctx, actor, "settings.rooms", AuditTarget{Type: "setting", ID: SettingRoomsEnabled},
+		map[string]any{"enabled": enabled, "reason": reason})
+	if s.roomsHook != nil { // outside the lock: it asks the rooms, which ask us
+		s.roomsHook(enabled)
+	}
+	return s.RoomsStatus(ctx), nil
 }
 
 // OTPStatus returns the current OTP delivery state for the panel.

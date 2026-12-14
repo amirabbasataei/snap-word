@@ -31,6 +31,8 @@ var AnalyticsEventNames = map[string]bool{
 	"queue_join": true, "queue_leave": true, "match_found": true,
 	"ad_watched": true, "purchase_tap": true, "share": true,
 	"friend_request": true, "challenge_sent": true, "word_suggest": true,
+	// Group rooms «اتاق» (Phase 31).
+	"room_create": true, "room_join": true, "room_invite": true, "room_start": true, "room_end": true,
 }
 
 var (
