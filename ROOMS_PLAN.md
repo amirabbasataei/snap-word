@@ -1,6 +1,6 @@
 # ROOMS_PLAN.md — Group rooms «اتاق» (Phase 31)
 
-Status: **P0 (design) approved by the owner 2026-12-14; P1 not started**. Decisions below were agreed with the owner in chat on 2026-12-14.
+Status: **P0 (design) approved by the owner and P1 (rules engine) done, 2026-12-14; P2 not started**. Decisions below were agreed with the owner in chat on 2026-12-14.
 
 Player-facing name: **«اتاق»**. Code name: **party** (`internal/party`, `features/party/`), so it never gets confused with the 1v1 `ws.Room`.
 
@@ -51,16 +51,16 @@ All ranges and defaults live in `config.Party*` (Go) and are mirrored in `GameCo
 
 **«حذفی» (elimination)**
 - A timeout eliminates the player. The chain continues from the last valid word with the next player in the current direction.
-- The last player left wins. Places are the reverse elimination order (the last one eliminated is 2nd).
+- The last player left wins. Places are the reverse elimination order, with whoever left below everyone who did not (so 2nd is the last player who timed out).
 - An eliminated player may stay and watch (and send taunts) or leave. Leaving changes nothing.
 
 **«شمارش معکوس» (race to zero)**
 - Everyone starts at the target number. An accepted word subtracts its letters (`engine.LetterCount`: runes minus ZWNJ; «آب‌بازی» = 6).
 - A timeout adds a penalty of **+5** (`config.PartyTimeoutPenalty`).
 - The first player at **≤ 0** wins and the game ends at once. 2nd = the lowest number among the players still in. A tie for 2nd splits the 2nd prize (rounded down, remainder to the lower seat index).
-- **AFK:** 3 timeouts in a row remove the player (counted as leaving).
+- **AFK:** 3 turns in a row with no submission at all remove the player (counted as leaving). Any word submitted on your turn, accepted or rejected, resets the count. A turn with only rejected words that then times out still costs the +5 but does not count.
 
-**Leaving (both modes).** Leaving the room during a game (✕ + confirm, or a disconnect not resumed within the 30 s grace) takes the player out for good: in elimination it counts as an elimination at that moment, in race the player is out of the ranking. If one player is left, they win at once.
+**Leaving (both modes).** Leaving the room during a game (✕ + confirm, or a disconnect not resumed within the 30 s grace) takes the player out for good: in elimination they are out at that moment and rank below everyone who did not leave, in race they are out of the ranking. Either way a player who left never takes a prize. If one player is left, they win at once.
 
 ### 1.4 Letter rules («قانون‌های حرف», Uno-inspired)
 
@@ -70,10 +70,10 @@ A rule fires when an **accepted** word **ends** with the rule's letter.
 |---|---|---|
 | ↺ reverse «برعکس» | The direction flips; the previous player goes next. | No effect |
 | ⤼ skip «پرش» | The next player is skipped. | You go again (on your own last letter) |
-| 👆 choose «انتخاب» | The player picks who goes next from the players still in (5 s picker, `config.PartyChooseSec`; no pick = the normal next). Play continues from the chosen player in the current direction. | No picker; the other player goes |
-| +5 «جریمه» (off by default) | Race: +5 to the next player's number. Elimination: the next player's word must have ≥ 5 letters (a shorter one is rejected with `too_short_rule`). | Same |
+| 👆 choose «انتخاب» | The player picks who goes next from the other players still in (5 s picker, `config.PartyChooseSec`; no pick = the normal next). Play continues from the chosen player in the current direction. | No picker (an open one closes); the other player goes |
+| +5 «جریمه» (off by default) | Race: +5 to the next player's number. Elimination: the next player's word must have ≥ 5 letters (a shorter one is rejected with `too_short_rule`). The demand lasts only that player's turn: if they time out or leave, it does not carry over. | Same |
 
-- **Letter pool** (letters that end and start enough words in `fa.txt` that a rule fires often but never strands the next player): ق (360 end / 467 start) · ش (551/790) · ک (502/889) · ف (321/600) · ع (317/515) · س (460/1533) · ب (624/2257). Trap letters (ژ ظ ث ذ ض) and ی are **not** offered. Each enabled rule needs a different letter. The pool lives in `config.PartyRuleLetters`; the counts are re-checked by a test against the embedded `fa.txt`, so a future dictionary edit that drains a letter fails the build.
+- **Letter pool** (letters that end and start enough words in `fa.txt` that a rule fires often but never strands the next player): ق (360 end / 467 start) · ش (551/790) · ک (502/889) · ف (321/600) · ع (317/515) · س (460/1533) · ب (624/2257). Trap letters (ژ ظ ث ذ ض) and ی are **not** offered. Each enabled rule needs a different letter. The pool lives in `config.PartyRuleLetters`; a test checks each pool letter still ends ≥ 300 and starts ≥ 450 words in the embedded `fa.txt`, so a dictionary edit that drains a letter fails the build (adding words never does).
 - The rule's effect is announced to everyone (`rule_fired`) and shown under the chain («جهت عوض شد!», «نوبت {name} پرید!»).
 
 ### 1.5 Coins
@@ -261,10 +261,10 @@ Each phase ends with its tests passing and a short note appended to § 6 (Log). 
 
 ### P1 — Rules engine (Go, pure)
 - `internal/party/rules.go`: seats, direction, round counting, timer drop + floor, the four rules incl. the 2-player cases, both win conditions, places, AFK counter, leaving, pot split with rounding and ties.
-- Table-driven tests with a fake clock and fixed random source; a test pinning the letter-pool counts against the embedded `fa.txt`.
+- Table-driven tests with a fake clock and fixed random source; a test checking the letter pool's minimum counts against the embedded `fa.txt`.
 - `config.Party*` constants.
-- **Run these:** `cd backend; go test ./internal/party/... ./internal/config/...`
-- **Exit:** rules tests green on the owner's machine.
+- **Run these:** `cd backend; go test ./internal/party/... ./internal/config/... ./internal/engine/...`
+- **Exit:** rules tests green on the owner's machine. **Met 2026-12-14.**
 
 ### P2 — Rooms on the server (Go)
 - Migration `029_party` (+ down), `PartyRepository`, `PartyService`, `PartyHandler`, `party.PartyRoom`/`PartyHub`/client pumps, routes in `main.go`, `app_settings.rooms_enabled` (default off) + its row on the admin settings page, user-socket `room_invite` / `rooms_changed`, push for invitations, `RecoverAbandoned` at startup, analytics event names (Go side).
@@ -327,4 +327,5 @@ Each phase ends with its tests passing and a short note appended to § 6 (Log). 
 - 2026-12-14 — **P0 built, waiting for the owner's approval** (nothing committed). Widgets on fake data in `features/party/`, `HomeBoardButton`, `ZBottomNav(roomsTab:)` (off in the app), `GameConstants.party*`, debug route `/debug/party` (`flutter run --route=/debug/party`). 152 goldens (38 states × light/dark × 393×852/360×640) in `client/test/features/party/goldens/` + a smoke test of the debug states; 153 tests pass, no analyze issues in the new or edited files. Where the goldens differ from § 3, pending approval: chunky widgets instead of `AccentButton`/`SolidCard`/`TintChip`/`LetterTile` (no current screen uses those); rule chips carry drawn icons, not emoji; the rooms tab glyph is a door; the empty list also offers «ورود با کد»; «جریمه» defaults to letter ف; an eliminated player gets a spectator card instead of the keyboard; short phones show fewer chain words, and arrows are left out where two seats leave no gap. Not designed: the code-entry dialog and the invite-friends picker (not in P0's list). Not run on a device.
 - 2026-12-14 — **P0 review 1: not approved; revised, waiting again.** Owner asked for: a round table (§ 3.2 rewritten; corner seating is gone), no «در بازی» in elimination, and the code-entry dialog and friend picker now. The other differences listed above were accepted, and the mode names kept. «حذف شد» was dropped from eliminated seats too. 172 goldens + layout geometry tests + debug smoke test, 223 tests pass. Seen in the layout math but not in goldens (which have no system bars): a real 360×640 phone gives the table about 170–200 px, so it shows 2 words instead of 3, and at 170 px the table is drawn at 80 %.
 - 2026-12-14 — **P0 approved by the owner** (design frozen, § 3 matches the goldens) and committed. P1 starts when the owner asks for it.
+- 2026-12-14 — **P1 done; tests green on the owner's machine.** `internal/party/rules.go` (pure: clock and shuffler are passed in, the caller waits until `Deadline()` and calls `Expire()`), `config.Party*`, tests. Nothing is wired; `internal/ws` and `engine` are unchanged. Owner's review changes, now in § 1: leavers rank below everyone who did not leave; any submitted word resets the AFK count; the letter-pool test checks minimums, not exact counts. Accepted as built: the «جریمه» demand lasts one turn, and «انتخاب» cannot pick yourself and closes when two are left. For P2: `Standing.Place` 0 means unranked (a race leaver), so `party_match_players.place` is NULL.
 - **Blocker for the P6 release gate (§ 0.7):** `test/core/theme/token_coverage_test.dart` fails on a hardcoded colour in `features/profile/view/widgets/buy_coins_dialog.dart:519`. It was failing before Phase 31 and was left alone on the owner's instruction; fix it before P6.
