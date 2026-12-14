@@ -45,7 +45,7 @@ All ranges and defaults live in `config.Party*` (Go) and are mirrored in `GameCo
 - **An invalid word is only rejected** (`word_rejected`, sent to everyone so the table sees the miss). The player keeps typing until the timer runs out. Rejections cost nothing else.
 - **A timeout** is what costs: elimination in «حذفی», a penalty in «شمارش معکوس».
 - **Round** = N turns, where N is the number of players still in at the start of that round. After each round the turn timer drops by the step, never below the floor. (Turn order can change with reverse/skip/choose, so "everyone played once" is not used.)
-- No power-ups, no continue, no rating, no XP, no boards. **The daily streak counts** (`RecordGamePlayed` for every player who was seated at the start), like every other game. (Decision to confirm before P2; easy to flip.)
+- No power-ups, no continue, no rating, no XP, no boards. **The daily streak counts** (`RecordGamePlayed` for every player who was seated at the start, leavers included), like every other game. (Confirmed by the owner, 2026-12-14.)
 
 ### 1.3 Win conditions
 
@@ -87,7 +87,7 @@ A rule fires when an **accepted** word **ends** with the rule's letter.
 
 - **Public:** a list of open public rooms (mode, seats taken/total, fee, timer, rules as small letter chips) + «ورود سریع» (joins the fullest public room that still has a seat and whose fee the player can pay; none → offers to create one).
 - **Private:** joined by a 6-character code (same charset as referral codes: no 0/O/1/I) or an invitation. The creator can invite friends from the waiting room → user-socket `room_invite` + a push «{name} دعوتت کرده به اتاق». An invitation is shown as a toast with a ✓ action and on `/messages`.
-- **Start:** the host taps «شروع» once ≥ 3 players are seated; a full room starts by itself after a 3 s countdown. If the host leaves before start, the earliest joiner becomes host. A waiting room with no start for 10 min (`config.PartyWaitTimeoutMin`) is closed (nothing was charged).
+- **Start:** the host taps «شروع» once ≥ 3 players are seated; a full room starts by itself after a 3 s countdown. A game starts only while **every seated player is connected** (nobody is charged while away): the host's start answers `players_not_ready` and the countdown stops; an absent seat frees itself after the 30 s grace. A seated player who is in a 1v1 match at that moment loses the seat. If the host leaves before start, the earliest joiner becomes host. A waiting room with no start for 10 min (`config.PartyWaitTimeoutMin`) is closed (nothing was charged).
 - **Rematch «دوباره»:** on the result screen. The room goes back to waiting with the same settings and host; players who tap «دوباره» are seated again, the others are dropped. Fees are charged again at the next start.
 - The list is open to guests (like the Tournament tab); creating, joining, quick join and entering a code call `ensureAccount` first, like the 1v1 lobby. A player can sit in only one party room at a time, and not while in a 1v1 room (`409 already_in_room`).
 - Presence: while a party game runs its players are «در حال بازی» (`PlayingTracker.SetPlaying`), same as 1v1.
@@ -177,9 +177,17 @@ Server → Client:
   { "type": "player_out", "player_id": "…", "reason": "timeout"|"left"|"afk" }
   { "type": "timer_update", "remaining_ms": 7400 }
   { "type": "game_over", "places": [{ "player_id": "…", "place": 1, "payout": 112 }, …], "chain": [ … ] }
-  { "type": "room_closed", "reason": "wait_timeout"|"host_gone"|"rooms_disabled"|"server_restart" }
+  { "type": "room_closed", "reason": "wait_timeout"|"host_gone"|"game_started"|"rooms_disabled"|"server_restart" }
+  { "type": "error", "code": "not_room_host"|"not_enough_players"|"players_not_ready"|"already_in_room"|"room_full" }   sender only
   { "type": "taunt", … } · { "type": "taunt_rejected", … } · { "type": "pong" }
 ```
+
+As built (P2 part A, details in `internal/party/messages.go`):
+- `state` = `room_id, code, status (waiting|active|finished), visibility, host_id, settings, players[{player_id, username, avatar_id, premium, seat, connected, count, out}], pot, start_in_ms, game{direction, current_player, round, turn_ms, deadline_ms, next_letter, min_letters, choosing, chain, places}`.
+- A race «جریمه» `rule_fired` also carries `penalty` and the target's new `count`; an elimination one `min_letters`. An absent `min_letters` is 0.
+- `word_rejected` never carries the text (it would be a free-text channel); rejections closer than 300 ms are told only to their sender.
+- `game_started`: a rematch began without this player. `host_gone`: a waiting room with nobody left in a seat.
+- Until the host taps «دوباره», the earliest rematcher acts as host. A finished room nobody rematches closes after 120 s.
 
 User-socket additions: `room_invite {room_id, code, host_username, mode, fee}` and `rooms_changed` (public list changed; throttled to once per 2 s, sent to every connected client; the list screen reloads silently). Old apps ignore both.
 

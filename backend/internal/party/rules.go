@@ -1,9 +1,11 @@
-// Package party is the rules engine of the group rooms «اتاق» (Phase 31,
-// ROOMS_PLAN.md § 1).
+// Package party is the group rooms «اتاق» (Phase 31, ROOMS_PLAN.md): the rules
+// (this file), the live room over them (room.go) and the hub of rooms (hub.go).
+// It is separate from the 1v1 engine and imports neither ws nor service.
 //
-// It is pure: no I/O, no goroutines and no timers of its own. The clock and the
-// random source are passed in, and the caller runs the timer: it waits until
-// Deadline and then calls Expire. A Game is not safe for concurrent use.
+// The rules are pure: no I/O, no goroutines and no timers of their own. The
+// clock and the random source are passed in, and the caller runs the timer: it
+// waits until Deadline and then calls Expire. A Game is not safe for concurrent
+// use; its Room guards it.
 //
 // Every call that changes the game returns the events it caused, in order.
 package party

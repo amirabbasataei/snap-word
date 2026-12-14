@@ -293,6 +293,18 @@ const (
 	PartyPlusMinLetters = 5 // elimination: «جریمه», the next word's minimum length
 	PartyAFKTurns       = 3 // race: turns in a row with no submission that remove a player
 	PartyChooseSec      = 5 // «انتخاب»: seconds to pick who goes next
+
+	// The live room (internal/party).
+	PartyReconnectSec      = 30  // a disconnected player keeps their seat this long, as in 1v1
+	PartyStartCountdownSec = 3   // a full room starts by itself after this
+	PartyWaitTimeoutMin    = 10  // a waiting room nobody starts is closed
+	PartyResultTimeoutSec  = 120 // a finished room nobody rematches is closed
+	PartyTimerUpdateMs     = 500 // how often timer_update is sent during a turn
+	PartyRejectGapMs       = 300 // rejected words closer than this are told only to their sender
+	PartyCodeLength        = 6
+
+	// PartyCodeCharset is the referral codes' charset (no 0/O/1/I).
+	PartyCodeCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 )
 
 var (
