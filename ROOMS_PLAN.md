@@ -1,0 +1,331 @@
+# ROOMS_PLAN.md — Group rooms «اتاق» (Phase 31)
+
+Status: **planned, nothing built** (2026-12-14). Decisions below were agreed with the owner in chat on 2026-12-14.
+
+Player-facing name: **«اتاق»**. Code name: **party** (`internal/party`, `features/party/`), so it never gets confused with the 1v1 `ws.Room`.
+
+---
+
+## 0. Non-negotiables: the current app must keep working
+
+The update ships as an **optional** release (Phase 29). Players who never update, and players who update but never open a room, must see no change and no error.
+
+1. **The 1v1 engine is not touched.** `internal/ws` (`Room`, `Hub`, `Client`, `tournament.go`) gets no behaviour change. Party rooms live in their own package with their own hub, room and client. Shared pieces are only *called* (`engine.*`, the dictionary overlay, `CoinLedger`, `PlayingTracker`), never edited for party's sake. If a shared function needs a change, it gets a new function beside it.
+2. **No existing table changes.** Party data goes into new tables (migration `029_party`). `matches`, `match_players`, `rating_history`, `player_stats` and the admin matches page stay as they are. The migration is additive and its `.down.sql` drops only the new tables.
+3. **No existing endpoint or WS message changes shape.** New REST routes under `/api/v1/rooms`, a new socket `GET /api/v1/ws/party/:roomID`. New user-socket event types only; old apps ignore unknown types (`UserSocketService` consumers filter by `type`; verified 2026-12-14).
+4. **A kill switch.** `app_settings.rooms_enabled` (default **off**), flipped in the admin settings page (owner-only, reason required, audited, like `otp_sms_enabled`). Off → `GET /rooms/config` says `enabled: false`, create/join answer `403 rooms_disabled`, the Rooms tab shows its closed state (§ 3.1) and the Home play dialog drops its rooms option. The backend can be deployed with rooms off and turned on only once the client is in the store.
+5. **A new app against an old server** (the client is released before the backend is deployed, or the backend is rolled back): `GET /rooms/config` returns 404, so the app treats rooms as disabled (closed state). No crash, no error toast.
+6. **Shared client code is changed only where a party game must behave like a game**, each with a test (see P4 § Shared client changes). The `/game` route, `GameBloc`, `ZGameScaffold` and the 1v1 screens are not edited.
+7. **Regression gate before every deploy:** the full Go suite, `flutter analyze`, the full `flutter test` (the known failing golden sets excepted, unchanged count), and the admin panel's `typecheck && lint && test`.
+
+---
+
+## 1. Game rules (decided)
+
+### 1.1 Room settings (chosen by the creator)
+
+| Setting | Values | Default |
+|---|---|---|
+| Mode | «حذفی» elimination · «شمارش معکوس» race to zero | race |
+| Seats | 3–6 | 4 |
+| Visibility | public · private (joined by code or invitation) | public |
+| Entry fee | 0 · 20 · 50 · 100 coins | 20 |
+| Base turn timer | 8–20 s | 12 s |
+| Drop per round | 0 · 0.5 · 1 · 1.5 · 2 s | 1 s |
+| Timer floor | 3–8 s | 5 s |
+| Target number (race only) | 40–120, step 10 | 60 |
+| Letter rules | each on/off, each with a letter from the pool (§1.4) | reverse ق, skip ش, choose ک on; plus off |
+
+All ranges and defaults live in `config.Party*` (Go) and are mirrored in `GameConstants.party*` (Flutter) and returned by `GET /rooms/config`, so the app never hardcodes them. The server rejects any setting outside the ranges (`400 invalid_room_settings`).
+
+### 1.2 Turn flow (both modes)
+
+- One shared chain, same validation as 1v1 (`engine.ValidateMove`: linking letter, dictionary + overlay, no repeats, ≥ 2 letters).
+- Seat order is the join order, shuffled once at start. The direction starts clockwise.
+- **An invalid word is only rejected** (`word_rejected`, sent to everyone so the table sees the miss). The player keeps typing until the timer runs out. Rejections cost nothing else.
+- **A timeout** is what costs: elimination in «حذفی», a penalty in «شمارش معکوس».
+- **Round** = N turns, where N is the number of players still in at the start of that round. After each round the turn timer drops by the step, never below the floor. (Turn order can change with reverse/skip/choose, so "everyone played once" is not used.)
+- No power-ups, no continue, no rating, no XP, no boards. **The daily streak counts** (`RecordGamePlayed` for every player who was seated at the start), like every other game. (Decision to confirm before P2; easy to flip.)
+
+### 1.3 Win conditions
+
+**«حذفی» (elimination)**
+- A timeout eliminates the player. The chain continues from the last valid word with the next player in the current direction.
+- The last player left wins. Places are the reverse elimination order (the last one eliminated is 2nd).
+- An eliminated player may stay and watch (and send taunts) or leave. Leaving changes nothing.
+
+**«شمارش معکوس» (race to zero)**
+- Everyone starts at the target number. An accepted word subtracts its letters (`engine.LetterCount`: runes minus ZWNJ; «آب‌بازی» = 6).
+- A timeout adds a penalty of **+5** (`config.PartyTimeoutPenalty`).
+- The first player at **≤ 0** wins and the game ends at once. 2nd = the lowest number among the players still in. A tie for 2nd splits the 2nd prize (rounded down, remainder to the lower seat index).
+- **AFK:** 3 timeouts in a row remove the player (counted as leaving).
+
+**Leaving (both modes).** Leaving the room during a game (✕ + confirm, or a disconnect not resumed within the 30 s grace) takes the player out for good: in elimination it counts as an elimination at that moment, in race the player is out of the ranking. If one player is left, they win at once.
+
+### 1.4 Letter rules («قانون‌های حرف», Uno-inspired)
+
+A rule fires when an **accepted** word **ends** with the rule's letter.
+
+| Rule | Effect | With 2 players left |
+|---|---|---|
+| ↺ reverse «برعکس» | The direction flips; the previous player goes next. | No effect |
+| ⤼ skip «پرش» | The next player is skipped. | You go again (on your own last letter) |
+| 👆 choose «انتخاب» | The player picks who goes next from the players still in (5 s picker, `config.PartyChooseSec`; no pick = the normal next). Play continues from the chosen player in the current direction. | No picker; the other player goes |
+| +5 «جریمه» (off by default) | Race: +5 to the next player's number. Elimination: the next player's word must have ≥ 5 letters (a shorter one is rejected with `too_short_rule`). | Same |
+
+- **Letter pool** (letters that end and start enough words in `fa.txt` that a rule fires often but never strands the next player): ق (360 end / 467 start) · ش (551/790) · ک (502/889) · ف (321/600) · ع (317/515) · س (460/1533) · ب (624/2257). Trap letters (ژ ظ ث ذ ض) and ی are **not** offered. Each enabled rule needs a different letter. The pool lives in `config.PartyRuleLetters`; the counts are re-checked by a test against the embedded `fa.txt`, so a future dictionary edit that drains a letter fails the build.
+- The rule's effect is announced to everyone (`rule_fired`) and shown under the chain («جهت عوض شد!», «نوبت {name} پرید!»).
+
+### 1.5 Coins
+
+- The fee is charged to every seated player **when the game starts** (`CoinLedger.SpendCoins`, as 1v1 does). A player who can no longer pay at start is removed from the seat with `402 insufficient_coins` (`showInsufficientCoinsDialog`); the game starts without them if ≥ 3 remain, else the room returns to waiting.
+- **Pot = fee × players at start.** 1st gets 70 % (rounded down), 2nd the rest (`config.PartyPrizeSplit`). No eligible 2nd (everyone else left) → 1st takes the whole pot. Free rooms move no coins.
+- Payout is credited directly (`AwardCoins`), once per match: guarded by `party_match_players.paid_at`, so a crash/replay never pays twice.
+- A room cancelled before start charges nothing.
+
+### 1.6 Lobby
+
+- **Public:** a list of open public rooms (mode, seats taken/total, fee, timer, rules as small letter chips) + «ورود سریع» (joins the fullest public room that still has a seat and whose fee the player can pay; none → offers to create one).
+- **Private:** joined by a 6-character code (same charset as referral codes: no 0/O/1/I) or an invitation. The creator can invite friends from the waiting room → user-socket `room_invite` + a push «{name} دعوتت کرده به اتاق». An invitation is shown as a toast with a ✓ action and on `/messages`.
+- **Start:** the host taps «شروع» once ≥ 3 players are seated; a full room starts by itself after a 3 s countdown. If the host leaves before start, the earliest joiner becomes host. A waiting room with no start for 10 min (`config.PartyWaitTimeoutMin`) is closed (nothing was charged).
+- **Rematch «دوباره»:** on the result screen. The room goes back to waiting with the same settings and host; players who tap «دوباره» are seated again, the others are dropped. Fees are charged again at the next start.
+- The list is open to guests (like the Tournament tab); creating, joining, quick join and entering a code call `ensureAccount` first, like the 1v1 lobby. A player can sit in only one party room at a time, and not while in a 1v1 room (`409 already_in_room`).
+- Presence: while a party game runs its players are «در حال بازی» (`PlayingTracker.SetPlaying`), same as 1v1.
+
+### 1.7 Chat
+
+Preset taunts only (free, same catalogue, cooldown and per-match cap as 1v1), from seated players and eliminated players who stayed. Free-text messages are left for later. Party taunts are not stored in `player_messages` (fixed catalogue text, nothing to moderate).
+
+---
+
+## 2. Architecture
+
+### 2.1 Backend
+
+```
+internal/party/            NEW package, imports engine + config only (no ws, no service)
+  rules.go                 pure game logic: seats, direction, rounds, timers, rules, both win conditions
+  room.go                  PartyRoom: state machine over rules.go, timers, broadcast
+  hub.go                   PartyHub: rooms by id, codes, public list snapshot, one-room-per-player
+  client.go                socket pumps (a copy of ws.Client's, bound to PartyRoom)
+  messages.go              in/out JSON envelopes
+service/party.go           PartyService: create, list, join (id/code), quick join, invite, start, leave, rematch, config
+repository/party.go        PartyRepository: party_matches / party_match_players writes, payout guard
+handler/party.go           PartyHandler: REST + the WS upgrade (same token check as /ws/game)
+migrations/029_party.*     party_matches, party_match_players
+```
+
+- `party.Deps` mirrors the parts of `ws.RoomDeps` it needs (`CoinLedger`, `StreakRecorder`, `UsernameLookup`, `PerkLookup`, `TauntLookup`, `WordMissRecorder`, `PlayingTracker`) as interfaces declared in `party`, satisfied by the same implementations wired in `main.go`. No interface in `ws` is changed.
+- Rooms are in memory (single server instance, like `ws.Hub` and `UserHub`). A server restart ends running party games: an unfinished match row is marked `abandoned` at startup and its fees refunded (`PartyService.RecoverAbandoned`).
+- `rules.go` takes the clock and the random source as parameters, so every rule and timer is unit-testable without sleeping.
+
+**Tables (029_party)**
+
+```
+party_matches(
+  id UUID PK, mode VARCHAR(12) CHECK (mode IN ('race','elimination')),
+  visibility VARCHAR(8) CHECK (visibility IN ('public','private')),
+  code CHAR(6), host_id UUID REFERENCES users(id), settings JSONB NOT NULL,
+  entry_fee INT NOT NULL, status VARCHAR(12) CHECK (status IN ('active','finished','abandoned')),
+  winner_id UUID NULL REFERENCES users(id), chain JSONB NOT NULL DEFAULT '[]',
+  started_at TIMESTAMPTZ NOT NULL, ended_at TIMESTAMPTZ NULL)
+party_match_players(
+  match_id UUID REFERENCES party_matches(id) ON DELETE CASCADE, user_id UUID REFERENCES users(id),
+  seat SMALLINT, place SMALLINT NULL, final_count INT NULL, out_reason VARCHAR(12) NULL,  -- timeout|left|afk
+  fee_paid INT NOT NULL, payout INT NOT NULL DEFAULT 0, paid_at TIMESTAMPTZ NULL,
+  PRIMARY KEY (match_id, user_id))
+```
+
+A row is written when a game **starts** (waiting rooms stay in memory only) and finished when it ends.
+
+**REST (`/api/v1/rooms`)**
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `GET /rooms/config` | public | `enabled`, ranges/defaults, letter pool, fee options, prize split |
+| `GET /rooms` | public (optional Bearer) | open public rooms; with a token also `my_room_id` |
+| `POST /rooms` | auth | create (settings) → room id, code |
+| `POST /rooms/quick-join` | auth | seat in the best public room, or `404 no_open_room` |
+| `POST /rooms/join` `{code}` | auth | join a private room by code |
+| `POST /rooms/:id/join` | auth | join a public room / an invitation |
+| `POST /rooms/:id/invite` `{user_ids}` | auth, host | invite friends |
+| `GET /rooms/mine` | auth | the room the player sits in (resume after a restart of the app) |
+
+Leaving, starting and rematch go over the room socket. New error codes (each needs a Persian entry in `error_messages.dart`): `rooms_disabled`, `invalid_room_settings`, `room_not_found`, `room_full`, `room_started`, `already_in_room`, `no_open_room`, `not_room_host`, plus the existing `insufficient_coins`.
+
+**Room socket protocol (`/api/v1/ws/party/:roomID?token=`)**
+
+```
+Client → Server:
+  { "type": "start" }                         host only, ≥ 3 seated
+  { "type": "submit_word", "word": "…" }
+  { "type": "choose_next", "player_id": "…" } during the choose picker
+  { "type": "send_taunt", "taunt": "…" }
+  { "type": "rematch" }                        on the result screen
+  { "type": "leave" }
+  { "type": "ping" }
+
+Server → Client:
+  { "type": "room_state", "state": {…} }       full snapshot: on connect, reconnect, and every seat change while waiting
+  { "type": "game_start", "state": {…} }       seats, order, direction, target/counts, timer, rules, fee, pot
+  { "type": "turn", "player_id": "…", "deadline_ms": 12000, "round": 3, "next_letter": "…", "min_letters": 0 }
+  { "type": "word_accepted", "player_id": "…", "word": "…", "letters": 6, "count": 42 }   count only in race
+  { "type": "word_rejected", "player_id": "…", "reason": "…" }
+  { "type": "rule_fired", "rule": "reverse"|"skip"|"choose"|"plus", "by": "…", "target": "…", "direction": "cw"|"ccw" }
+  { "type": "choose_window", "player_id": "…", "deadline_ms": 5000 }
+  { "type": "timeout", "player_id": "…", "penalty": 5, "count": 47 }   race
+  { "type": "player_out", "player_id": "…", "reason": "timeout"|"left"|"afk" }
+  { "type": "timer_update", "remaining_ms": 7400 }
+  { "type": "game_over", "places": [{ "player_id": "…", "place": 1, "payout": 112 }, …], "chain": [ … ] }
+  { "type": "room_closed", "reason": "wait_timeout"|"host_gone"|"rooms_disabled"|"server_restart" }
+  { "type": "taunt", … } · { "type": "taunt_rejected", … } · { "type": "pong" }
+```
+
+User-socket additions: `room_invite {room_id, code, host_username, mode, fee}` and `rooms_changed` (public list changed; throttled to once per 2 s, sent to every connected client; the list screen reloads silently). Old apps ignore both.
+
+Reconnect: the same 30 s grace as 1v1. A player whose turn comes while disconnected keeps their timer running; a timeout counts as usual.
+
+### 2.2 Flutter
+
+```
+features/party/
+  data/   party_models.dart, party_repository.dart (REST), party_socket.dart (own WebSocketService instance), party_rules.dart (pure mirror for UI previews: letter pool, round math)
+  cubit/  party_list_cubit.dart, party_room_cubit.dart (waiting room), party_game_bloc.dart (in-game), party_create_cubit.dart
+  view/   party_list_screen.dart, party_create_sheet.dart, party_waiting_screen.dart, party_game_screen.dart, party_over_screen.dart, widgets/ (party_table.dart, party_seat.dart, party_direction_ring.dart, party_rule_chips.dart, party_choose_picker.dart)
+```
+
+- The party socket uses a **second** `WebSocketService` instance (registered in get_it under its own type wrapper `PartySocket`), never the 1v1 game socket.
+- The server is the authority for everything; the client only renders the events (no local validation, no Drift rows: a party game is never resumed from the local DB; `GET /rooms/mine` covers a restart).
+- Routes: `/rooms` (the Rooms tab, a shell branch, § 3.1), `/rooms/:id` (waiting room, pushed), `/party-game` (pushed, the game itself), result shown inside `/party-game`.
+- Entry points: the **Rooms tab** (§ 3.1) and a third option «اتاق گروهی» in `showHomePlayDialog` that switches to that tab (dropped while rooms are disabled). No card in ZLobby.
+- Words are typed with the existing `ZPersianKeyboard` + `ZWordInput` (reused as-is).
+
+---
+
+## 3. Design (no canvas; built from the token system)
+
+No canvas file covers these screens, so they are derived from the Phase 17 tokens and shared widgets (CLAUDE.md § Visual system rules). **The look is built first as golden tests and approved by the owner before anything is wired (P0).** No phase after P0 starts until the owner has approved the goldens.
+
+### 3.1 Navigation change: «اتاق» replaces «جدول» in the bottom bar
+
+Today the bar is (right to left) خانه · جدول · تورنمنت · دوستان · من (`MainTab` 0–4), and Home's hero has a round «تورنمنت» button (`HomeTournamentButton`) that duplicates the middle tab. After this phase:
+
+| | Before | After |
+|---|---|---|
+| Bottom bar, index 1 | «جدول» (`/leaderboard`, ZBoard) | **«اتاق»** (`/rooms`, the room list) |
+| Home hero's round button | «تورنمنت» (`HomeTournamentButton`) | **«جدول»** (`HomeBoardButton`): opens the board |
+| Bottom bar, index 2 | «تورنمنت» | unchanged |
+
+- `MainTab.board` becomes `MainTab.rooms` (same index 1); `ZBottomNav` gets the rooms icon and label. The Tournament tab's red dot for an unseen edition stays as it is, so nothing about tournaments is lost with the Home button.
+- **ZBoard becomes a pushed full-screen route** (`/leaderboard`, outside the shell, with a back button, same four tabs, «همیشه» default). It loads when opened instead of on a tab tap (`TabRefreshListener` removed from it). Pushed today's-board (`/daily/board`) is unchanged.
+- **Deep links keep working:** `config.NotifRoutes` contains `/leaderboard`, and old admin campaigns or pushes may carry it. In the new app `/leaderboard` opens the pushed board, so the same route works in old and new builds. `/rooms` is **not** added to `NotifRoutes` until old builds are gone (an old app cannot open it).
+- `HomeBoardButton`: same round chunky shape and place as the tournament button, a trophy/podium icon, label «جدول», no pill or badge (no fake data). `HomeTournamentModule` stays in use by the Tournament tab; only the Home button is swapped.
+- **Rooms tab states:** list (loaded), empty («الان اتاق بازی نیست. خودت یکی بساز!» + «ساخت اتاق»), loading/failed (`ZLoadState`), and **closed** when rooms are disabled or the server is old («اتاق‌ها فعلاً بسته‌ست، به‌زودی باز می‌شه.», no buttons). It follows the tab rules: kept alive by the shell, silent reload on every tap via `TabRefreshBus`, and a silent reload on `rooms_changed`.
+- Tests: `MainTab` / `ZBottomNav` tests updated; a router test that `/leaderboard` opens the pushed board from a cold start and from a push; the Home tests for the new button. The Home goldens (`home_view_golden_test`, `home_mascot_golden_test`) already fail on this machine, so the button gets its own isolated golden and the Home goldens are regenerated only on a machine where they pass.
+
+### 3.2 Game table
+
+**Layout (top → bottom):** `ZGameHud` (✕ leave, round «دور ۳», current turn timer) · the **table** · `ZWordInput` · `ZPersianKeyboard`. The keyboard and input keep their 1v1 size and position, so the table is the area between the HUD and the input card.
+
+**The table:**
+- The shared chain sits in the centre as chunky word pills (the last 3–4 words, newest largest, older ones fading upward), with the next letter as a big `LetterTile`.
+- Seats sit around it. **The local player is always the bottom-end seat**; the others follow clockwise in seat order:
+
+| Players | Seats used |
+|---|---|
+| 3 | bottom-end (me), top-end, top-start |
+| 4 | the four corners |
+| 5 | four corners + mid-start |
+| 6 | four corners + mid-start + mid-end |
+
+- **Seat:** `ZDiscAvatar` + name (ellipsised) + one status pill: race → the remaining number in big Persian digits; elimination → «در بازی», or the seat greys out with a ✕ when out. The current player's seat gets the `ZCountdownRing` around the avatar and a raised `solidEdge`. The host has a small crown while waiting.
+- **Direction:** a dashed ring through the seats with arrowheads between neighbours, pointing the current way. On reverse the arrows spin around in 400 ms (`app_motion`), with the «برعکس» chip popping in the centre. Skip: the skipped seat shakes and shows «پرید». Choose: seats become tappable with a pulse (5 s ring) for the chooser; others see «{name} داره انتخاب می‌کنه…».
+- **Rule chips:** a row under the HUD showing the active rules as `TintChip`s («ق ↺ · ش ⤼ · ک 👆»), so everyone always knows which endings do what. While typing, a word ending in a rule letter lights its chip.
+- **Race:** a word's letters fly from the chain to the player's number, which counts down. Penalty: «+۵» in coral on the seat.
+- Light and dark are the same widgets. Persian digits, RTL (`start`/`end`), reduced motion = no spins or flights, just the end state.
+
+### 3.3 Other screens
+
+List (`ZRibbonTitle` «اتاق‌ها», «ورود سریع» `AccentButton`, room cards on `SolidCard`, «ساخت اتاق» and «ورود با کد»), create sheet (`showZDialog` form: mode toggle, seat stepper, fee chips, timer steppers, rule rows with a letter picker from the pool), waiting room (seats in the table layout, empty seats as dashed outlines, code + share button, invite friends, host's «شروع»), result (podium for places 1–3 with payouts, everyone else in a list, «دوباره» and «خروج»; the mascot is happy for 1st/2nd, sad otherwise).
+
+Copy follows the informal-voice rules (CLAUDE.md § Persian copy voice). Mode names «حذفی» and «شمارش معکوس» are proposals; the owner can rename them in P0.
+
+---
+
+## 4. Phases
+
+Each phase ends with its tests passing and a short note appended to § 6 (Log). Backend phases end with a **"run these"** block for the owner (Go is not installed on the dev machine; Go code is not called tested until the owner reports the result).
+
+### P0 — Design freeze: golden tests first (Flutter only, no backend)
+- Build the table, seat, direction ring, rule chips, choose picker, waiting room, Rooms tab (all states incl. closed), create sheet, result screen, the new bottom bar and `HomeBoardButton` as widgets driven by **fake state** (no cubits, no network).
+- **Golden tests** (light + dark, a 393×852 phone and a short 360×640 phone) for: the table with 3, 4, 5 and 6 seats in both modes, my turn and someone else's turn, an eliminated seat, the choose picker, a reverse mid-animation frame, every Rooms tab state, the create sheet, the waiting room (host and guest view), the result screen (1st, 2nd, lost), the bottom bar with «اتاق», the Home board button.
+- The golden PNGs are written under `client/test/features/party/goldens/` and listed for the owner to review. Goldens run on this machine's renderer; existing goldens that already fail here are not touched.
+- A debug-only route `/debug/party` with a state switcher, so the same widgets can also be checked on a phone.
+- **Claude stops here** and waits. The owner reviews the goldens; requested changes are made and the goldens regenerated until approved. Approved decisions go back into § 3.
+- **Exit:** owner approves the goldens. No later phase starts before that.
+
+### P1 — Rules engine (Go, pure)
+- `internal/party/rules.go`: seats, direction, round counting, timer drop + floor, the four rules incl. the 2-player cases, both win conditions, places, AFK counter, leaving, pot split with rounding and ties.
+- Table-driven tests with a fake clock and fixed random source; a test pinning the letter-pool counts against the embedded `fa.txt`.
+- `config.Party*` constants.
+- **Run these:** `cd backend; go test ./internal/party/... ./internal/config/...`
+- **Exit:** rules tests green on the owner's machine.
+
+### P2 — Rooms on the server (Go)
+- Migration `029_party` (+ down), `PartyRepository`, `PartyService`, `PartyHandler`, `party.PartyRoom`/`PartyHub`/client pumps, routes in `main.go`, `app_settings.rooms_enabled` (default off) + its row on the admin settings page, user-socket `room_invite` / `rooms_changed`, push for invitations, `RecoverAbandoned` at startup, analytics event names (Go side).
+- Tests: repository on real Postgres (payout once, abandoned refund), handler `httptest` (every error code, kill switch), WS `httptest.Server` with 3–6 real clients (full game in both modes, each rule, timeout, AFK, leave mid-game, disconnect grace, host hand-over, rematch, fee shortfall at start, one-room-per-player incl. against a 1v1 room).
+- **Untouched-code check:** `git diff --stat` shows no change under `internal/ws/`; `go test ./internal/ws/...` still green.
+- Local end-to-end: `docker compose up -d --build app`, play scripted games with a small Go test client against the container.
+- **Run these:**
+  ```
+  cd backend
+  go vet ./...
+  go test ./internal/party/... ./internal/handler/... -run Party
+  $env:TEST_DATABASE_URL="postgres://wordchain:wordchain@localhost:5433/wordchain?sslmode=disable"; go test ./internal/repository/... ./internal/service/... -run Party
+  go test ./internal/...      # full regression, must stay green
+  ```
+- **Exit:** owner reports green; local Docker game works with the switch on, and with it off every route answers `rooms_disabled`.
+
+### P3 — Client data and state (Flutter)
+- Models, `PartyRepository`, `PartySocket`, `PartyListCubit`, `PartyCreateCubit`, `PartyRoomCubit`, `PartyGameBloc` (pure reducer over the socket events), `GameConstants.party*`, Persian error messages, analytics events (Dart + panel `EVENT_LABEL`).
+- `bloc_test` for every event in § 2.1's protocol, reconnect, the 404/disabled config path.
+- **Exit:** `flutter analyze` clean, new tests green, the full `flutter test` count of failures unchanged.
+
+### P4 — Client screens wired
+- The navigation change of § 3.1 (Rooms tab in the shell, ZBoard as a pushed `/leaderboard`, `HomeBoardButton` replacing the Home tournament button).
+- P0 screens connected to the cubits/bloc; the «اتاق گروهی» option in the Home play dialog; invitation toast + `/messages` card; result + «دوباره»; sounds via existing `Sound`s (new sounds only if needed: reverse, skip, choose, out); `ZExitConfirm` gets a `party` mode whose copy says the fee is lost.
+- **Shared client changes** (the only edits outside `features/party/`, each with a test):
+  - `isInGameRoute` / analytics `gameScreen` / `AppUpdatePrompter` / the foreground-push handler treat `/party-game` like `/game` (one helper `isGamePath(path)` in `current_route.dart`, used by all four), so pushes, update dialogs and analytics uploads never cover a party game. Test: the 1v1 path behaves exactly as before.
+  - `ChallengeWatcher` already skips while in a game through `isInGameRoute`, so it also leaves a party game alone.
+  - `showHomePlayDialog` gets the third option (dropped when disabled; with it dropped the dialog must match its current golden).
+- Widget tests per screen state; the P0 goldens re-run on the wired widgets and must still match the approved PNGs.
+- **Exit:** two emulators + one phone play a full race game and a full elimination game against the local Docker backend; the board opens from Home and from a `/leaderboard` push; then the same with the switch off (Rooms tab closed, no rooms option in the play dialog, everything else unchanged).
+
+### P5 — Admin panel
+- Settings page: the `rooms_enabled` switch (P2 backend).
+- Read-only «اتاق‌ها» page: live party rooms from `PartyHub` (count, players, mode) on the dashboard, and a finished party matches list with players, places, payouts and the chain.
+- Panel tests; `pnpm -C admin build`, then the backend rebuild.
+
+### P6 — Release
+1. Full regression gate (§ 0.7).
+2. Privacy page: a party match stores the same kind of data as a 1v1 match (players, words, coins). Re-read `/privacy`; bump the version only if a claim changes (invitations from friends are new: probably one sentence).
+3. Deploy the backend with **rooms off** (`bash scripts/deploy_backend.sh`). Check on prod with an **old** app build: lobby, a 1v1 match, Daily, tournament tab, friends: nothing changed.
+4. Bump the pubspec build number, build, publish to Bazaar.
+5. Once live in the store: register the build in `/admin/releases` as **optional** (not mandatory) with an informal-Persian changelog, then switch rooms **on**.
+6. Watch logs and the admin party page for a day; the switch turns it off without a deploy if something breaks.
+7. Update CLAUDE.md (§ Phase Status, endpoint list, WS protocol, migrations list) and move the detail into `docs/party-rooms.md`.
+
+---
+
+## 5. Open items (not in v1)
+
+- Themed rounds (only animals, foods …): needs categories in the dictionary.
+- Free-text messages in rooms.
+- Outside spectators (joining a running game just to watch).
+- Rated rooms / a rooms leaderboard.
+- Bots to fill public rooms when there are few players.
+
+## 6. Log
+
+- 2026-12-14 — Plan written from the chat decisions. Nothing built.
+- 2026-12-14 — Owner: «اتاق» takes the «جدول» slot in the bottom bar; Home's tournament button becomes a «جدول» button (§ 3.1). Design is built as goldens first and approved before anything else (P0).
