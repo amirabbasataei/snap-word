@@ -134,6 +134,47 @@ abstract final class GameConstants {
   /// server's turn timer has already started.
   static const Duration roomFoundHold = Duration(milliseconds: 1200);
 
+  // Group rooms «اتاق» (Phase 31): ranges and defaults of ROOMS_PLAN.md § 1,
+  // to mirror `config.Party*`. The server will return them from
+  // `GET /rooms/config`; these are the client's copy.
+  static const int partyMinSeats = 3;
+  static const int partyMaxSeats = 6;
+  static const int partyDefaultSeats = 4;
+  static const List<int> partyFeeOptions = [0, 20, 50, 100];
+  static const int partyDefaultFee = 20;
+  static const int partyTurnSecMin = 8;
+  static const int partyTurnSecMax = 20;
+  static const int partyTurnSecDefault = 12;
+
+  /// How much the turn timer drops after each round.
+  static const List<double> partyDropOptions = [0, 0.5, 1, 1.5, 2];
+  static const double partyDropDefault = 1;
+  static const int partyFloorSecMin = 3;
+  static const int partyFloorSecMax = 8;
+  static const int partyFloorSecDefault = 5;
+  static const int partyTargetMin = 40;
+  static const int partyTargetMax = 120;
+  static const int partyTargetStep = 10;
+  static const int partyTargetDefault = 60;
+  static const int partyTimeoutPenalty = 5;
+  static const int partyChooseSec = 5;
+  static const int partyPlusMinLetters = 5;
+  static const int partyFirstPrizePercent = 70;
+
+  /// A private room's code: the referral codes' alphabet, without 0/O/1/I.
+  static const int partyCodeLength = 6;
+
+  /// Letters a rule can be put on (§ 1.4).
+  static const List<String> partyRuleLetters = [
+    'ق',
+    'ش',
+    'ک',
+    'ف',
+    'ع',
+    'س',
+    'ب',
+  ];
+
   /// Level titles by minimum level (levels themselves come from the server).
   static const List<(int, String)> levelTitles = [
     (1, 'تازه‌کار'),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ import 'package:wordchain/features/daily/view/daily_board_screen.dart';
 import 'package:wordchain/features/friends/view/z_friends_screen.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/messages/view/messages_screen.dart';
+import 'package:wordchain/features/party/debug/party_debug_screen.dart';
 import 'package:wordchain/features/rewards/view/rewards_screen.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
@@ -173,6 +175,13 @@ GoRouter buildAppRouter() {
           ),
         ],
       ),
+      // Group rooms on fake data (ROOMS_PLAN.md P0). Open it with
+      // `flutter run --route=/debug/party`.
+      if (kDebugMode)
+        GoRoute(
+          path: '/debug/party',
+          builder: (context, state) => const PartyDebugScreen(),
+        ),
       GoRoute(
         path: '/daily/board',
         builder:

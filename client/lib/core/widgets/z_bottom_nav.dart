@@ -9,7 +9,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/app_typography.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 
-enum _Glyph { home, board, tournament, friends, me }
+enum _Glyph { home, board, rooms, tournament, friends, me }
 
 class _ZBottomNavItem {
   final _Glyph glyph;
@@ -42,6 +42,11 @@ class ZBottomNav extends StatelessWidget {
   /// is not selected.
   final bool tournamentBadge;
 
+  /// The second tab is «اتاق» (rooms) instead of «جدول». Off in the app until
+  /// the rooms tab is wired (ROOMS_PLAN.md P4).
+  final bool roomsTab;
+
+  static const roomsItem = 1;
   static const tournamentIndex = 2;
   static const friendsIndex = 3;
   static const profileIndex = 4;
@@ -61,7 +66,10 @@ class ZBottomNav extends StatelessWidget {
     this.friendsBadge = 0,
     this.profileBadge = false,
     this.tournamentBadge = false,
+    this.roomsTab = false,
   });
+
+  static const _rooms = _ZBottomNavItem(glyph: _Glyph.rooms, label: 'اتاق');
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +129,7 @@ class ZBottomNav extends StatelessWidget {
                 for (var i = 0; i < _items.length; i++)
                   Expanded(
                     child: _DockTab(
-                      item: _items[i],
+                      item: roomsTab && i == roomsItem ? _rooms : _items[i],
                       selected: i == currentIndex,
                       badge: i == friendsIndex ? friendsBadge : 0,
                       dot:
@@ -176,7 +184,8 @@ class _DockTabState extends State<_DockTab> {
 
     final (accent, accentDeep, onAccent) = switch (item.glyph) {
       _Glyph.home => (z.indigo, z.indigoDeep, z.onIndigo),
-      _Glyph.board => (z.amber, z.amberDeep, z.onAmber),
+      // «اتاق» takes the board's slot and accent.
+      _Glyph.board || _Glyph.rooms => (z.amber, z.amberDeep, z.onAmber),
       _Glyph.tournament => (z.indigo, z.indigoDeep, z.onIndigo),
       _Glyph.friends => (z.coral, z.coralDeep, z.onCoral),
       _Glyph.me => (z.teal, z.tealDeep, z.onTeal),
@@ -466,6 +475,9 @@ class _GlyphView extends StatelessWidget {
         '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
     _Glyph.board:
         '<path d="M8.5 7h7v14h-7z"/><path d="M2 12.5h6.5V21H2z"/><path d="M15.5 10.5H22V21h-6.5z"/>',
+    // A door: «اتاق».
+    _Glyph.rooms:
+        '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21z"/><circle cx="15" cy="12.5" r="1.2"/><path d="M2.5 21h19"/>',
     _Glyph.tournament:
         '<path d="M7 6H3.5c0 3 1.7 4.6 4.2 4.8M17 6h3.5c0 3-1.7 4.6-4.2 4.8" fill="none"/><path d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M10.3 13.8h3.4v3.4h-3.4z"/><path d="M7 21v-1.8a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2V21z"/>',
     _Glyph.friends:

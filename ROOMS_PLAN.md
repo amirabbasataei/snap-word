@@ -1,6 +1,6 @@
 # ROOMS_PLAN.md — Group rooms «اتاق» (Phase 31)
 
-Status: **planned, nothing built** (2026-12-14). Decisions below were agreed with the owner in chat on 2026-12-14.
+Status: **P0 (design) approved by the owner 2026-12-14; P1 not started**. Decisions below were agreed with the owner in chat on 2026-12-14.
 
 Player-facing name: **«اتاق»**. Code name: **party** (`internal/party`, `features/party/`), so it never gets confused with the 1v1 `ws.Room`.
 
@@ -34,7 +34,7 @@ The update ships as an **optional** release (Phase 29). Players who never update
 | Drop per round | 0 · 0.5 · 1 · 1.5 · 2 s | 1 s |
 | Timer floor | 3–8 s | 5 s |
 | Target number (race only) | 40–120, step 10 | 60 |
-| Letter rules | each on/off, each with a letter from the pool (§1.4) | reverse ق, skip ش, choose ک on; plus off |
+| Letter rules | each on/off, each with a letter from the pool (§1.4) | reverse ق, skip ش, choose ک on; plus off (on ف when switched on) |
 
 All ranges and defaults live in `config.Party*` (Go) and are mirrored in `GameConstants.party*` (Flutter) and returned by `GET /rooms/config`, so the app never hardcodes them. The server rejects any setting outside the ranges (`400 invalid_room_settings`).
 
@@ -216,39 +216,34 @@ Today the bar is (right to left) خانه · جدول · تورنمنت · دو�
 | Home hero's round button | «تورنمنت» (`HomeTournamentButton`) | **«جدول»** (`HomeBoardButton`): opens the board |
 | Bottom bar, index 2 | «تورنمنت» | unchanged |
 
-- `MainTab.board` becomes `MainTab.rooms` (same index 1); `ZBottomNav` gets the rooms icon and label. The Tournament tab's red dot for an unseen edition stays as it is, so nothing about tournaments is lost with the Home button.
+- `MainTab.board` becomes `MainTab.rooms` (same index 1); `ZBottomNav` gets the rooms icon (a door) and label; the flag for it, `roomsTab`, exists and is off until P4. The Tournament tab's red dot for an unseen edition stays as it is, so nothing about tournaments is lost with the Home button.
 - **ZBoard becomes a pushed full-screen route** (`/leaderboard`, outside the shell, with a back button, same four tabs, «همیشه» default). It loads when opened instead of on a tab tap (`TabRefreshListener` removed from it). Pushed today's-board (`/daily/board`) is unchanged.
 - **Deep links keep working:** `config.NotifRoutes` contains `/leaderboard`, and old admin campaigns or pushes may carry it. In the new app `/leaderboard` opens the pushed board, so the same route works in old and new builds. `/rooms` is **not** added to `NotifRoutes` until old builds are gone (an old app cannot open it).
 - `HomeBoardButton`: same round chunky shape and place as the tournament button, a trophy/podium icon, label «جدول», no pill or badge (no fake data). `HomeTournamentModule` stays in use by the Tournament tab; only the Home button is swapped.
-- **Rooms tab states:** list (loaded), empty («الان اتاق بازی نیست. خودت یکی بساز!» + «ساخت اتاق»), loading/failed (`ZLoadState`), and **closed** when rooms are disabled or the server is old («اتاق‌ها فعلاً بسته‌ست، به‌زودی باز می‌شه.», no buttons). It follows the tab rules: kept alive by the shell, silent reload on every tap via `TabRefreshBus`, and a silent reload on `rooms_changed`.
+- **Rooms tab states:** list (loaded), empty («الان اتاق بازی نیست. خودت یکی بساز!» + «ساخت اتاق», with «ورود با کد» under it since private rooms are never listed), loading/failed (`ZLoadState`), and **closed** when rooms are disabled or the server is old («اتاق‌ها فعلاً بسته‌ست، به‌زودی باز می‌شه.», no buttons). It follows the tab rules: kept alive by the shell, silent reload on every tap via `TabRefreshBus`, and a silent reload on `rooms_changed`.
 - Tests: `MainTab` / `ZBottomNav` tests updated; a router test that `/leaderboard` opens the pushed board from a cold start and from a push; the Home tests for the new button. The Home goldens (`home_view_golden_test`, `home_mascot_golden_test`) already fail on this machine, so the button gets its own isolated golden and the Home goldens are regenerated only on a machine where they pass.
 
 ### 3.2 Game table
 
 **Layout (top → bottom):** `ZGameHud` (✕ leave, round «دور ۳», current turn timer) · the **table** · `ZWordInput` · `ZPersianKeyboard`. The keyboard and input keep their 1v1 size and position, so the table is the area between the HUD and the input card.
 
-**The table:**
-- The shared chain sits in the centre as chunky word pills (the last 3–4 words, newest largest, older ones fading upward), with the next letter as a big `LetterTile`.
-- Seats sit around it. **The local player is always the bottom-end seat**; the others follow clockwise in seat order:
-
-| Players | Seats used |
-|---|---|
-| 3 | bottom-end (me), top-end, top-start |
-| 4 | the four corners |
-| 5 | four corners + mid-start |
-| 6 | four corners + mid-start + mid-end |
-
-- **Seat:** `ZDiscAvatar` + name (ellipsised) + one status pill: race → the remaining number in big Persian digits; elimination → «در بازی», or the seat greys out with a ✕ when out. The current player's seat gets the `ZCountdownRing` around the avatar and a raised `solidEdge`. The host has a small crown while waiting.
-- **Direction:** a dashed ring through the seats with arrowheads between neighbours, pointing the current way. On reverse the arrows spin around in 400 ms (`app_motion`), with the «برعکس» chip popping in the centre. Skip: the skipped seat shakes and shows «پرید». Choose: seats become tappable with a pulse (5 s ring) for the chooser; others see «{name} داره انتخاب می‌کنه…».
-- **Rule chips:** a row under the HUD showing the active rules as `TintChip`s («ق ↺ · ش ⤼ · ک 👆»), so everyone always knows which endings do what. While typing, a word ending in a rule letter lights its chip.
+**The table** (round, per the owner 2026-12-14):
+- The shared chain sits in the centre of the circle as chunky word pills (the last 3–4 words, newest largest, older ones fading upward), with the next letter as a big tile.
+- Seats sit on a circle at equal angles (360/N). **The local player is always at 6 o'clock**, right above the input card; the others follow clockwise in turn order. Where the play area is wider than tall (short phones) the circle is squashed into an ellipse.
+- **Seats shrink before the chain loses words:** upright seats step down in size first; on short phones the seats near 12 and 6 o'clock also turn sideways (card beside the disc). The waiting room has no input under it, so its table is centred.
+- **Seat:** `ZDiscAvatar` + a card with the name (ellipsised) and, in race, the remaining number in big Persian digits. Elimination shows name and avatar only; an eliminated seat is greyed with a ✕ (no status text). The current player's seat gets the `ZCountdownRing` around the avatar and an amber raised card. The host has a small crown while waiting.
+- **Direction:** a dashed ring on that circle with arrowheads between neighbours along the arc, pointing the current way. On reverse the arrows run once round the circle the new way in 400 ms, with the «برعکس» chip popping in the centre. Skip: the skipped seat shakes and shows «پرید». Choose: seats become tappable with a pulse (5 s ring) for the chooser; others see «{name} داره انتخاب می‌کنه…».
+- **Rule chips:** a row under the HUD showing the active rules (letter, drawn icon, name; no emoji), so everyone always knows which endings do what. While typing, a word ending in a rule letter lights its chip.
+- **Watching:** an eliminated local player gets a card with «طعنه» and «خروج» where the input and keyboard were.
+- **Short phones:** older words are left out when the cards can shrink no further, and an arrow is skipped where two seats leave no gap.
 - **Race:** a word's letters fly from the chain to the player's number, which counts down. Penalty: «+۵» in coral on the seat.
 - Light and dark are the same widgets. Persian digits, RTL (`start`/`end`), reduced motion = no spins or flights, just the end state.
 
 ### 3.3 Other screens
 
-List (`ZRibbonTitle` «اتاق‌ها», «ورود سریع» `AccentButton`, room cards on `SolidCard`, «ساخت اتاق» and «ورود با کد»), create sheet (`showZDialog` form: mode toggle, seat stepper, fee chips, timer steppers, rule rows with a letter picker from the pool), waiting room (seats in the table layout, empty seats as dashed outlines, code + share button, invite friends, host's «شروع»), result (podium for places 1–3 with payouts, everyone else in a list, «دوباره» and «خروج»; the mascot is happy for 1st/2nd, sad otherwise).
+Built from the chunky pieces the current screens use (`ChunkyBox` / `ChunkyPressable`), not `AccentButton` / `SolidCard` / `TintChip` / `LetterTile`. List (`ZRibbonTitle` «اتاق‌ها», «ورود سریع», room cards, «ساخت اتاق» and «ورود با کد»), create sheet (`showZDialog` form: mode toggle, seat stepper, fee chips, timer steppers, rule rows with a letter picker from the pool), waiting room (seats in the table layout, empty seats as dashed outlines, code + share button, invite friends, host's «شروع»), result (podium for places 1–3 with payouts, everyone else in a list, «دوباره» and «خروج»; the mascot is happy for 1st/2nd, sad otherwise). Two dialogs through `showZDialog`: join by code (`ZFormDialog`, 6 characters) and the friend picker behind «دعوت دوستا» (friends with presence, «دعوت به بازی» / «دعوت شد», «توی اتاقه»).
 
-Copy follows the informal-voice rules (CLAUDE.md § Persian copy voice). Mode names «حذفی» and «شمارش معکوس» are proposals; the owner can rename them in P0.
+Copy follows the informal-voice rules (CLAUDE.md § Persian copy voice). The mode names «حذفی» and «شمارش معکوس» are decided (2026-12-14).
 
 ---
 
@@ -329,3 +324,7 @@ Each phase ends with its tests passing and a short note appended to § 6 (Log). 
 
 - 2026-12-14 — Plan written from the chat decisions. Nothing built.
 - 2026-12-14 — Owner: «اتاق» takes the «جدول» slot in the bottom bar; Home's tournament button becomes a «جدول» button (§ 3.1). Design is built as goldens first and approved before anything else (P0).
+- 2026-12-14 — **P0 built, waiting for the owner's approval** (nothing committed). Widgets on fake data in `features/party/`, `HomeBoardButton`, `ZBottomNav(roomsTab:)` (off in the app), `GameConstants.party*`, debug route `/debug/party` (`flutter run --route=/debug/party`). 152 goldens (38 states × light/dark × 393×852/360×640) in `client/test/features/party/goldens/` + a smoke test of the debug states; 153 tests pass, no analyze issues in the new or edited files. Where the goldens differ from § 3, pending approval: chunky widgets instead of `AccentButton`/`SolidCard`/`TintChip`/`LetterTile` (no current screen uses those); rule chips carry drawn icons, not emoji; the rooms tab glyph is a door; the empty list also offers «ورود با کد»; «جریمه» defaults to letter ف; an eliminated player gets a spectator card instead of the keyboard; short phones show fewer chain words, and arrows are left out where two seats leave no gap. Not designed: the code-entry dialog and the invite-friends picker (not in P0's list). Not run on a device.
+- 2026-12-14 — **P0 review 1: not approved; revised, waiting again.** Owner asked for: a round table (§ 3.2 rewritten; corner seating is gone), no «در بازی» in elimination, and the code-entry dialog and friend picker now. The other differences listed above were accepted, and the mode names kept. «حذف شد» was dropped from eliminated seats too. 172 goldens + layout geometry tests + debug smoke test, 223 tests pass. Seen in the layout math but not in goldens (which have no system bars): a real 360×640 phone gives the table about 170–200 px, so it shows 2 words instead of 3, and at 170 px the table is drawn at 80 %.
+- 2026-12-14 — **P0 approved by the owner** (design frozen, § 3 matches the goldens) and committed. P1 starts when the owner asks for it.
+- **Blocker for the P6 release gate (§ 0.7):** `test/core/theme/token_coverage_test.dart` fails on a hardcoded colour in `features/profile/view/widgets/buy_coins_dialog.dart:519`. It was failing before Phase 31 and was left alone on the owner's instruction; fix it before P6.
