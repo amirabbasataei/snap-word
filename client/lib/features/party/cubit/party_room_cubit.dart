@@ -172,6 +172,8 @@ class PartyRoomCubit extends Cubit<PartyRoomState> {
         _close(reason);
       case PartyErrorEvent(:final code):
         emit(state.withError(code));
+        // The seat lives on, on the other device.
+        if (code == partyReplaced) return _close(code);
         if (_seatLost.contains(code)) {
           _socket.expectClose();
           _close(code);

@@ -397,6 +397,10 @@ PartyGameState reducePartyGame(PartyGameState s, PartyServerEvent event) {
       );
 
     case PartyErrorEvent():
+      // Played on somewhere else now: like a closed room, a result stays.
+      if (event.code == partyReplaced) {
+        return reducePartyGame(s, const PartyRoomClosedEvent(partyReplaced));
+      }
       final seq = s.seq + 1;
       return s.copyWith(
         error: PartySignal(

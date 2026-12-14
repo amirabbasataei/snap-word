@@ -187,7 +187,7 @@ Server → Client:
   { "type": "timer_update", "remaining_ms": 7400 }
   { "type": "game_over", "places": [{ "player_id": "…", "place": 1, "payout": 112 }, …], "chain": [ … ] }
   { "type": "room_closed", "reason": "wait_timeout"|"host_gone"|"game_started"|"rooms_disabled"|"server_restart" }
-  { "type": "error", "code": "not_room_host"|"not_enough_players"|"players_not_ready"|"already_in_room"|"room_full" }   sender only
+  { "type": "error", "code": "not_room_host"|"not_enough_players"|"players_not_ready"|"already_in_room"|"room_full"|"replaced" }   sender only
   { "type": "taunt", … } · { "type": "taunt_rejected", … } · { "type": "pong" }
 ```
 
@@ -201,6 +201,8 @@ As built (P2 part A, details in `internal/party/messages.go`):
 User-socket additions: `room_invite {room_id, code, host_username, mode, fee}` and `rooms_changed` (public list changed; throttled to once per 2 s, sent to every connected client; the list screen reloads silently). Old apps ignore both.
 
 Reconnect: the same 30 s grace as 1v1. A player whose turn comes while disconnected keeps their timer running; a timeout counts as usual.
+
+One socket per seat: a second connection of the same account replaces the first, which is sent `error replaced` and closed. The app does not reconnect a replaced socket (two devices would take the seat from each other for ever).
 
 ### 2.2 Flutter
 

@@ -115,6 +115,56 @@ void main() {
       });
     });
 
+    test('replaced by another device: it stops and stays stopped', () {
+      fakeAsync((async) {
+        final r = FakeRoomSocket();
+        final bloc = PartyGameBloc(
+          repository: FakeServer().repo,
+          socket: r.socket,
+          roomId: 'r1',
+          myId: 'me',
+        )..add(const PartyGameOpened());
+        async.flushMicrotasks();
+        r.channel.open();
+        r.channel.says(gameStart());
+        async.flushMicrotasks();
+
+        r.channel.says({'type': 'error', 'code': 'replaced'});
+        r.channel.serverCloses();
+        async.elapse(const Duration(minutes: 1));
+        expect(r.socket.link, PartyLink.ended);
+        expect(r.channels, hasLength(1));
+        expect(bloc.state.phase, PartyGamePhase.closed);
+        expect(bloc.state.closedReason, partyReplaced);
+        bloc.close();
+        r.socket.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('replaced in the waiting room closes it', () {
+      fakeAsync((async) {
+        final r = FakeRoomSocket();
+        final waiting = PartyRoomCubit(
+          repository: FakeServer().repo,
+          socket: r.socket,
+          roomId: 'r1',
+          myId: 'me',
+        )..enter();
+        async.flushMicrotasks();
+        r.channel.open();
+        r.channel.says(roomState(snapshotJson()));
+        r.channel.says({'type': 'error', 'code': 'replaced'});
+        async.elapse(const Duration(minutes: 1));
+        expect(waiting.state.phase, PartyRoomPhase.closed);
+        expect(waiting.state.closedReason, partyReplaced);
+        expect(r.channels, hasLength(1));
+        waiting.close();
+        r.socket.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
     test('nothing is sent while the connection is down', () {
       fakeAsync((async) {
         open(async);

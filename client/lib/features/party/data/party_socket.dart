@@ -245,6 +245,9 @@ class PartySocket {
         _backlog.add(event);
     }
     _live.add(event);
+    // Another device took the seat: coming back would take it from that one,
+    // for ever. Stop at once, without waiting for the server's close.
+    if (event is PartyErrorEvent && event.code == partyReplaced) _end();
   }
 
   /// The server is about to close this socket on purpose: do not reconnect.

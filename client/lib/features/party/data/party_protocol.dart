@@ -5,6 +5,10 @@ import 'package:wordchain/features/party/data/party_models.dart';
 /// room socket and `service.PartyService` answers over REST. Field names are the
 /// server's.
 
+/// Socket `error` code: this account opened the room's socket somewhere else.
+/// The connection is closed for good.
+const partyReplaced = 'replaced';
+
 enum PartyStatus { waiting, active, finished }
 
 /// Why a player is out of a game for good.

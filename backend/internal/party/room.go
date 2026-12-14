@@ -284,6 +284,8 @@ func (r *Room) connect(c *client) error {
 		return ErrRoomNotFound
 	}
 	if m.client != nil {
+		// Told why, or a second device would keep taking the socket back.
+		r.sendTo(m, outMsg{Type: msgError, Code: codeReplaced})
 		m.client.close()
 	}
 	m.client = c

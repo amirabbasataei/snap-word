@@ -900,6 +900,29 @@ func TestPartyReconnectGrace(t *testing.T) {
 	l.open("d").expectClosed()
 }
 
+func TestPartyASecondSocketTellsTheFirst(t *testing.T) {
+	l := newLive(t)
+	l.begin(3)
+
+	first := l.peers["a"]
+	second := l.open("a") // the same account on another device
+	if m := first.next("error"); m.Code != "replaced" {
+		t.Fatalf("the first socket was told %q, want replaced", m.Code)
+	}
+	first.expectClosed()
+
+	// The seat is the second socket's: it gets the game and may play.
+	if m := second.next("room_state"); m.State == nil || m.State.Game == nil {
+		t.Fatalf("room_state on the second socket: %+v", m)
+	}
+	l.peers["a"] = second
+	l.play("a", plain, 5)
+	l.turn("b")
+	if !l.connected("a") {
+		t.Fatal("closing the first socket disconnected the player")
+	}
+}
+
 // ── The waiting room ──────────────────────────────────────────────────────
 
 func TestPartyHostHandOver(t *testing.T) {

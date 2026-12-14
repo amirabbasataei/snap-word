@@ -11,6 +11,7 @@ import (
 const (
 	codeInsufficientCoins = "insufficient_coins"
 	codeInternal          = "internal_error"
+	codeReplaced          = "replaced" // the account opened the room's socket again
 )
 
 // The errors of the rooms. Their text is the error code sent to the client, so
