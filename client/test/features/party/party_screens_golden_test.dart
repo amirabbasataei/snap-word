@@ -33,8 +33,7 @@ Widget _tab(
     onRetry: () {},
   ),
   bottomNavigationBar: ZBottomNav(
-    roomsTab: true,
-    currentIndex: ZBottomNav.roomsItem,
+    currentIndex: ZBottomNav.roomsIndex,
     friendsBadge: 2,
     onTap: (_) {},
   ),
@@ -193,7 +192,6 @@ void main() {
     () => Scaffold(
       body: const SizedBox.expand(),
       bottomNavigationBar: ZBottomNav(
-        roomsTab: true,
         currentIndex: 0,
         friendsBadge: 2,
         tournamentBadge: true,

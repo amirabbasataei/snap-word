@@ -15,8 +15,9 @@ import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
 
 /// Which game the player is leaving. Each mode ends differently, so each has
-/// its own copy (canvas turn 8, frames 8b–8e).
-enum ZExitMode { solo, ai, online, daily }
+/// its own copy (canvas turn 8, frames 8b–8e). [party] is a group room, which
+/// has no canvas frame and follows [online].
+enum ZExitMode { solo, ai, online, daily, party }
 
 /// The mode of a running game, from its state.
 ZExitMode zExitModeOf(GameActive s) {
@@ -76,7 +77,8 @@ class ZExitCopy {
   }) : _stakes = stakes;
 
   /// [chainLength] and [score] are the running game's; [entryFee] is the
-  /// coins an online match took from this player (0 against the AI fallback).
+  /// coins an online match or a group room took from this player (0 against the
+  /// AI fallback and in a free room).
   factory ZExitCopy.of(
     ZExitMode mode, {
     required int chainLength,
@@ -151,6 +153,32 @@ class ZExitCopy {
                 signed: true,
               ),
             const _Stake('باخت', 'نتیجهٔ بازی', _Tone.coral),
+          ],
+        );
+      case ZExitMode.party:
+        return ZExitCopy._(
+          mascot: ZMascotMood.surprised,
+          live: live,
+          pill: 'تایمر متوقف نمی‌شه',
+          title: 'از اتاق می‌ری؟',
+          // Leaving is for good and takes no prize; the fee was taken at the
+          // start and stays in the pot.
+          body:
+              entryFee > 0
+                  ? 'اگه بری، دیگه برنمی‌گردی و ${formatPersianNumber(entryFee)} سکهٔ ورودی‌ات از دستت می‌ره.'
+                  : 'اگه بری، دیگه به این بازی برنمی‌گردی.',
+          stakesHeader: 'اگه بری از دستت می‌ره',
+          stay: 'برمی‌گردم',
+          leave: 'خروج از بازی',
+          stakes: [
+            if (entryFee > 0)
+              _Stake(
+                '−${formatPersianNumber(entryFee)} سکه',
+                'ورودی بازی',
+                _Tone.amber,
+                signed: true,
+              ),
+            const _Stake('بیرون', 'نتیجهٔ بازی', _Tone.coral),
           ],
         );
       case ZExitMode.daily:

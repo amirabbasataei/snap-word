@@ -1296,7 +1296,7 @@ void main() {
     ) async {
       h.codeError = StateError('x');
       await open(tester);
-      h.bus.notify(MainTab.board);
+      h.bus.notify(MainTab.rooms);
       h.bus.notify(MainTab.friends);
       await _settle(tester);
       expect(h.repo.statsFetches, 1);

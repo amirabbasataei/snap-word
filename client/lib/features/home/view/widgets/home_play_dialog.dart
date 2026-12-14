@@ -16,30 +16,41 @@ enum HomePlayMode {
 
   /// Alternating turns on one chain with the on-device AI (level asked next).
   ai,
+
+  /// A group room of 3–6 players (the «اتاق» tab).
+  rooms,
 }
 
-/// Asks how to play (Home's «بازی» button): alone or against the AI. Like the
-/// Daily type picker there is no start button, tapping a card chooses it.
-/// Resolves to the mode, or null when the dialog is closed.
-Future<HomePlayMode?> showHomePlayDialog(BuildContext context) =>
-    showZDialog<HomePlayMode>(
-      context,
-      barrierLabel: 'بستن',
-      builder:
-          (dialogContext) => HomePlayDialog(
-            onSelect: (m) => Navigator.of(dialogContext).pop(m),
-            onClose: () => Navigator.of(dialogContext).pop(),
-          ),
-    );
+/// Asks how to play (Home's «بازی» button): alone, against the AI, or, with
+/// [rooms] on, in a group room. Like the Daily type picker there is no start
+/// button, tapping a card chooses it. Resolves to the mode, or null when the
+/// dialog is closed.
+Future<HomePlayMode?> showHomePlayDialog(
+  BuildContext context, {
+  bool rooms = false,
+}) => showZDialog<HomePlayMode>(
+  context,
+  barrierLabel: 'بستن',
+  builder:
+      (dialogContext) => HomePlayDialog(
+        rooms: rooms,
+        onSelect: (m) => Navigator.of(dialogContext).pop(m),
+        onClose: () => Navigator.of(dialogContext).pop(),
+      ),
+);
 
 class HomePlayDialog extends StatelessWidget {
   final ValueChanged<HomePlayMode> onSelect;
   final VoidCallback onClose;
 
+  /// Rooms are switched on: offer «اتاق گروهی» too.
+  final bool rooms;
+
   const HomePlayDialog({
     super.key,
     required this.onSelect,
     required this.onClose,
+    this.rooms = false,
   });
 
   static const title = 'چطوری بازی کنیم؟';
@@ -48,6 +59,9 @@ class HomePlayDialog extends StatelessWidget {
   static const soloHint = 'خودت و زنجیر کلمه‌ها. هر چقدر که بتونی';
   static const aiTitle = 'حریف هوشمند';
   static const aiHint = 'نوبتی روی یه زنجیر، با سه سطح سختی';
+  static const roomsSubtitle = 'تنها، با حریف هوشمند یا چند نفره';
+  static const roomsTitle = 'اتاق گروهی';
+  static const roomsHint = '۳ تا ۶ نفر سر یه زنجیر';
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +88,7 @@ class HomePlayDialog extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      subtitle,
+                      rooms ? roomsSubtitle : subtitle,
                       style: ZTypography.body.copyWith(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -104,6 +118,14 @@ class HomePlayDialog extends StatelessWidget {
             icon: const HomeSvg(HomeGlyph.robot, width: 34, height: 32),
             onTap: () => onSelect(HomePlayMode.ai),
           ),
+          if (rooms)
+            _ModeCard(
+              accent: ZDialogAccent.amber,
+              title: roomsTitle,
+              hint: roomsHint,
+              icon: const _RoomsIcon(),
+              onTap: () => onSelect(HomePlayMode.rooms),
+            ),
         ],
       ),
     );
@@ -197,6 +219,22 @@ class _ModeCard extends StatelessWidget {
               ),
             ),
       ),
+    );
+  }
+}
+
+/// The door of the «اتاق» tab, drawn like the other two icons.
+class _RoomsIcon extends StatelessWidget {
+  const _RoomsIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final o = svgHex(context.zs.outline);
+    final surface = svgHex(context.z.surface);
+    return SvgPicture.string(
+      '<svg viewBox="0 0 42 40"><path d="M11 35V8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v27z" fill="$surface" stroke="$o" stroke-width="3.5" stroke-linejoin="round"/><circle cx="25.5" cy="21" r="2.4" fill="$o"/><path d="M5 35h32" stroke="$o" stroke-width="3.5" stroke-linecap="round"/></svg>',
+      width: 34,
+      height: 32,
     );
   }
 }

@@ -9,7 +9,6 @@ import 'package:wordchain/core/services/ad_service.dart';
 import 'package:wordchain/core/theme/app_theme.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
-import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_disc_avatar.dart';
 import 'package:wordchain/core/widgets/z_empty_state.dart';
@@ -219,16 +218,15 @@ class _FakeFriends extends Fake implements FriendsRepository {
 class _Harness {
   final repo = _FakeBoards();
   final friends = _FakeFriends();
-  final bus = TabRefreshBus();
   final routes = <String>[];
+  late GoRouter router;
 
   Future<void> register({AuthState state = _signedIn}) async {
     GetIt.I
       ..registerSingleton<AuthCubit>(_Auth(state))
       ..registerSingleton<LeaderboardRepository>(repo)
       ..registerSingleton<FriendsRepository>(friends)
-      ..registerSingleton<AdService>(_Ads())
-      ..registerSingleton<TabRefreshBus>(bus);
+      ..registerSingleton<AdService>(_Ads());
   }
 
   Widget app({
@@ -236,14 +234,14 @@ class _Harness {
     bool reduceMotion = true,
     double textScale = 1,
   }) {
-    final router = GoRouter(
+    router = GoRouter(
       initialLocation: '/leaderboard',
       routes: [
         GoRoute(
           path: '/leaderboard',
           builder: (_, _) => const ZBoardScreen(clock: _now),
         ),
-        for (final path in ['/login', '/daily', '/friends'])
+        for (final path in ['/login', '/daily', '/friends', '/home'])
           GoRoute(
             path: path,
             builder: (_, state) {
@@ -1096,56 +1094,44 @@ void main() {
     });
   });
 
-  group('refresh on tab tap', () {
-    testWidgets('reloads the visible tab silently and keeps the list', (
-      tester,
-    ) async {
+  group('a pushed page', () {
+    testWidgets('every visit loads afresh', (tester) async {
       await open(tester);
-      await goTo(tester, 'چالش');
-      final gate = h.repo.gates[BoardTab.daily] = Completer();
-      h.bus.notify(MainTab.board);
-      await tester.pump();
-      // No spinner, no blanking: the board stays up while it refreshes.
-      expect(find.byType(ZLoadState), findsNothing);
-      expect(find.text('چالش روزانهٔ شمارهٔ ۴۲'), findsOneWidget);
-      expect(h.repo.count(BoardTab.daily), 2);
-      gate.complete(_daily(me: true));
-      await _settle(tester);
-      expect(
-        find.text('زنجیر ۱۱ کلمه · جزو ده نفر برتر امروز!'),
-        findsOneWidget,
-      );
-      // Only the visible tab was reloaded.
-      expect(h.repo.count(BoardTab.allTime), 1);
-    });
-
-    testWidgets('a failing refresh keeps the data, no error card', (
-      tester,
-    ) async {
-      await open(tester);
-      h.repo.errors[BoardTab.allTime] = const LeaderboardException(
-        loadLeaderboardFailedMessage,
-      );
-      h.bus.notify(MainTab.board);
-      await _settle(tester);
-      expect(h.repo.count(BoardTab.allTime), 2);
-      expect(find.byType(BoardPodium), findsOneWidget);
-      expect(find.text(loadLeaderboardFailedMessage), findsNothing);
-      expect(find.byType(ZLoadState), findsNothing);
-    });
-
-    testWidgets('taps on other tabs are ignored; a re-tap reloads', (
-      tester,
-    ) async {
-      await open(tester);
-      h.bus.notify(MainTab.home);
-      h.bus.notify(MainTab.friends);
-      h.bus.notify(MainTab.profile);
-      await _settle(tester);
       expect(h.repo.calls, [BoardTab.allTime]);
-      h.bus.notify(MainTab.board);
+
+      h.router.go('/home');
+      await _settle(tester);
+      h.router.go('/leaderboard');
       await _settle(tester);
       expect(h.repo.calls, [BoardTab.allTime, BoardTab.allTime]);
+    });
+
+    testWidgets('back pops to what was under it', (tester) async {
+      await open(tester);
+      h.router.go('/home');
+      await _settle(tester);
+      h.router.push('/leaderboard');
+      await _settle(tester);
+
+      await tester.tap(find.bySemanticsLabel('بازگشت'));
+      await _settle(tester);
+      expect(find.byType(ZBoardScreen), findsNothing);
+      expect(find.text('/home'), findsOneWidget);
+    });
+
+    testWidgets('from a push or deep link, both backs lead Home', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.bySemanticsLabel('بازگشت'));
+      await _settle(tester);
+      expect(find.text('/home'), findsOneWidget);
+
+      h.router.go('/leaderboard');
+      await _settle(tester);
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(find.text('/home'), findsOneWidget);
     });
   });
 

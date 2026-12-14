@@ -72,8 +72,7 @@ class _PartyDebugScreenState extends State<PartyDebugScreen> {
       onRetry: () => _say('دوباره'),
     ),
     bottomNavigationBar: ZBottomNav(
-      roomsTab: true,
-      currentIndex: ZBottomNav.roomsItem,
+      currentIndex: ZBottomNav.roomsIndex,
       onTap: (_) {},
     ),
   );

@@ -30,6 +30,9 @@ import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
+import 'package:wordchain/features/party/data/party_repository.dart';
+import 'package:wordchain/features/party/data/party_socket.dart';
+import 'package:wordchain/features/party/party_session.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 
 Future<void> main() async {
@@ -100,6 +103,21 @@ Future<void> main() async {
   userSocket.events
       .where((e) => e.type == 'rewards_changed')
       .listen((_) => unawaited(getIt<RewardsCubit>().refresh()));
+
+  // Group rooms: invitations become a toast and a card, and signing out closes
+  // the room socket. Registered for the foreground-push handler below.
+  getIt.registerSingleton<PartySession>(
+    PartySession(
+      userSocket: userSocket,
+      initialAuth: auth.state,
+      authChanges: auth.stream,
+      socket: getIt<PartySocket>(),
+      repository: getIt<PartyRepository>(),
+      messages: getIt<MessagesCubit>(),
+      router: getIt<GoRouter>(),
+      overlay: () => rootNavigatorKey.currentState?.overlay,
+    )..start(),
+  );
 
   // The Tournament tab's list and its «new» dot, guests included (they have no
   // event socket): read at start and on every return to the app.
@@ -174,6 +192,8 @@ class _WordChainAppState extends State<WordChainApp> {
     GetIt.instance<NotificationService>().foregroundStream.listen((message) {
       final n = message.notification;
       if (n == null) return;
+      // The socket already showed this invitation, with its join button.
+      if (GetIt.instance<PartySession>().isInvitePush(n.title)) return;
       // A banner over the live game covers the controls and distracts mid-turn:
       // keep it for the bell (badge + messages screen) instead.
       final router = GetIt.instance<GoRouter>();

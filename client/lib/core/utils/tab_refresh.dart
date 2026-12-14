@@ -6,7 +6,7 @@ import 'package:wordchain/core/di/injection.dart';
 /// Indices of the main shell's tabs, in bottom-nav order.
 abstract final class MainTab {
   static const home = 0;
-  static const board = 1;
+  static const rooms = 1;
   static const tournament = 2;
   static const friends = 3;
   static const profile = 4;

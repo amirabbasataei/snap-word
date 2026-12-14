@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
-import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/core/widgets/z_empty_state.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
@@ -11,6 +10,7 @@ import 'package:wordchain/core/widgets/z_ribbon_title.dart';
 import 'package:wordchain/core/widgets/z_state_card.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/auth/view/auth_gate.dart';
+import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/features/leaderboard/cubit/leaderboard_cubit.dart';
@@ -18,8 +18,8 @@ import 'package:wordchain/features/leaderboard/data/leaderboard_repository.dart'
 import 'package:wordchain/features/leaderboard/view/widgets/board_result_view.dart';
 import 'package:wordchain/features/leaderboard/view/widgets/board_tabs.dart';
 
-/// «جدول» — the leaderboard tab, "A · mascot-led" (canvas `ZBoardA`): sky
-/// scene, ribbon title, a four-way segmented control, the podium, the ranked
+/// «جدول» — the leaderboard, a pushed page (`/leaderboard`, opened from Home and
+/// by pushes), "A · mascot-led" (canvas `ZBoardA`): sky scene, ribbon title, a four-way segmented control, the podium, the ranked
 /// list and the player's own row pinned underneath.
 ///
 /// Tabs, from the right: «همیشه» (`type=alltime`, every registered player by
@@ -40,9 +40,8 @@ class ZBoardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // GET /leaderboard is behind auth on the backend, so a guest gets a login
-    // card instead of a call that would 401. The tab is kept alive by the
-    // shell's IndexedStack, so the auth state is watched and the cubit is
-    // keyed by user id: sign-out or another account starts from scratch.
+    // card instead of a call that would 401. The cubit is keyed by user id:
+    // signing up from that card, or another account, starts from scratch.
     return BlocBuilder<AuthCubit, AuthState>(
       bloc: getIt<AuthCubit>(),
       builder: (context, authState) {
@@ -56,11 +55,7 @@ class ZBoardScreen extends StatelessWidget {
                 repository: getIt<LeaderboardRepository>(),
                 currentUserId: authState.userId,
               )..load(),
-          child: TabRefreshListener(
-            index: MainTab.board,
-            onRefresh: (ctx) => ctx.read<LeaderboardCubit>().load(silent: true),
-            child: _BoardView(username: authState.username, clock: clock),
-          ),
+          child: _BoardView(username: authState.username, clock: clock),
         );
       },
     );
@@ -73,31 +68,56 @@ class _BoardFrame extends StatelessWidget {
 
   const _BoardFrame({required this.child});
 
+  /// A push or a deep link opens the board with nothing under it.
+  void _back(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/home');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.zs.sky3,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: HomeSceneBackground()),
-          SafeArea(
-            child: Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(14, 10, 14, 0),
-                  child: Center(
-                    child: ZRibbonTitle(
-                      'جدول',
-                      accent: ZDialogAccent.indigo,
-                      expand: false,
+    // The system back button follows the same way out.
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back(context);
+      },
+      child: Scaffold(
+        backgroundColor: context.zs.sky3,
+        body: Stack(
+          children: [
+            const Positioned.fill(child: HomeSceneBackground()),
+            SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                    child: Row(
+                      children: [
+                        ZGameBackButton(onTap: () => _back(context)),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Center(
+                            child: ZRibbonTitle(
+                              'جدول',
+                              accent: ZDialogAccent.indigo,
+                              expand: false,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10 + 44),
+                      ],
                     ),
                   ),
-                ),
-                Expanded(child: child),
-              ],
+                  Expanded(child: child),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

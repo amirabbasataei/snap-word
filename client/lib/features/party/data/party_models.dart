@@ -219,8 +219,12 @@ class PartySettings extends Equatable {
       if (other != kind) letters[other]!,
   };
 
-  /// Switches [kind], moving it to a free letter if another rule took its own.
-  PartySettings toggle(PartyRuleKind kind) {
+  /// Switches [kind], moving it to a free letter of [pool] if another rule took
+  /// its own.
+  PartySettings toggle(
+    PartyRuleKind kind, {
+    List<String> pool = GameConstants.partyRuleLetters,
+  }) {
     final next = {...enabled};
     if (!next.remove(kind)) next.add(kind);
     var newLetters = letters;
@@ -228,9 +232,7 @@ class PartySettings extends Equatable {
     if (next.contains(kind) && taken.contains(letters[kind])) {
       newLetters = {
         ...letters,
-        kind: GameConstants.partyRuleLetters.firstWhere(
-          (l) => !taken.contains(l),
-        ),
+        kind: pool.firstWhere((l) => !taken.contains(l)),
       };
     }
     return copyWith(enabled: next, letters: newLetters);

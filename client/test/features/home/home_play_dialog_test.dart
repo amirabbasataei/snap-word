@@ -8,6 +8,7 @@ Future<void> _open(
   WidgetTester tester,
   ValueChanged<HomePlayMode?> onResult, {
   Brightness brightness = Brightness.light,
+  bool rooms = false,
 }) async {
   await tester.pumpWidget(
     zTestApp(
@@ -17,7 +18,9 @@ Future<void> _open(
               body: Center(
                 child: TextButton(
                   onPressed:
-                      () async => onResult(await showHomePlayDialog(context)),
+                      () async => onResult(
+                        await showHomePlayDialog(context, rooms: rooms),
+                      ),
                   child: const Text('open'),
                 ),
               ),
@@ -56,6 +59,30 @@ void main() {
       expect(find.text(HomePlayDialog.title), findsNothing);
     });
   }
+
+  testWidgets('with rooms off there is no group option', (tester) async {
+    await _open(tester, (_) {});
+    expect(find.text(HomePlayDialog.roomsTitle), findsNothing);
+    expect(find.text(HomePlayDialog.subtitle), findsOneWidget);
+  });
+
+  testWidgets('with rooms on, the third card picks them', (tester) async {
+    HomePlayMode? picked;
+    await _open(tester, (m) => picked = m, rooms: true);
+    expect(find.text(HomePlayDialog.roomsSubtitle), findsOneWidget);
+    await tester.tap(find.text(HomePlayDialog.roomsTitle));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(picked, HomePlayMode.rooms);
+  });
+
+  testWidgets('three cards fit a short phone', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await _open(tester, (_) {}, rooms: true);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('✕ closes with no choice', (tester) async {
     var called = false;

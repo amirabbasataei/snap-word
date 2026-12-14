@@ -32,8 +32,9 @@ class PartyOverView extends StatelessWidget {
   Widget build(BuildContext context) {
     final z = context.z;
     final mine = result.mine;
-    final happy = mine.place <= 2;
-    final rest = result.placings.where((p) => p.place > 3).toList();
+    // Place 0 is a player who left: out of the ranking, not above first.
+    final happy = mine.place == 1 || mine.place == 2;
+    final rest = result.placings.where((p) => !_onPodium(p)).toList();
     final short = MediaQuery.sizeOf(context).height < 700;
 
     return Scaffold(
@@ -130,6 +131,8 @@ class PartyOverView extends StatelessWidget {
   }
 }
 
+bool _onPodium(PartyPlacing p) => p.place >= 1 && p.place <= 3;
+
 class _WonPill extends StatelessWidget {
   final int coins;
 
@@ -166,7 +169,7 @@ class _Podium extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = result.placings.where((p) => p.place <= 3).toList();
+    final top = result.placings.where(_onPodium).toList();
     Widget cell(int index, {required int flex}) => Expanded(
       flex: flex,
       child:
@@ -336,7 +339,8 @@ class _Row extends StatelessWidget {
             SizedBox(
               width: 22,
               child: Text(
-                toPersianDigits(placing.place),
+                placing.place == 0 ? '–' : toPersianDigits(placing.place),
+                semanticsLabel: placing.place == 0 ? PartyCopy.leftGame : null,
                 style: partyText(16, FontWeight.w900, z.ink),
               ),
             ),

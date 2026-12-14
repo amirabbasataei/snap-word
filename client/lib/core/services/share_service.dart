@@ -5,6 +5,7 @@ import 'package:wordchain/core/services/analytics_service.dart';
 import 'package:wordchain/core/services/share_image_renderer.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
+import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/share/view/share_story_card.dart';
 
 class DailyChallengeResult {
@@ -141,6 +142,12 @@ class ShareService {
       _log.w('share image failed', error: e, stackTrace: st);
       return false;
     }
+  }
+
+  /// The join code of a private group room.
+  Future<void> shareRoomCode(String code) async {
+    trackEvent(AnalyticsEvent.share, {'kind': 'room'});
+    await Share.share(PartyCopy.shareRoom(code));
   }
 
   /// Invite text for social apps and SMS. The code is what the friend enters

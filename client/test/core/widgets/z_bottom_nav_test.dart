@@ -35,7 +35,7 @@ void main() {
   testWidgets('reports tab indices in tab order', (tester) async {
     final tapped = <int>[];
     await pump(tester, onTap: tapped.add);
-    for (final label in ['جدول', 'تورنمنت', 'دوستان', 'من', 'خانه']) {
+    for (final label in ['اتاق', 'تورنمنت', 'دوستان', 'من', 'خانه']) {
       await tester.tap(find.text(label));
     }
     expect(tapped, [1, 2, 3, 4, 0]);
@@ -62,9 +62,9 @@ void main() {
   testWidgets('selected tab is exposed to accessibility', (tester) async {
     await pump(tester, index: 1);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('جدول')),
+      tester.getSemantics(find.bySemanticsLabel('اتاق')),
       matchesSemantics(
-        label: 'جدول',
+        label: 'اتاق',
         isButton: true,
         isSelected: true,
         hasSelectedState: true,
@@ -90,7 +90,7 @@ void main() {
   testWidgets('tap targets are at least 44dp', (tester) async {
     await pump(tester);
     final nav = tester.getRect(find.byType(ZBottomNav));
-    for (final label in ['خانه', 'جدول', 'تورنمنت', 'دوستان', 'من']) {
+    for (final label in ['خانه', 'اتاق', 'تورنمنت', 'دوستان', 'من']) {
       // The tab's tappable box is the full-height cell around its label.
       final cell = tester.getRect(
         find

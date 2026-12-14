@@ -66,7 +66,7 @@ class AppUpdatePrompter with WidgetsBindingObserver {
 
   bool get _canInterrupt {
     final path = currentRoutePath(_router);
-    return path != '/splash' && path != '/game';
+    return path != '/splash' && !isGamePath(path);
   }
 
   /// A route change is announced while the navigator is still busy with it

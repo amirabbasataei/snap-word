@@ -1,0 +1,395 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wordchain/core/router/current_route.dart';
+import 'package:wordchain/core/utils/error_messages.dart';
+import 'package:wordchain/core/utils/tab_refresh.dart';
+import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
+import 'package:wordchain/features/party/view/party_game_screen.dart';
+import 'package:wordchain/features/party/view/party_invite_dialog.dart';
+import 'package:wordchain/features/party/view/party_list_screen.dart';
+import 'package:wordchain/features/party/view/party_over_screen.dart';
+import 'package:wordchain/features/party/view/party_waiting_screen.dart';
+import 'package:wordchain/features/party/view/widgets/party_copy.dart';
+import 'package:wordchain/features/party/view/widgets/party_room_card.dart';
+
+import '../../helpers/z_test_app.dart';
+import 'party_data_support.dart';
+import 'party_page_support.dart';
+
+void main() {
+  setUpAll(loadVazirmatn);
+
+  int listCalls(PartyPages p) =>
+      p.server.calls.where((c) => c == listRoute).length;
+
+  group('the rooms tab', () {
+    testWidgets('switched off: closed, with nothing to press', (tester) async {
+      final p = PartyPages();
+      p.server.routes[configRoute] = Reply.data(configJson(enabled: false));
+      await p.open(tester);
+
+      expect(find.text(PartyCopy.closed), findsOneWidget);
+      expect(find.text(PartyCopy.quickJoin), findsNothing);
+      expect(find.text(PartyCopy.create), findsNothing);
+      expect(find.text(PartyCopy.joinCode), findsNothing);
+      await p.close(tester);
+    });
+
+    testWidgets('a server without rooms is closed rooms, not an error', (
+      tester,
+    ) async {
+      final p = PartyPages();
+      p.server.routes.clear();
+      await p.open(tester);
+
+      expect(find.text(PartyCopy.closed), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await p.close(tester);
+    });
+
+    testWidgets('lists the rooms; reloads on its tab and rooms_changed', (
+      tester,
+    ) async {
+      final p = PartyPages();
+      await p.open(tester);
+      expect(find.byType(PartyRoomCard), findsOneWidget);
+      expect(find.text(PartyCopy.resume), findsNothing);
+      final first = listCalls(p);
+
+      p.bus.notify(MainTab.rooms);
+      await settle(tester);
+      expect(listCalls(p), first + 1);
+
+      p.bus.notify(MainTab.friends);
+      p.userSocket.says('rooms_changed');
+      await settle(tester);
+      expect(listCalls(p), first + 2);
+      await p.close(tester);
+    });
+
+    testWidgets('a player with a seat gets the way back to it', (tester) async {
+      final p = PartyPages();
+      p.server.routes[mineRoute] = Reply.data({'room': refJson('r9')});
+      await p.open(tester);
+
+      await tester.tap(find.text(PartyCopy.resume));
+      await settle(tester);
+      expect(currentRoutePath(p.router), '/rooms/r9');
+      await p.close(tester);
+    });
+
+    testWidgets('a guest is asked for a username before joining', (
+      tester,
+    ) async {
+      final p = PartyPages(auth: const AuthGuest());
+      await p.open(tester);
+
+      await tester.tap(find.text(PartyCopy.quickJoin));
+      await settle(tester);
+      expect(find.text('اسمت چیه؟'), findsOneWidget);
+      expect(p.server.calls, isNot(contains(quickJoinRoute)));
+      await p.close(tester);
+    });
+
+    testWidgets('quick join opens the room', (tester) async {
+      final p = PartyPages();
+      p.server.routes[quickJoinRoute] = Reply.data(refJson('r1'));
+      await p.open(tester);
+
+      await tester.tap(find.text(PartyCopy.quickJoin));
+      await settle(tester);
+      expect(currentRoutePath(p.router), '/rooms/r1');
+      await p.close(tester);
+    });
+
+    testWidgets('no open room: says so and offers to make one', (tester) async {
+      final p = PartyPages();
+      p.server.routes[quickJoinRoute] = Reply.error(404, 'no_open_room');
+      await p.open(tester);
+
+      await tester.tap(find.text(PartyCopy.quickJoin));
+      await settle(tester);
+      expect(find.text(errorMessageFor('no_open_room')), findsOneWidget);
+      expect(find.text(PartyCopy.submit), findsOneWidget); // the create sheet
+      await p.close(tester);
+    });
+
+    testWidgets('making a room opens it', (tester) async {
+      final p = PartyPages();
+      p.server.routes[createRoute] = Reply.data(refJson('r7'));
+      await p.open(tester);
+
+      await tester.tap(find.text(PartyCopy.create));
+      await settle(tester);
+      await tester.tap(find.text(PartyCopy.submit));
+      await settle(tester);
+      expect(p.server.calls, contains(createRoute));
+      expect(currentRoutePath(p.router), '/rooms/r7');
+      await p.close(tester);
+    });
+  });
+
+  group('the waiting room', () {
+    /// From the tab into room r1, as the host unless [hostId] says otherwise.
+    Future<PartyPages> waiting(
+      WidgetTester tester, {
+      String hostId = 'me',
+    }) async {
+      final p = PartyPages();
+      p.server.routes[quickJoinRoute] = Reply.data(refJson('r1'));
+      await p.open(tester);
+      await tester.tap(find.text(PartyCopy.quickJoin));
+      await settle(tester);
+      p.room.channel.open();
+      await p.says(tester, roomState(snapshotJson(hostId: hostId)));
+      return p;
+    }
+
+    testWidgets('shows the room, and the host starts it', (tester) async {
+      final p = await waiting(tester);
+      expect(find.byType(PartyWaitingView), findsOneWidget);
+      expect(find.text('K7PM2Q'), findsOneWidget);
+
+      await tester.tap(find.text(PartyCopy.start));
+      await settle(tester);
+      expect(p.room.channel.moves, [
+        {'type': 'start'},
+      ]);
+
+      await tester.tap(find.text(PartyCopy.shareCode));
+      expect(p.share.codes, ['K7PM2Q']);
+      await p.close(tester);
+    });
+
+    testWidgets('invites a friend, whatever their 1v1 invitation says', (
+      tester,
+    ) async {
+      final p = await waiting(tester);
+      p.server.routes['POST /api/v1/rooms/r1/invite'] = Reply.data({
+        'invited': ['f1'],
+      });
+      await tester.tap(find.text(PartyCopy.invite));
+      await settle(tester);
+      expect(find.byType(PartyInviteDialog), findsOneWidget);
+      // The friend row's own `invited` is about a 1v1 challenge.
+      expect(find.text('دعوت شد'), findsNothing);
+
+      await tester.tap(find.text('دعوت به بازی'));
+      await settle(tester);
+      expect(find.text('دعوت شد'), findsOneWidget);
+      expect(p.server.calls, contains('POST /api/v1/rooms/r1/invite'));
+      await p.close(tester);
+    });
+
+    testWidgets('✕ leaves the room and goes back', (tester) async {
+      final p = await waiting(tester);
+      final channel = p.room.channel;
+
+      await tester.tap(find.bySemanticsLabel(PartyCopy.leaveRoom));
+      await settle(tester);
+      expect(channel.moves, [
+        {'type': 'leave'},
+      ]);
+      expect(currentRoutePath(p.router), '/rooms');
+      await p.close(tester);
+    });
+
+    testWidgets('the system back leaves too', (tester) async {
+      final p = await waiting(tester);
+      final channel = p.room.channel;
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(channel.moves, [
+        {'type': 'leave'},
+      ]);
+      expect(currentRoutePath(p.router), '/rooms');
+      await p.close(tester);
+    });
+
+    testWidgets('a closed room says why and goes back', (tester) async {
+      final p = await waiting(tester);
+      await p.says(tester, {'type': 'room_closed', 'reason': 'wait_timeout'});
+
+      expect(find.text(PartyCopy.closedReason('wait_timeout')), findsOneWidget);
+      expect(currentRoutePath(p.router), '/rooms');
+      await p.close(tester);
+    });
+
+    testWidgets('opened on another device: says so, without reconnecting', (
+      tester,
+    ) async {
+      final p = await waiting(tester);
+      await p.says(tester, {'type': 'error', 'code': 'replaced'});
+
+      expect(find.text(errorMessageFor('replaced')), findsOneWidget);
+      expect(currentRoutePath(p.router), '/rooms');
+      await tester.pump(const Duration(seconds: 40));
+      expect(p.room.channels, hasLength(1));
+      await p.close(tester);
+    });
+
+    testWidgets('a fee that cannot be paid: the dialog, on the tab', (
+      tester,
+    ) async {
+      final p = await waiting(tester);
+      await p.says(tester, {'type': 'error', 'code': 'insufficient_coins'});
+
+      expect(currentRoutePath(p.router), '/rooms');
+      expect(find.text('سکهٔ کافی نداری'), findsOneWidget);
+      expect(find.textContaining('۲۰ سکه لازمه'), findsOneWidget);
+
+      // A link of the dialog opens its page, and that page stays.
+      await tester.tap(find.text('چالش روزانه'));
+      await settle(tester);
+      expect(currentRoutePath(p.router), '/daily');
+      expect(find.text('daily'), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('the game replaces it, on the same socket', (tester) async {
+      final p = await waiting(tester);
+      await p.says(tester, gameStart());
+
+      expect(currentRoutePath(p.router), '/party-game');
+      expect(isInGameRoute(p.router), isTrue);
+      expect(find.byType(PartyGameView), findsOneWidget);
+      expect(p.room.channels, hasLength(1));
+      await p.close(tester);
+    });
+  });
+
+  group('the game', () {
+    Future<PartyPages> playing(
+      WidgetTester tester, {
+      String mode = 'race',
+    }) async {
+      final p = PartyPages();
+      p.server.routes[mineRoute] = Reply.data({
+        'room': refJson('r1', status: 'active'),
+      });
+      await p.open(tester);
+      await tester.tap(find.text(PartyCopy.resume));
+      await settle(tester);
+      p.room.channel.open();
+      await p.says(tester, gameStart(mode: mode));
+      return p;
+    }
+
+    testWidgets('✕ asks first, saying the fee is lost', (tester) async {
+      final p = await playing(tester);
+      final channel = p.room.channel;
+
+      await tester.tap(find.bySemanticsLabel(PartyCopy.leaveRoom));
+      await settle(tester);
+      expect(find.byType(ZExitConfirm), findsOneWidget);
+      expect(find.textContaining('۲۰ سکهٔ ورودی'), findsOneWidget);
+
+      await tester.tap(find.text('برمی‌گردم'));
+      await settle(tester);
+      expect(find.byType(ZExitConfirm), findsNothing);
+      expect(channel.moves, isEmpty);
+
+      await tester.binding.handlePopRoute(); // the system back asks too
+      await settle(tester);
+      await tester.tap(find.text('خروج از بازی'));
+      await settle(tester);
+      expect(channel.moves, [
+        {'type': 'leave'},
+      ]);
+      expect(currentRoutePath(p.router), '/rooms');
+      await p.close(tester);
+    });
+
+    testWidgets('the question closes itself when the game ends', (
+      tester,
+    ) async {
+      final p = await playing(tester);
+      await tester.tap(find.bySemanticsLabel(PartyCopy.leaveRoom));
+      await settle(tester);
+
+      await p.says(
+        tester,
+        gameOver([('me', 1, 42), ('a', 2, 18), ('b', 3, 0)]),
+      );
+      expect(find.byType(ZExitConfirm), findsNothing);
+      expect(find.byType(PartyOverView), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('an eliminated player leaves without being asked', (
+      tester,
+    ) async {
+      final p = await playing(tester, mode: 'elimination');
+      final channel = p.room.channel;
+      await p.says(tester, playerOut('me', 'timeout'));
+      expect(find.text(PartyCopy.spectating), findsOneWidget);
+
+      await tester.tap(find.text(PartyCopy.leave));
+      await settle(tester);
+      expect(find.byType(ZExitConfirm), findsNothing);
+      expect(channel.moves, [
+        {'type': 'leave'},
+      ]);
+      await p.close(tester);
+    });
+
+    testWidgets('taken out for idling: says so and leaves the page', (
+      tester,
+    ) async {
+      final p = await playing(tester);
+      await p.says(tester, playerOut('me', 'afk'));
+
+      expect(find.text(PartyCopy.idleRemoved), findsOneWidget);
+      expect(currentRoutePath(p.router), '/rooms');
+      await p.close(tester);
+    });
+
+    testWidgets('a lost connection shows on the table', (tester) async {
+      final p = await playing(tester);
+      p.room.channel.serverCloses();
+      await settle(tester);
+      expect(find.text(PartyCopy.reconnecting), findsOneWidget);
+      expect(find.byType(PartyGameView), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('the result, «دوباره», and back to the waiting room', (
+      tester,
+    ) async {
+      final p = await playing(tester);
+      await p.says(
+        tester,
+        gameOver([('me', 1, 42), ('a', 2, 18), ('b', 3, 0)]),
+      );
+      expect(find.byType(PartyOverView), findsOneWidget);
+      expect(find.text(PartyCopy.resultTitle(1)), findsOneWidget);
+
+      await tester.tap(find.text(PartyCopy.again));
+      await settle(tester);
+      expect(p.room.channel.moves, [
+        {'type': 'rematch'},
+      ]);
+
+      await p.says(tester, roomState(snapshotJson(hostId: 'me')));
+      expect(currentRoutePath(p.router), '/rooms/r1');
+      expect(find.byType(PartyWaitingView), findsOneWidget);
+      expect(p.room.channels, hasLength(1));
+      await p.close(tester);
+    });
+
+    testWidgets('«خروج» on the result goes back to the tab', (tester) async {
+      final p = await playing(tester);
+      await p.says(
+        tester,
+        gameOver([('me', 2, 18), ('a', 1, 42), ('b', 3, 0)]),
+      );
+
+      await tester.tap(find.text(PartyCopy.leave));
+      await settle(tester);
+      expect(currentRoutePath(p.router), '/rooms');
+      expect(find.byType(PartyListView), findsOneWidget);
+      await p.close(tester);
+    });
+  });
+}

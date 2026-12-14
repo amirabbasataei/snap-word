@@ -19,8 +19,8 @@ import 'package:wordchain/features/home/view/widgets/home_level_dialog.dart';
 import 'package:wordchain/features/home/view/widgets/home_play_dialog.dart';
 import 'package:wordchain/features/home/view/widgets/home_view.dart';
 import 'package:wordchain/features/tournament/cubit/tournaments_cubit.dart';
-import 'package:wordchain/features/tournament/data/home_tournament.dart';
-import 'package:wordchain/features/tournament/data/tournament_routes.dart';
+import 'package:wordchain/features/party/data/party_repository.dart';
+import 'package:wordchain/features/party/party_routes.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
@@ -73,7 +73,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
+    // The Tournament tab's dot, and whether «بازی» offers a group room.
     getIt<TournamentsCubit>().load();
+    unawaited(_fetchRoomsConfig());
     final match = await getIt<MatchDao>().getActiveMatch();
     final stats = await getIt<StatsDao>().getStats();
     if (mounted) {
@@ -141,6 +143,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Public, so guests learn it too. An old server answers closed rooms; with
+  /// no answer at all the last one stands.
+  Future<void> _fetchRoomsConfig() async {
+    try {
+      await getIt<PartyRepository>().config();
+    } on PartyException {
+      // Best-effort.
+    }
+  }
+
   bool get _isAuthenticated => getIt<AuthCubit>().state is AuthAuthenticated;
 
   void _startSolo(BuildContext context) {
@@ -150,15 +162,22 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// «بازی»: alone, or against the AI (whose level is asked next).
+  /// «بازی»: alone, against the AI (whose level is asked next), or in a group
+  /// room (the tab; left out while rooms are off).
   Future<void> _onPlay(BuildContext context) async {
-    final mode = await showHomePlayDialog(context);
+    final mode = await showHomePlayDialog(
+      context,
+      rooms: getIt<PartyRepository>().lastConfig.enabled,
+    );
     if (mode == null || !context.mounted) return;
     switch (mode) {
       case HomePlayMode.solo:
         _startSolo(context);
       case HomePlayMode.ai:
         await _startVsAi(context);
+      case HomePlayMode.rooms:
+        context.go(PartyRoutes.list);
+        getIt<TabRefreshBus>().notify(MainTab.rooms);
     }
   }
 
@@ -175,17 +194,6 @@ class _HomeScreenState extends State<HomeScreen> {
   // then carries on to the page they tapped.
   Future<void> _startOnline(BuildContext context) =>
       _openRoute(context, '/lobby');
-
-  // The tournament pages are open to guests; they ask for a username themselves
-  // when the player takes a seat. With none on the calendar the button leads to
-  // the Tournament tab, where the past ones are.
-  void _openTournament(BuildContext context, HomeTournamentModule? module) {
-    if (module == null) {
-      context.go(TournamentRoutes.list);
-      return;
-    }
-    context.push(module.route);
-  }
 
   Future<void> _openRoute(BuildContext context, String route) async {
     if (!await ensureAccount(context, returnTo: route)) return;
@@ -234,57 +242,45 @@ class _HomeScreenState extends State<HomeScreen> {
             (context, messages) => BlocBuilder<RewardsCubit, RewardsState>(
               bloc: getIt<RewardsCubit>(),
               builder:
-                  (
-                    context,
-                    rewards,
-                  ) => BlocBuilder<TournamentsCubit, TournamentsState>(
-                    bloc: getIt<TournamentsCubit>(),
-                    builder: (context, tournaments) {
-                      final tournament = HomeTournamentModule.pick(
-                        tournaments.overview.active,
-                        DateTime.now(),
-                      );
-                      return HomeView(
-                        data: HomeViewData(
-                          coins: _coins,
-                          streak: _stats?.dailyStreak ?? 0,
-                          level: _level,
-                          xpInLevel: _xpInLevel,
-                          xpForNext: _xpForNext,
-                          unclaimedRewards: rewards.unclaimedCount,
-                          pendingMessages: messages.count,
-                          // Any type played today clears the ribbon's dot (the
-                          // classic attempt alone missed a player who only plays
-                          // «حرف دوم»/«حرف سوم»).
-                          dailyAttempted:
-                              (_daily?.hasAttempted ?? false) ||
-                              (_daily?.playedVariants.isNotEmpty ?? false),
-                          hasActiveMatch: _checked && _activeMatch != null,
-                          // PLACEHOLDER: no endpoint reports players online. The
-                          // design's «۳٬۴۰۱» is shown in debug builds only so the
-                          // layout can be checked; release shows a real subtitle.
-                          onlineCount: kDebugMode ? 3401 : null,
-                          tournament: tournament,
+                  (context, rewards) => HomeView(
+                    data: HomeViewData(
+                      coins: _coins,
+                      streak: _stats?.dailyStreak ?? 0,
+                      level: _level,
+                      xpInLevel: _xpInLevel,
+                      xpForNext: _xpForNext,
+                      unclaimedRewards: rewards.unclaimedCount,
+                      pendingMessages: messages.count,
+                      // Any type played today clears the ribbon's dot (the
+                      // classic attempt alone missed a player who only plays
+                      // «حرف دوم»/«حرف سوم»).
+                      dailyAttempted:
+                          (_daily?.hasAttempted ?? false) ||
+                          (_daily?.playedVariants.isNotEmpty ?? false),
+                      hasActiveMatch: _checked && _activeMatch != null,
+                      // PLACEHOLDER: no endpoint reports players online. The
+                      // design's «۳٬۴۰۱» is shown in debug builds only so the
+                      // layout can be checked; release shows a real subtitle.
+                      onlineCount: kDebugMode ? 3401 : null,
+                    ),
+                    // The board is open to guests; it asks for a username
+                    // itself.
+                    onBoard: () => context.push('/leaderboard'),
+                    onPlay: () => _onPlay(context),
+                    onOnline: () => _startOnline(context),
+                    onDaily: () => _openDaily(context),
+                    onChest: () => _openRoute(context, '/rewards'),
+                    onMessages: () => _openRoute(context, '/messages'),
+                    // Coin purchase lives in ZProfile's buy sheet.
+                    onCoins: () => context.go('/profile'),
+                    // The gear is the quick light/dark switch (same ThemeCubit
+                    // as ZProfile's حالت شب row).
+                    onSettings:
+                        () => getIt<ThemeCubit>().toggle(
+                          Theme.of(context).brightness,
                         ),
-                        onTournament:
-                            () => _openTournament(context, tournament),
-                        onPlay: () => _onPlay(context),
-                        onOnline: () => _startOnline(context),
-                        onDaily: () => _openDaily(context),
-                        onChest: () => _openRoute(context, '/rewards'),
-                        onMessages: () => _openRoute(context, '/messages'),
-                        // Coin purchase lives in ZProfile's buy sheet.
-                        onCoins: () => context.go('/profile'),
-                        // The gear is the quick light/dark switch (same ThemeCubit as
-                        // ZProfile's حالت شب row).
-                        onSettings:
-                            () => getIt<ThemeCubit>().toggle(
-                              Theme.of(context).brightness,
-                            ),
-                        onLevel: () => context.go('/profile'),
-                        onResume: () => _resume(context),
-                      );
-                    },
+                    onLevel: () => context.go('/profile'),
+                    onResume: () => _resume(context),
                   ),
             ),
       ),

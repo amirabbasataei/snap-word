@@ -102,6 +102,8 @@ void main() {
       expect(zExitPausesClock(ZExitMode.online), isFalse);
       // Ranked and prized: leaving the dialog open must not be free time.
       expect(zExitPausesClock(ZExitMode.daily), isFalse);
+      // A group room runs on the server.
+      expect(zExitPausesClock(ZExitMode.party), isFalse);
     });
   });
 
@@ -151,6 +153,19 @@ void main() {
         expect(text, isNot(contains('جایزه')), reason: '$m');
         expect(text, isNot(contains('تا فردا')), reason: '$m');
       }
+    });
+
+    test('group room: the entry fee is lost, when there was one', () {
+      final paid = copy(ZExitMode.party, fee: 50);
+      expect(paid.body, contains('۵۰ سکهٔ ورودی'));
+      expect(paid.body, contains('از دستت می‌ره'));
+      expect(paid.stakes.first, ('−۵۰ سکه', 'ورودی بازی'));
+      expect(paid.live, isTrue);
+      expect(paid.leave, 'خروج از بازی');
+
+      final free = copy(ZExitMode.party);
+      expect(free.body, isNot(contains('سکه')));
+      expect(free.stakes, [('بیرون', 'نتیجهٔ بازی')]);
     });
 
     test('daily: the attempt is posted with its score', () {
@@ -270,7 +285,7 @@ void main() {
 
   group('layout', () {
     for (final brightness in Brightness.values) {
-      for (final mode in ZExitMode.values) {
+      for (final mode in ZExitMode.values.where((m) => m != ZExitMode.party)) {
         for (final size in const [
           Size(320, 568),
           Size(360, 640),
@@ -286,6 +301,7 @@ void main() {
                 ZExitMode.ai => _active(opponent: 'ai_hard'),
                 ZExitMode.online => _active(opponent: 'multiplayer'),
                 ZExitMode.daily => _active(mode: 'daily', words: 120),
+                ZExitMode.party => throw StateError('no GameBloc state'),
               }, entryFee: 20);
               await tester.pumpWidget(
                 _host(bloc, brightness: brightness, reduceMotion: true),
@@ -311,6 +327,32 @@ void main() {
           );
         }
       }
+    }
+
+    for (final size in const [Size(320, 568), Size(393, 852)]) {
+      testWidgets('no overflow party ${size.width.toInt()}', (tester) async {
+        _size(tester, size.width, size.height);
+        await tester.pumpWidget(
+          zTestApp(
+            Scaffold(
+              body: Center(
+                child: ZExitConfirm(
+                  mode: ZExitMode.party,
+                  chainLength: 7,
+                  score: 0,
+                  entryFee: 100,
+                  onStay: () {},
+                  onLeave: () {},
+                ),
+              ),
+            ),
+            reduceMotion: true,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(tester.takeException(), isNull);
+        expect(find.text('خروج از بازی'), findsOneWidget);
+      });
     }
 
     testWidgets('large text scale still fits', (tester) async {

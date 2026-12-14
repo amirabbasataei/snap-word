@@ -11,4 +11,8 @@ String currentRoutePath(GoRouter router) {
   return Uri.parse(matches.last.matchedLocation).path;
 }
 
-bool isInGameRoute(GoRouter router) => currentRoutePath(router) == '/game';
+/// A live game: a 1v1/solo match or a group room's. Nothing may cover or
+/// interrupt it (pushes, update dialogs, analytics uploads, auto-joins).
+bool isGamePath(String path) => path == '/game' || path == '/party-game';
+
+bool isInGameRoute(GoRouter router) => isGamePath(currentRoutePath(router));

@@ -1,3 +1,4 @@
+import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/party/data/party_models.dart';
@@ -15,6 +16,50 @@ abstract final class PartyCopy {
   static const emptyList = 'الان اتاق بازی نیست. خودت یکی بساز!';
   static const closed = 'اتاق‌ها فعلاً بسته‌ست، به‌زودی باز می‌شه.';
   static const listFailed = 'اتاق‌ها لود نشد';
+  static const resume = 'برگرد به اتاقت';
+
+  // Leaving, losing the connection, a room closing.
+  static const leftGame = 'از بازی رفت';
+  static const reconnecting = 'داره دوباره وصل می‌شه…';
+  static const offline = 'اتصالت قطع شده';
+  static const retry = 'امتحان کن';
+  static const notConnected = 'الان وصل نیستی، یه لحظه صبر کن';
+  static const roomIsClosed = 'اتاق بسته شده';
+  static const idleRemoved = 'چند نوبت چیزی ننوشتی، از بازی بیرون رفتی';
+  static const removed = 'از بازی بیرون رفتی';
+  static const tauntTooSoon = 'کمی صبر کن، بعد دوباره طعنه بزن';
+  static const tauntedBy = 'طعنه از';
+
+  /// Why the room is gone (`room_closed`, or what cost the seat).
+  static String closedReason(String reason) => switch (reason) {
+    'wait_timeout' => 'کسی بازی رو شروع نکرد، اتاق بسته شد',
+    'game_started' => 'بازی بدون تو شروع شد',
+    'host_gone' => roomIsClosed,
+    'gone' => 'این اتاق دیگه نیست',
+    _ => errorMessageFor(reason, fallback: roomIsClosed),
+  };
+
+  /// Why the player's own word was turned down.
+  static String rejectedWord(String reason) => switch (reason) {
+    'not_in_dictionary' => 'تو لیست کلمه‌ها نیست',
+    'wrong_letter' => 'با حرف درست شروع نمی‌شه',
+    'already_used' => 'این کلمه قبلاً گفته شده',
+    'too_short' => 'خیلی کوتاهه',
+    'invalid_characters' => 'فقط حرف فارسی قبوله',
+    'too_short_rule' => 'این نوبت کلمهٔ بلندتر می‌خواد',
+    _ => 'این کلمه قبول نشد',
+  };
+
+  // Sharing and invitations.
+  static String shareRoom(String code) =>
+      'بیا توی اتاقم توی زنجیر. کد اتاق: $code';
+
+  /// The title of the server's invitation push (`service/party.go`).
+  static const invitePushTitle = 'دعوت به اتاق';
+  static String invitedYou(String name) => '$name دعوتت کرده به اتاق';
+  static String inviteDetail(PartyMode m, int fee) =>
+      '${mode(m)} · ${fee == 0 ? free : 'ورودی ${toPersianDigits(fee)} سکه'}';
+  static const inviteAccept = 'بیا تو';
 
   static String mode(PartyMode m) => switch (m) {
     PartyMode.race => 'شمارش معکوس',
@@ -33,14 +78,19 @@ abstract final class PartyCopy {
     PartyRuleKind.plus => 'جریمه',
   };
 
-  static String ruleHint(PartyRuleKind k, PartyMode mode) => switch (k) {
+  static String ruleHint(
+    PartyRuleKind k,
+    PartyMode mode, {
+    int plusPenalty = GameConstants.partyPlusPenalty,
+    int plusMinLetters = GameConstants.partyPlusMinLetters,
+  }) => switch (k) {
     PartyRuleKind.reverse => 'جهت بازی می‌چرخه',
     PartyRuleKind.skip => 'نفر بعدی رد می‌شه',
     PartyRuleKind.choose => 'خودت می‌گی نوبت کیه',
     PartyRuleKind.plus =>
       mode == PartyMode.race
-          ? '${toPersianDigits(GameConstants.partyTimeoutPenalty)} تا به عدد نفر بعدی اضافه می‌شه'
-          : 'کلمهٔ بعدی دست‌کم ${toPersianDigits(GameConstants.partyPlusMinLetters)} حرف',
+          ? '${toPersianDigits(plusPenalty)} تا به عدد نفر بعدی اضافه می‌شه'
+          : 'کلمهٔ بعدی دست‌کم ${toPersianDigits(plusMinLetters)} حرف',
   };
 
   static String seconds(int s) => '${toPersianDigits(s)} ثانیه';
@@ -128,8 +178,8 @@ abstract final class PartyCopy {
   static const floorField = 'کمترین وقت';
   static const rulesTitle = 'قانون‌های حرف';
   static const rulesHint = 'کلمه‌ای که به این حرف تموم شه، قانونش اجرا می‌شه.';
-  static String prizeHint =
-      'نفر اول ${toPersianDigits(GameConstants.partyFirstPrizePercent)}٪ جایزه رو می‌بره، نفر دوم بقیه‌ش رو.';
+  static String prizeHintFor(int firstPercent) =>
+      'نفر اول ${toPersianDigits(firstPercent)}٪ جایزه رو می‌بره، نفر دوم بقیه‌ش رو.';
   static const submit = 'بساز';
 
   // Result.

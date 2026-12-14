@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/router/app_router.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/party/party_routes.dart';
 
 import 'auth_fakes.dart';
 
@@ -105,6 +106,25 @@ void main() {
     for (final p in ['/home', '/daily', '/friends', '/profile']) {
       expect(go(p, _in), isNull, reason: p);
     }
+  });
+
+  group('group rooms', () {
+    const args = PartyGameArgs('r1');
+
+    test('the list is open to guests; a room and a game are not', () {
+      expect(go('/rooms', _guest), isNull);
+      expect(go('/rooms/r1', _guest), '/rooms');
+      expect(go('/party-game', _guest, extra: args), '/rooms');
+    });
+
+    test('a signed-in player opens both', () {
+      expect(go('/rooms/r1', _in), isNull);
+      expect(go('/party-game', _in, extra: args), isNull);
+    });
+
+    test('a game without its args (a restored route) goes to the list', () {
+      expect(go('/party-game', _in), '/rooms');
+    });
   });
 
   group('Daily variants', () {

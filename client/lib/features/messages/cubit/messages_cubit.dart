@@ -5,6 +5,7 @@ import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/messages/data/inbox_repository.dart';
+import 'package:wordchain/features/party/data/party_invites.dart';
 
 /// A push that arrived during a game and was held back so no banner covers
 /// the board; it waits on the messages screen until dismissed.
@@ -22,6 +23,10 @@ class MessagesState {
 
   /// Unread messages an admin sent from the panel.
   final List<InboxMessage> announcements;
+
+  /// Invitations to group rooms, newest last. Session-only: the server keeps
+  /// no list of them.
+  final List<PartyInvite> roomInvites;
   final bool loading;
 
   /// A list (even an empty one) has been received at least once, or there is
@@ -39,6 +44,7 @@ class MessagesState {
     this.challenges = const [],
     this.missed = const [],
     this.announcements = const [],
+    this.roomInvites = const [],
     this.loading = false,
     this.loaded = false,
     this.error,
@@ -48,7 +54,8 @@ class MessagesState {
       requests.length +
       challenges.length +
       missed.length +
-      announcements.length;
+      announcements.length +
+      roomInvites.length;
 
   /// Copy with some lists replaced. [loading] and [error] describe one
   /// refresh, so they are never carried over: a copy is idle and error-free
@@ -58,6 +65,7 @@ class MessagesState {
     List<PendingChallenge>? challenges,
     List<MissedPush>? missed,
     List<InboxMessage>? announcements,
+    List<PartyInvite>? roomInvites,
     bool? loading,
     bool? loaded,
     String? error,
@@ -66,6 +74,7 @@ class MessagesState {
     challenges: challenges ?? this.challenges,
     missed: missed ?? this.missed,
     announcements: announcements ?? this.announcements,
+    roomInvites: roomInvites ?? this.roomInvites,
     loading: loading ?? false,
     loaded: loaded ?? this.loaded,
     error: error,
@@ -156,6 +165,34 @@ class MessagesCubit extends Cubit<MessagesState> {
     );
     refresh();
   }
+
+  /// A `room_invite` from the user socket: one card per room.
+  void addRoomInvite(PartyInvite invite) {
+    if (_auth.state is! AuthAuthenticated) return;
+    emit(
+      state.copyWith(
+        roomInvites: [
+          for (final i in state.roomInvites)
+            if (i.roomId != invite.roomId) i,
+          invite,
+        ],
+      ),
+    );
+  }
+
+  void removeRoomInvite(String roomId) {
+    emit(
+      state.copyWith(
+        roomInvites: [
+          for (final i in state.roomInvites)
+            if (i.roomId != roomId) i,
+        ],
+      ),
+    );
+  }
+
+  /// The account changed: its invitations are not the next one's.
+  void clearRoomInvites() => emit(state.copyWith(roomInvites: const []));
 
   void dismissMissed(MissedPush push) {
     emit(

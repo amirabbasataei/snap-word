@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
+import 'package:wordchain/features/home/view/widgets/home_board_button.dart';
 import 'package:wordchain/features/home/view/widgets/home_hero.dart';
 import 'package:wordchain/features/home/view/widgets/home_tournament_button.dart';
 import 'package:wordchain/features/home/view/widgets/home_view.dart';
@@ -226,11 +227,8 @@ void main() {
     });
   });
   group('HomeHero', () {
-    Future<void> hero(
-      WidgetTester tester,
-      HomeTournamentModule? tournament,
-    ) async {
-      var taps = <String>[];
+    testWidgets('has the board button, not the tournament one', (tester) async {
+      var taps = 0;
       await tester.pumpWidget(
         zTestApp(
           Center(
@@ -241,28 +239,20 @@ void main() {
               dailyDot: false,
               onDaily: () {},
               onChest: () {},
-              tournament: tournament,
-              onTournament: () => taps.add('tournament'),
-              tournamentNow: () => now,
+              onBoard: () => taps++,
             ),
           ),
           reduceMotion: true,
         ),
       );
       await tester.pump();
-      // The button is always there; the AI lives behind «بازی» now.
-      expect(find.text('حریف هوشمند'), findsNothing);
-      expect(find.text('تورنمنت'), findsOneWidget);
-      await tester.tap(find.text('تورنمنت'));
-      expect(taps, ['tournament']);
-    }
+      expect(find.byType(HomeTournamentButton), findsNothing);
+      await tester.tap(find.text(HomeBoardButton.label));
+      expect(taps, 1);
+    });
+  });
 
-    testWidgets('without a tournament the button stays', (t) => hero(t, null));
-    testWidgets(
-      'with a tournament the button is the same',
-      (t) => hero(t, module(HomeTournamentMode.soon)),
-    );
-
+  group('the tournament button (no longer on Home)', () {
     testWidgets('the pill counts down by the second', (tester) async {
       var clock = now;
       await tester.pumpWidget(

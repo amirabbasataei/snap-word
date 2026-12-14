@@ -6,28 +6,36 @@ import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/z_coin.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
-import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/home/view/widgets/home_level_dialog.dart';
+import 'package:wordchain/features/party/data/party_config.dart';
 import 'package:wordchain/features/party/data/party_models.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/party/view/widgets/party_icons.dart';
 import 'package:wordchain/features/party/view/widgets/party_parts.dart';
 import 'package:wordchain/features/party/view/widgets/party_rule_chips.dart';
 
-/// Asks how the new room should be. Resolves to the settings, or null when the
-/// player closes it.
-Future<PartySettings?> showPartyCreateSheet(BuildContext context) =>
+/// Asks how the new room should be, inside the ranges of [config]. Resolves to
+/// the settings, or null when the player closes it.
+Future<PartySettings?> showPartyCreateSheet(
+  BuildContext context, {
+  PartyConfig? config,
+}) =>
     showZDialog<PartySettings>(
       context,
       builder:
           (dialogContext) => PartyCreateSheet(
+            config: config,
             onCreate: (s) => Navigator.of(dialogContext).pop(s),
             onClose: () => Navigator.of(dialogContext).pop(),
           ),
     );
 
 class PartyCreateSheet extends StatefulWidget {
-  final PartySettings initial;
+  /// The server's ranges; [PartyConfig.fallback] when not given.
+  final PartyConfig? config;
+
+  /// What the fields start at; the config's defaults when not given.
+  final PartySettings? initial;
   final ValueChanged<PartySettings> onCreate;
   final VoidCallback onClose;
 
@@ -36,7 +44,8 @@ class PartyCreateSheet extends StatefulWidget {
 
   const PartyCreateSheet({
     super.key,
-    this.initial = const PartySettings(),
+    this.config,
+    this.initial,
     required this.onCreate,
     required this.onClose,
     this.initialScrollOffset = 0,
@@ -47,7 +56,8 @@ class PartyCreateSheet extends StatefulWidget {
 }
 
 class _PartyCreateSheetState extends State<PartyCreateSheet> {
-  late PartySettings _s = widget.initial;
+  late final PartyConfig _config = widget.config ?? PartyConfig.fallback;
+  late PartySettings _s = widget.initial ?? _config.defaultSettings;
 
   /// The rule whose letter picker is open.
   PartyRuleKind? _picking;
@@ -125,6 +135,26 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
     );
   }
 
+  /// «−  value  +» for a ranged number.
+  Widget _ranged(
+    String name,
+    PartyRange range,
+    int value,
+    String text,
+    PartySettings Function(int) set,
+  ) => _Stepper(
+    name: name,
+    text: text,
+    onLess:
+        value > range.min
+            ? () => _set(set(range.fit(value - range.step)))
+            : null,
+    onMore:
+        value < range.max
+            ? () => _set(set(range.fit(value + range.step)))
+            : null,
+  );
+
   List<Widget> _fields(BuildContext context) {
     final z = context.z;
     return [
@@ -148,17 +178,12 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
       const SizedBox(height: 12),
       _Field(
         label: PartyCopy.seatsField,
-        child: _Stepper(
-          name: PartyCopy.seatsField,
-          text: '${toPersianDigits(_s.seats)} نفر',
-          onLess:
-              _s.seats > GameConstants.partyMinSeats
-                  ? () => _set(_s.copyWith(seats: _s.seats - 1))
-                  : null,
-          onMore:
-              _s.seats < GameConstants.partyMaxSeats
-                  ? () => _set(_s.copyWith(seats: _s.seats + 1))
-                  : null,
+        child: _ranged(
+          PartyCopy.seatsField,
+          _config.seats,
+          _s.seats,
+          '${toPersianDigits(_s.seats)} نفر',
+          (v) => _s.copyWith(seats: v),
         ),
       ),
       _Field(
@@ -173,7 +198,7 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
       _Field(
         label: PartyCopy.feeField,
         child: _Choices<int>(
-          values: GameConstants.partyFeeOptions,
+          values: _config.feeOptions,
           selected: _s.fee,
           label: (v) => v == 0 ? PartyCopy.free : toPersianDigits(v),
           icon: (v) => v == 0 ? null : const ZCoin(size: 13),
@@ -184,63 +209,40 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Text(
-            PartyCopy.prizeHint,
+            PartyCopy.prizeHintFor(_config.firstPrizePercent),
             style: partyText(11.5, FontWeight.w700, z.ink60, height: 1.6),
           ),
         ),
       if (_s.mode == PartyMode.race)
         _Field(
           label: PartyCopy.targetField,
-          child: _Stepper(
-            name: PartyCopy.targetField,
-            text: toPersianDigits(_s.target),
-            onLess:
-                _s.target > GameConstants.partyTargetMin
-                    ? () => _set(
-                      _s.copyWith(
-                        target: _s.target - GameConstants.partyTargetStep,
-                      ),
-                    )
-                    : null,
-            onMore:
-                _s.target < GameConstants.partyTargetMax
-                    ? () => _set(
-                      _s.copyWith(
-                        target: _s.target + GameConstants.partyTargetStep,
-                      ),
-                    )
-                    : null,
+          child: _ranged(
+            PartyCopy.targetField,
+            _config.target,
+            _s.target,
+            toPersianDigits(_s.target),
+            (v) => _s.copyWith(target: v),
           ),
         ),
       _Field(
         label: PartyCopy.turnField,
-        child: _Stepper(
-          name: PartyCopy.turnField,
-          text: PartyCopy.seconds(_s.turnSeconds),
-          onLess:
-              _s.turnSeconds > GameConstants.partyTurnSecMin
-                  ? () => _set(_s.copyWith(turnSeconds: _s.turnSeconds - 1))
-                  : null,
-          onMore:
-              _s.turnSeconds < GameConstants.partyTurnSecMax
-                  ? () => _set(_s.copyWith(turnSeconds: _s.turnSeconds + 1))
-                  : null,
+        child: _ranged(
+          PartyCopy.turnField,
+          _config.turnSeconds,
+          _s.turnSeconds,
+          PartyCopy.seconds(_s.turnSeconds),
+          (v) => _s.copyWith(turnSeconds: v),
         ),
       ),
       _Field(label: PartyCopy.dropField, child: _dropStepper()),
       _Field(
         label: PartyCopy.floorField,
-        child: _Stepper(
-          name: PartyCopy.floorField,
-          text: PartyCopy.seconds(_s.floorSeconds),
-          onLess:
-              _s.floorSeconds > GameConstants.partyFloorSecMin
-                  ? () => _set(_s.copyWith(floorSeconds: _s.floorSeconds - 1))
-                  : null,
-          onMore:
-              _s.floorSeconds < GameConstants.partyFloorSecMax
-                  ? () => _set(_s.copyWith(floorSeconds: _s.floorSeconds + 1))
-                  : null,
+        child: _ranged(
+          PartyCopy.floorField,
+          _config.floorSeconds,
+          _s.floorSeconds,
+          PartyCopy.seconds(_s.floorSeconds),
+          (v) => _s.copyWith(floorSeconds: v),
         ),
       ),
       const SizedBox(height: 8),
@@ -255,7 +257,7 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
   }
 
   Widget _dropStepper() {
-    const options = GameConstants.partyDropOptions;
+    final options = [for (final ms in _config.dropMsOptions) ms / 1000];
     final i = options.indexOf(_s.dropSeconds);
     return _Stepper(
       name: PartyCopy.dropField,
@@ -324,7 +326,12 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
                         ],
                       ),
                       Text(
-                        PartyCopy.ruleHint(kind, _s.mode),
+                        PartyCopy.ruleHint(
+                          kind,
+                          _s.mode,
+                          plusPenalty: _config.plusPenalty,
+                          plusMinLetters: _config.plusMinLetters,
+                        ),
                         style: partyText(
                           11,
                           FontWeight.w700,
@@ -339,7 +346,8 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
                 _Toggle(
                   label: PartyCopy.rule(kind),
                   value: on,
-                  onTap: () => _set(_s.toggle(kind)),
+                  onTap:
+                      () => _set(_s.toggle(kind, pool: _config.ruleLetters)),
                 ),
               ],
             ),
@@ -350,7 +358,7 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final l in GameConstants.partyRuleLetters) ...[
+                    for (final l in _config.ruleLetters) ...[
                       Semantics(
                         button: true,
                         selected: l == letter,

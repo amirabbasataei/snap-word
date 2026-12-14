@@ -18,6 +18,10 @@ import 'package:wordchain/features/friends/view/z_friends_screen.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/messages/view/messages_screen.dart';
 import 'package:wordchain/features/party/debug/party_debug_screen.dart';
+import 'package:wordchain/features/party/party_routes.dart';
+import 'package:wordchain/features/party/view/party_game_page.dart';
+import 'package:wordchain/features/party/view/party_tab_page.dart';
+import 'package:wordchain/features/party/view/party_waiting_page.dart';
 import 'package:wordchain/features/rewards/view/rewards_screen.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/game_screen.dart';
@@ -106,6 +110,16 @@ String? authRedirect({
     return '/home';
   }
 
+  // A group room and its game need an account too; the list is open to guests.
+  final inRoom =
+      uri.path.startsWith('${PartyRoutes.list}/') ||
+      uri.path == PartyRoutes.game;
+  if (inRoom && authState is! AuthAuthenticated) return PartyRoutes.list;
+  // The game page cannot be rebuilt without its args either.
+  if (uri.path == PartyRoutes.game && extra is! PartyGameArgs) {
+    return PartyRoutes.list;
+  }
+
   return null;
 }
 
@@ -114,10 +128,10 @@ String? authRedirect({
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 /// Called from main() after DI + AuthCubit.init() are complete.
-GoRouter buildAppRouter() {
+GoRouter buildAppRouter({String initialLocation = '/splash'}) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
-    initialLocation: '/splash',
+    initialLocation: initialLocation,
     refreshListenable: _AuthStateNotifier(getIt<AuthCubit>()),
     redirect:
         (context, state) => authRedirect(
@@ -144,8 +158,8 @@ GoRouter buildAppRouter() {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/leaderboard',
-                builder: (context, state) => const ZBoardScreen(),
+                path: PartyRoutes.list,
+                builder: (context, state) => const PartyTabPage(),
               ),
             ],
           ),
@@ -182,6 +196,25 @@ GoRouter buildAppRouter() {
           path: '/debug/party',
           builder: (context, state) => const PartyDebugScreen(),
         ),
+      // «جدول»: pushed from Home, and where an old `/leaderboard` push or deep
+      // link still lands.
+      GoRoute(
+        path: '/leaderboard',
+        builder: (context, state) => const ZBoardScreen(),
+      ),
+      GoRoute(
+        path: PartyRoutes.waitingPattern,
+        builder:
+            (context, state) =>
+                PartyWaitingPage(roomId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: PartyRoutes.game,
+        builder: (context, state) {
+          final args = state.extra as PartyGameArgs;
+          return PartyGamePage(roomId: args.roomId);
+        },
+      ),
       GoRoute(
         path: '/daily/board',
         builder:

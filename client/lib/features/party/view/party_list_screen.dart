@@ -8,20 +8,16 @@ import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/core/widgets/z_ribbon_title.dart';
 import 'package:wordchain/core/widgets/z_state_card.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
+import 'package:wordchain/features/party/cubit/party_list_cubit.dart'
+    show PartyListStatus;
 import 'package:wordchain/features/party/data/party_models.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/party/view/widgets/party_icons.dart';
 import 'package:wordchain/features/party/view/widgets/party_parts.dart';
 import 'package:wordchain/features/party/view/widgets/party_room_card.dart';
 
-enum PartyListStatus {
-  loading,
-  loaded,
-  failed,
-
-  /// Rooms are switched off, or the server is too old to have them.
-  closed,
-}
+export 'package:wordchain/features/party/cubit/party_list_cubit.dart'
+    show PartyListStatus;
 
 /// The «اتاق» tab, driven only by its arguments. A loaded list with no rooms
 /// is the empty state.
@@ -35,6 +31,9 @@ class PartyListView extends StatelessWidget {
   final ValueChanged<String> onJoin;
   final VoidCallback onRetry;
 
+  /// Set while the player still has a seat somewhere: the way back to it.
+  final VoidCallback? onResume;
+
   const PartyListView({
     super.key,
     required this.status,
@@ -45,6 +44,7 @@ class PartyListView extends StatelessWidget {
     required this.onJoinCode,
     required this.onJoin,
     required this.onRetry,
+    this.onResume,
   });
 
   @override
@@ -90,6 +90,23 @@ class PartyListView extends StatelessWidget {
     onTap: onJoinCode,
   );
 
+  Widget _resumeButton(BuildContext context) {
+    final z = context.z;
+    return PartyButton(
+      label: PartyCopy.resume,
+      accent: (fill: z.amber, deep: z.amberDeep, on: z.onAmber),
+      onTap: onResume,
+    );
+  }
+
+  /// Under a state card, when there is a room to go back to.
+  List<Widget> _resumeBelow(BuildContext context) => [
+    if (onResume != null) ...[
+      const SizedBox(height: 14),
+      _resumeButton(context),
+    ],
+  ];
+
   Widget _body(BuildContext context) {
     final z = context.z;
     switch (status) {
@@ -103,15 +120,18 @@ class PartyListView extends StatelessWidget {
               onRetry: onRetry,
             ),
           ),
+          ..._resumeBelow(context),
         ]);
       case PartyListStatus.closed:
-        return _notice(const [
-          ZStateCard(
+        // A game that is already running finishes, rooms off or not.
+        return _notice([
+          const ZStateCard(
             child: ZEmptyState(
               title: PartyCopy.closed,
               mood: ZMascotMood.thinking,
             ),
           ),
+          ..._resumeBelow(context),
         ]);
       case PartyListStatus.loaded:
         if (rooms.isEmpty) {
@@ -126,6 +146,7 @@ class PartyListView extends StatelessWidget {
             const SizedBox(height: 14),
             // Private rooms are never listed, so the code stays reachable.
             _codeButton(),
+            ..._resumeBelow(context),
           ]);
         }
         return Column(
@@ -135,6 +156,10 @@ class PartyListView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (onResume != null) ...[
+                    _resumeButton(context),
+                    const SizedBox(height: 10),
+                  ],
                   PartyButton(
                     label: PartyCopy.quickJoin,
                     icon: (c) => PartyIcons.bolt(c),

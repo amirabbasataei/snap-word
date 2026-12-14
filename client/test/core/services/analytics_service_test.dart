@@ -266,6 +266,31 @@ void main() {
     );
   });
 
+  test('nothing is uploaded on a timer over a live game', () async {
+    for (final (screen, uploads) in [
+      ('/game', false),
+      ('/party-game', false),
+      ('/rooms', true),
+    ]) {
+      final timed = AnalyticsService(
+        store: _MemoryStore(),
+        dio: Dio()..httpClientAdapter = adapter,
+        prefs: prefs,
+        platform: 'android',
+        appVersion: '9.9.9',
+        flushInterval: const Duration(milliseconds: 20),
+      );
+      await timed.start();
+      await pumpEventQueue();
+      timed.screen(screen);
+      adapter.bodies.clear();
+      await timed.track(AnalyticsEvent.roomStart);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(adapter.bodies.isNotEmpty, uploads, reason: screen);
+      timed.dispose();
+    }
+  });
+
   test('screenNameForPath ignores the splash intro', () {
     expect(screenNameForPath('/splash'), isNull);
     expect(screenNameForPath('/home'), '/home');

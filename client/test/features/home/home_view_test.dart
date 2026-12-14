@@ -32,7 +32,7 @@ Widget _home({
             child: HomeView(
               data: data,
               onPlay: onPlay ?? noop,
-              onTournament: noop,
+              onBoard: noop,
               onOnline: noop,
               onDaily: noop,
               onChest: noop,

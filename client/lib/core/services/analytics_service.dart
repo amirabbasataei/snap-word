@@ -113,9 +113,6 @@ class AnalyticsService with WidgetsBindingObserver {
   static const batchSize = 100;
   static const _maxBatchesPerFlush = 5;
 
-  /// The screen name during which periodic flushing pauses (the live game).
-  static const gameScreen = '/game';
-
   final AnalyticsEventStore _store;
   final Dio _dio;
   final SharedPreferences _prefs;
@@ -269,7 +266,7 @@ class AnalyticsService with WidgetsBindingObserver {
     _timer?.cancel();
     _timer = Timer.periodic(_flushInterval, (_) {
       // The backend is never called mid-game; the end of the game flushes.
-      if (_screen == gameScreen) return;
+      if (isGamePath(_screen ?? '')) return;
       unawaited(flush());
     });
   }
@@ -353,10 +350,14 @@ class RouterScreenTracker {
 }
 
 /// The screen name recorded for a route path; null for the splash intro. A
-/// tournament's id is left out, so its pages count as one screen each.
+/// tournament's or a room's id is left out, so its pages count as one screen
+/// each.
 String? screenNameForPath(String path) {
   if (path.isEmpty || path == '/splash') return null;
-  return path.replaceFirst(_tournamentId, '/tournaments/detail');
+  return path
+      .replaceFirst(_tournamentId, '/tournaments/detail')
+      .replaceFirst(_roomId, '/rooms/detail');
 }
 
 final _tournamentId = RegExp(r'^/tournaments/[^/]+(?=/|$)');
+final _roomId = RegExp(r'^/rooms/[^/]+(?=/|$)');

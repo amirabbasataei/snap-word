@@ -18,11 +18,15 @@ class PartyChoosePicker extends StatelessWidget {
   /// A short table: a smaller ring and prompt.
   final bool tight;
 
+  /// The whole window, from the server's config.
+  final int totalSeconds;
+
   const PartyChoosePicker({
     super.key,
     required this.secondsLeft,
     this.chooserName,
     this.tight = false,
+    this.totalSeconds = GameConstants.partyChooseSec,
   });
 
   @override
@@ -42,10 +46,7 @@ class PartyChoosePicker extends StatelessWidget {
           children: [
             ZCountdownRing(
               size: tight ? 56 : 72,
-              progress: (secondsLeft / GameConstants.partyChooseSec).clamp(
-                0.0,
-                1.0,
-              ),
+              progress: (secondsLeft / totalSeconds).clamp(0.0, 1.0),
               arc: mine ? z.teal : z.indigo,
               child: Text(
                 toPersianDigits(secondsLeft),

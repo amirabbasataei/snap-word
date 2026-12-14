@@ -1,6 +1,8 @@
 import 'package:wordchain/core/utils/avatar_initial.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
+import 'package:wordchain/features/party/data/party_invites.dart';
+import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 
 /// How one invitation reads on its card: the title and line of text, the glyph
 /// on the coloured disc (the sender's initial, as the canvas draws it) and the
@@ -44,6 +46,22 @@ MessageFace requestFace(PendingRequest r) {
     declineLabel: 'رد',
     acceptSemantics: 'پذیرفتن درخواست دوستی $name',
     declineSemantics: 'رد درخواست دوستی $name',
+  );
+}
+
+MessageFace roomInviteFace(PartyInvite i) {
+  final name = _isolate(i.hostName);
+  return MessageFace(
+    title: PartyCopy.invitePushTitle,
+    body:
+        '${PartyCopy.invitedYou(name)}. '
+        '${PartyCopy.inviteDetail(i.mode, i.fee)}',
+    glyph: nameInitial(i.hostName),
+    accent: ZDialogAccent.amber,
+    acceptLabel: PartyCopy.inviteAccept,
+    declineLabel: 'رد',
+    acceptSemantics: 'رفتن به اتاق $name',
+    declineSemantics: 'رد دعوت $name به اتاق',
   );
 }
 

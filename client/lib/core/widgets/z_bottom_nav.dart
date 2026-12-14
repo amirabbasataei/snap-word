@@ -9,7 +9,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/app_typography.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 
-enum _Glyph { home, board, rooms, tournament, friends, me }
+enum _Glyph { home, rooms, tournament, friends, me }
 
 class _ZBottomNavItem {
   final _Glyph glyph;
@@ -21,8 +21,9 @@ class _ZBottomNavItem {
 /// The bottom dock — canvas turn 7, component `ZNav`: a floating rounded
 /// panel (3px outline, solid depth edge) holding five tabs with filled,
 /// colourful glyphs. The selected tab is a raised chunky tile in its own
-/// accent (home indigo · board amber · tournament indigo · friends coral ·
-/// me teal).
+/// accent (home indigo · rooms amber · tournament indigo · friends coral ·
+/// me teal). «اتاق» took the board's slot (Phase 31); the board is a pushed
+/// page now.
 ///
 /// Tab indices match `MainTab` (`core/utils/tab_refresh.dart`); in RTL the
 /// first item (home) sits at the right.
@@ -42,18 +43,14 @@ class ZBottomNav extends StatelessWidget {
   /// is not selected.
   final bool tournamentBadge;
 
-  /// The second tab is «اتاق» (rooms) instead of «جدول». Off in the app until
-  /// the rooms tab is wired (ROOMS_PLAN.md P4).
-  final bool roomsTab;
-
-  static const roomsItem = 1;
+  static const roomsIndex = 1;
   static const tournamentIndex = 2;
   static const friendsIndex = 3;
   static const profileIndex = 4;
 
   static const _items = [
     _ZBottomNavItem(glyph: _Glyph.home, label: 'خانه'),
-    _ZBottomNavItem(glyph: _Glyph.board, label: 'جدول'),
+    _ZBottomNavItem(glyph: _Glyph.rooms, label: 'اتاق'),
     _ZBottomNavItem(glyph: _Glyph.tournament, label: 'تورنمنت'),
     _ZBottomNavItem(glyph: _Glyph.friends, label: 'دوستان'),
     _ZBottomNavItem(glyph: _Glyph.me, label: 'من'),
@@ -66,10 +63,7 @@ class ZBottomNav extends StatelessWidget {
     this.friendsBadge = 0,
     this.profileBadge = false,
     this.tournamentBadge = false,
-    this.roomsTab = false,
   });
-
-  static const _rooms = _ZBottomNavItem(glyph: _Glyph.rooms, label: 'اتاق');
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +123,7 @@ class ZBottomNav extends StatelessWidget {
                 for (var i = 0; i < _items.length; i++)
                   Expanded(
                     child: _DockTab(
-                      item: roomsTab && i == roomsItem ? _rooms : _items[i],
+                      item: _items[i],
                       selected: i == currentIndex,
                       badge: i == friendsIndex ? friendsBadge : 0,
                       dot:
@@ -184,8 +178,7 @@ class _DockTabState extends State<_DockTab> {
 
     final (accent, accentDeep, onAccent) = switch (item.glyph) {
       _Glyph.home => (z.indigo, z.indigoDeep, z.onIndigo),
-      // «اتاق» takes the board's slot and accent.
-      _Glyph.board || _Glyph.rooms => (z.amber, z.amberDeep, z.onAmber),
+      _Glyph.rooms => (z.amber, z.amberDeep, z.onAmber),
       _Glyph.tournament => (z.indigo, z.indigoDeep, z.onIndigo),
       _Glyph.friends => (z.coral, z.coralDeep, z.onCoral),
       _Glyph.me => (z.teal, z.tealDeep, z.onTeal),
@@ -473,8 +466,6 @@ class _GlyphView extends StatelessWidget {
   static const _shapes = {
     _Glyph.home:
         '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
-    _Glyph.board:
-        '<path d="M8.5 7h7v14h-7z"/><path d="M2 12.5h6.5V21H2z"/><path d="M15.5 10.5H22V21h-6.5z"/>',
     // A door: «اتاق».
     _Glyph.rooms:
         '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21z"/><circle cx="15" cy="12.5" r="1.2"/><path d="M2.5 21h19"/>',

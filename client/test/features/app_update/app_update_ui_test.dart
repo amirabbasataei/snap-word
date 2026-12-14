@@ -109,7 +109,7 @@ void main() {
         navigatorKey: navKey,
         initialLocation: '/splash',
         routes: [
-          for (final p in ['/splash', '/home', '/game'])
+          for (final p in ['/splash', '/home', '/game', '/party-game'])
             GoRoute(
               path: p,
               builder: (_, _) => Scaffold(body: Text('page $p')),
@@ -179,6 +179,26 @@ void main() {
         expect(find.text('نسخهٔ ۱.۰.۵'), findsOneWidget);
       },
     );
+
+    testWidgets('mandatory: held back over a group room game too', (
+      tester,
+    ) async {
+      repo.answer = const VersionCheck(
+        updateAvailable: true,
+        mandatory: true,
+        latest: _latest,
+      );
+      await boot(tester);
+      router.go('/home');
+      await tester.pump();
+      router.push('/party-game');
+      await tester.pumpAndSettle();
+      expect(find.text('باید آپدیت کنی!'), findsNothing);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('باید آپدیت کنی!'), findsOneWidget);
+    });
 
     testWidgets(
       'mandatory dialog cannot be dismissed; its button opens the store',

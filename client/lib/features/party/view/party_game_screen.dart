@@ -4,6 +4,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/chunky_pressable.dart';
 import 'package:wordchain/core/widgets/motion.dart';
+import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_scaffold.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_shared.dart';
@@ -34,6 +35,9 @@ class PartyGameView extends StatefulWidget {
   final ValueChanged<String> onChoose;
   final VoidCallback onTaunt;
 
+  /// How long a «انتخاب» pick lasts.
+  final int chooseSeconds;
+
   const PartyGameView({
     super.key,
     required this.state,
@@ -42,6 +46,7 @@ class PartyGameView extends StatefulWidget {
     required this.onChoose,
     required this.onTaunt,
     this.initialDraft = '',
+    this.chooseSeconds = GameConstants.partyChooseSec,
   });
 
   @override
@@ -145,6 +150,7 @@ class _PartyGameViewState extends State<PartyGameView> {
                   ? PartyChoosePicker(
                     secondsLeft: state.chooseSecondsLeft!,
                     tight: tight,
+                    totalSeconds: widget.chooseSeconds,
                     chooserName:
                         state.isMyTurn
                             ? null

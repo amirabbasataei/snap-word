@@ -48,15 +48,16 @@ class FriendModel {
     this.invited = false,
   });
 
-  FriendModel copyWith({bool? online, bool? playing}) => FriendModel(
-    userId: userId,
-    username: username,
-    weeklyScore: weeklyScore,
-    avatarId: avatarId,
-    online: online ?? this.online,
-    playing: playing ?? this.playing,
-    invited: invited,
-  );
+  FriendModel copyWith({bool? online, bool? playing, bool? invited}) =>
+      FriendModel(
+        userId: userId,
+        username: username,
+        weeklyScore: weeklyScore,
+        avatarId: avatarId,
+        online: online ?? this.online,
+        playing: playing ?? this.playing,
+        invited: invited ?? this.invited,
+      );
 
   factory FriendModel.fromJson(
     Map<String, dynamic> json, {

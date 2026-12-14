@@ -21,6 +21,9 @@ import 'package:wordchain/features/messages/view/widgets/message_format.dart';
 import 'package:wordchain/features/messages/view/widgets/message_tile.dart';
 import 'package:wordchain/features/messages/view/widgets/missed_push_tile.dart';
 import 'package:wordchain/features/messages/view/widgets/messages_header.dart';
+import 'package:wordchain/features/party/data/party_invites.dart';
+import 'package:wordchain/features/party/data/party_repository.dart';
+import 'package:wordchain/features/party/party_session.dart';
 
 /// «اعلان‌ها» — the actionable invitations (canvas `ZNotifs`, frame 12a):
 /// pending friend requests and friend challenges, one card each, answered in
@@ -42,8 +45,8 @@ class MessagesScreen extends StatefulWidget {
 }
 
 class _MessagesScreenState extends State<MessagesScreen> {
-  /// Invitations with an answer in flight (`r:<requesterId>` / `c:<id>`), so a
-  /// second tap is ignored.
+  /// Invitations with an answer in flight (`r:<requesterId>` / `c:<id>` /
+  /// `p:<roomId>`), so a second tap is ignored.
   final _busy = <String>{};
 
   @override
@@ -83,6 +86,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
         await getIt<MessagesCubit>().respondToRequest(r.requesterId, accept);
       } on FriendsException catch (e) {
         ZToast.showOn(overlay, errorMessageFor(e.code), kind: ZToastKind.error);
+      }
+    });
+  }
+
+  Future<void> _respondRoomInvite(PartyInvite invite, bool accept) {
+    final messages = getIt<MessagesCubit>();
+    if (!accept) {
+      messages.removeRoomInvite(invite.roomId);
+      return Future.value();
+    }
+    return _answer('p:${invite.roomId}', () async {
+      if (await acceptPartyInvite(context, invite, getIt<PartyRepository>())) {
+        messages.removeRoomInvite(invite.roomId);
       }
     });
   }
@@ -204,6 +220,21 @@ class _MessagesScreenState extends State<MessagesScreen> {
               child: MissedPushTile(
                 push: m,
                 onDismiss: () => getIt<MessagesCubit>().dismissMissed(m),
+              ),
+            ),
+          ),
+        for (final p in state.roomInvites)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+            child: ZOverEnter(
+              key: ValueKey('p:${p.roomId}'),
+              kind: ZOverEnterKind.up,
+              delayMs: delay(),
+              child: MessageTile(
+                face: roomInviteFace(p),
+                busy: _busy.contains('p:${p.roomId}'),
+                onAccept: () => _respondRoomInvite(p, true),
+                onDecline: () => _respondRoomInvite(p, false),
               ),
             ),
           ),
