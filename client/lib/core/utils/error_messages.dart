@@ -231,3 +231,7 @@ const loadInventoryFailedMessage = 'آیتم‌ها لود نشدن';
 const resumeMatchNotFoundMessage = 'بازی برای ادامه پیدا نشد';
 const gameStartFailedMessage = 'بازی شروع نشد';
 const joinQueueFailedMessage = 'وارد صف نشد';
+const loadRoomsFailedMessage = 'اتاق‌ها لود نشدن';
+const createRoomFailedMessage = 'اتاق ساخته نشد';
+const joinRoomFailedMessage = 'وارد اتاق نشدی';
+const inviteRoomFailedMessage = 'دعوت فرستاده نشد';

@@ -135,8 +135,8 @@ abstract final class GameConstants {
   static const Duration roomFoundHold = Duration(milliseconds: 1200);
 
   // Group rooms «اتاق» (Phase 31): ranges and defaults of ROOMS_PLAN.md § 1,
-  // to mirror `config.Party*`. The server will return them from
-  // `GET /rooms/config`; these are the client's copy.
+  // mirroring `config.Party*`. `GET /rooms/config` is the authority; these are
+  // only the fallback when it gives no answer.
   static const int partyMinSeats = 3;
   static const int partyMaxSeats = 6;
   static const int partyDefaultSeats = 4;
@@ -160,6 +160,16 @@ abstract final class GameConstants {
   static const int partyChooseSec = 5;
   static const int partyPlusMinLetters = 5;
   static const int partyFirstPrizePercent = 70;
+  static const int partyPlusPenalty = 5;
+
+  /// The server holds a disconnected player's seat this long.
+  static const int partyReconnectSec = 30;
+
+  // The room socket's own pacing (client only).
+  static const int partyReconnectMaxBackoffSec = 8;
+  static const int partyConnectTimeoutSec = 8;
+  static const int partyPingSec = 5;
+  static const int partyMaxUnansweredPings = 2;
 
   /// A private room's code: the referral codes' alphabet, without 0/O/1/I.
   static const int partyCodeLength = 6;

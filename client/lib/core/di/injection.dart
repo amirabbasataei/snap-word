@@ -36,6 +36,8 @@ import 'package:wordchain/features/lobby/data/lobby_repository.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
 import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
 import 'package:wordchain/features/app_update/data/app_version_repository.dart';
+import 'package:wordchain/features/party/data/party_repository.dart';
+import 'package:wordchain/features/party/data/party_socket.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/words/data/word_suggestions_repository.dart';
 
@@ -126,24 +128,42 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
       prefs: getIt<SharedPreferences>(),
     ),
   );
+  // A socket handshake cannot carry the Dio interceptor's refresh, so renew
+  // an expired (or nearly expired) access token before connecting.
+  Future<String?> socketToken() async {
+    var token = prefs.getString('jwt_access_token');
+    final left = token == null ? null : jwtSecondsLeft(token);
+    if (token != null && (left == null || left < 60)) {
+      try {
+        await getIt<AuthRepository>().refreshToken();
+        token = prefs.getString('jwt_access_token');
+      } catch (_) {
+        // Offline or rejected: try the stored token; the retry backs off.
+      }
+    }
+    return token;
+  }
+
   getIt.registerLazySingleton<UserSocketService>(
     () => UserSocketService(
       wsBaseUrl: () => DioClient.baseUrl.replaceFirst('http', 'ws'),
-      tokenProvider: () async {
-        // The handshake cannot carry the Dio interceptor's refresh, so renew
-        // an expired (or nearly expired) access token before connecting.
-        var token = prefs.getString('jwt_access_token');
-        final left = token == null ? null : jwtSecondsLeft(token);
-        if (token != null && (left == null || left < 60)) {
-          try {
-            await getIt<AuthRepository>().refreshToken();
-            token = prefs.getString('jwt_access_token');
-          } catch (_) {
-            // Offline or rejected: try the stored token; the retry backs off.
-          }
-        }
-        return token;
-      },
+      tokenProvider: socketToken,
+    ),
+  );
+
+  // Group rooms «اتاق»: their own socket, never the 1v1 game's.
+  getIt.registerLazySingleton<PartyRepository>(
+    () => PartyRepository(dio: getIt<DioClient>().dio),
+  );
+  getIt.registerLazySingleton<PartySocket>(
+    () => PartySocket(
+      socket: WebSocketService(),
+      wsBaseUrl: () => DioClient.baseUrl.replaceFirst('http', 'ws'),
+      tokenProvider: socketToken,
+      grace:
+          () => Duration(
+            seconds: getIt<PartyRepository>().lastConfig.reconnectSeconds,
+          ),
     ),
   );
   getIt.registerLazySingleton<AuthCubit>(
