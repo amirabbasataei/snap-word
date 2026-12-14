@@ -137,7 +137,7 @@ type Player struct {
 	Count int // race: the number still to go
 	Out   OutReason
 
-	timeouts int // in a row
+	silent int // turns in a row that ended without any submission
 }
 
 func (p *Player) in() bool { return p.Out == "" }
@@ -215,7 +215,8 @@ type Game struct {
 
 	chain      []ChainWord
 	used       map[string]bool
-	minLetters int // elimination «جریمه», for the current turn only
+	minLetters int  // elimination «جریمه», for the current turn only
+	submitted  bool // the current turn has had a word, accepted or not
 
 	phase    phase
 	deadline time.Time
@@ -278,6 +279,9 @@ func (g *Game) Submit(playerID, word string) ([]Event, error) {
 		return nil, ErrChoosing
 	}
 
+	// Any word, good or not, shows the player is there.
+	p.silent, g.submitted = 0, true
+
 	word = strings.TrimSpace(word)
 	if reason := g.reject(word); reason != "" {
 		g.emit(Event{Type: EventWordRejected, PlayerID: p.ID, Word: word, Reason: reason})
@@ -287,7 +291,6 @@ func (g *Game) Submit(playerID, word string) ([]Event, error) {
 	letters := engine.LetterCount(word)
 	g.used[word] = true
 	g.chain = append(g.chain, ChainWord{PlayerID: p.ID, Word: word})
-	p.timeouts = 0
 	if g.settings.Mode == ModeRace {
 		p.Count = max(p.Count-letters, 0)
 	}
@@ -570,6 +573,7 @@ func (g *Game) passTo(seat, minLetters int) {
 func (g *Game) startTurn(seat, minLetters int) {
 	g.current = seat
 	g.minLetters = minLetters
+	g.submitted = false
 	g.phase = phaseTurn
 	duration := g.TurnDuration()
 	g.deadline = g.now().Add(duration)
@@ -589,9 +593,11 @@ func (g *Game) timeOut(p *Player) {
 		return
 	}
 	p.Count += config.PartyTimeoutPenalty
-	p.timeouts++
+	if !g.submitted {
+		p.silent++
+	}
 	g.emit(Event{Type: EventTimeout, PlayerID: p.ID, Penalty: config.PartyTimeoutPenalty, Count: p.Count})
-	if p.timeouts >= config.PartyAFKTimeouts {
+	if p.silent >= config.PartyAFKTurns {
 		g.remove(p, OutAFK)
 		return
 	}
@@ -624,9 +630,9 @@ func (g *Game) finish(winner *Player) {
 }
 
 // rank orders the players and pays the pot. Elimination places are the reverse
-// order of going out. A race ranks those still in by what is left (equal
-// numbers share a place) and leaves out whoever left. Only a player who did not
-// leave can take the 2nd prize.
+// order of going out, with whoever left below everyone who did not. A race
+// ranks those still in by what is left (equal numbers share a place) and leaves
+// out whoever left. So a player who left never takes the 2nd prize.
 func (g *Game) rank(winner *Player) []Standing {
 	var standings []Standing
 	var seconds []int // indexes into standings that share the 2nd prize
@@ -638,12 +644,15 @@ func (g *Game) rank(winner *Player) []Standing {
 	add(winner, 1)
 
 	if g.settings.Mode == ModeElimination {
-		for i := len(g.outOrder) - 1; i >= 0; i-- {
-			p := g.outOrder[i]
-			add(p, len(standings)+1)
-			if len(seconds) == 0 && p.Out == OutTimeout {
-				seconds = append(seconds, len(standings)-1)
+		for _, leavers := range []bool{false, true} {
+			for i := len(g.outOrder) - 1; i >= 0; i-- {
+				if p := g.outOrder[i]; (p.Out != OutTimeout) == leavers {
+					add(p, len(standings)+1)
+				}
 			}
+		}
+		if len(standings) > 1 && standings[1].Out == OutTimeout {
+			seconds = []int{1}
 		}
 	} else {
 		var stillIn, gone []*Player

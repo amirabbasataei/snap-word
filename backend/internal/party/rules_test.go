@@ -780,16 +780,12 @@ func TestRaceTimeoutAddsThePenalty(t *testing.T) {
 	}
 }
 
-func TestThreeTimeoutsInARowRemove(t *testing.T) {
+func TestThreeSilentTurnsInARowRemove(t *testing.T) {
 	tb := newTable(t, 3)
 	for i := 0; i < 2; i++ {
 		tb.timeout() // a
 		tb.play(plain, 5)
 		tb.play(plain, 5)
-	}
-	// Trying and failing does not break the run.
-	if _, err := tb.g.Submit("a", "ن"); err != nil {
-		t.Fatal(err)
 	}
 	events := tb.timeout()
 	e, ok := eventOf(events, EventPlayerOut)
@@ -805,26 +801,44 @@ func TestThreeTimeoutsInARowRemove(t *testing.T) {
 	tb.results(result{"c", 1, 60}, result{"a", 0, 0}, result{"b", 0, 0})
 }
 
-func TestAnAcceptedWordResetsTheTimeoutRun(t *testing.T) {
-	tb := newTable(t, 3)
-	others := func() {
-		tb.play(plain, 4)
-		tb.play(plain, 4)
-	}
-	for _, aTimesOut := range []bool{true, true, false, true, true} {
-		if aTimesOut {
+func TestAnySubmissionResetsTheAFKCount(t *testing.T) {
+	cases := []struct {
+		name string
+		turn func(*table) // a's third turn
+	}{
+		{"an accepted word", func(tb *table) { tb.play(plain, 5) }},
+		{"a rejected word, then the time runs out", func(tb *table) {
+			if _, err := tb.g.Submit("a", "ن"); err != nil {
+				tb.t.Fatal(err)
+			}
 			tb.timeout()
-		} else {
-			tb.play(plain, 5)
-		}
-		others()
+		}},
 	}
-	if tb.player("a").Out != "" {
-		t.Fatal("removed although the timeouts were not in a row")
-	}
-	tb.timeout()
-	if tb.player("a").Out != OutAFK {
-		t.Fatal("third in a row must remove")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tb := newTable(t, 3)
+			others := func() {
+				tb.play(plain, 4)
+				tb.play(plain, 4)
+			}
+			silent := func() {
+				tb.timeout()
+				others()
+			}
+			silent()
+			silent()
+			c.turn(tb)
+			others()
+			silent()
+			silent()
+			if tb.player("a").Out != "" {
+				t.Fatal("removed though the silent turns were not in a row")
+			}
+			tb.timeout()
+			if tb.player("a").Out != OutAFK {
+				t.Fatal("the third silent turn in a row must remove")
+			}
+		})
 	}
 }
 
@@ -941,7 +955,15 @@ func TestSecondPrizeNeverGoesToALeaver(t *testing.T) {
 		tb.play(plain, 5) // a
 		tb.timeout()      // b
 		tb.g.Leave("c")
-		tb.results(result{"a", 1, 42}, result{"c", 2, 0}, result{"b", 3, 18})
+		tb.results(result{"a", 1, 42}, result{"b", 2, 18}, result{"c", 3, 0})
+	})
+	t.Run("elimination, leavers rank below whoever timed out", func(t *testing.T) {
+		tb := newTable(t, 4, elimination)
+		tb.g.Leave("b")
+		tb.play(plain, 5) // a
+		tb.timeout()      // c
+		tb.g.Leave("d")
+		tb.results(result{"a", 1, 56}, result{"c", 2, 24}, result{"d", 3, 0}, result{"b", 4, 0})
 	})
 	t.Run("elimination, everyone else left", func(t *testing.T) {
 		tb := newTable(t, 3, elimination)

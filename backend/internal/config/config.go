@@ -291,7 +291,7 @@ const (
 	PartyTimeoutPenalty = 5 // race: added to the number on a timeout
 	PartyPlusPenalty    = 5 // race: «جریمه», added to the next player's number
 	PartyPlusMinLetters = 5 // elimination: «جریمه», the next word's minimum length
-	PartyAFKTimeouts    = 3 // race: timeouts in a row that remove a player
+	PartyAFKTurns       = 3 // race: turns in a row with no submission that remove a player
 	PartyChooseSec      = 5 // «انتخاب»: seconds to pick who goes next
 )
 
@@ -305,7 +305,7 @@ var (
 
 	// PartyRuleLetters are the letters a rule may be put on. They end and start
 	// enough fa.txt words that a rule fires often and never strands the next
-	// player (internal/party/letter_pool_test.go pins the counts).
+	// player (internal/party/letter_pool_test.go checks they still do).
 	PartyRuleLetters = []rune{'ق', 'ش', 'ک', 'ف', 'ع', 'س', 'ب'}
 
 	// PartyRuleDefaults names every letter rule, with a new room's letter for it

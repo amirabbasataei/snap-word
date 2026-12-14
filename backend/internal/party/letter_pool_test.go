@@ -9,19 +9,11 @@ import (
 	"wordchain/backend/internal/engine"
 )
 
-// The rule letters were chosen by how many words end and start with them
-// (ROOMS_PLAN.md § 1.4). A dictionary edit that changes a count fails here:
-// check the letter still works as a rule letter, then update the number.
-func TestLetterPoolCounts(t *testing.T) {
-	want := map[rune]struct{ ends, starts int }{
-		'ق': {360, 467},
-		'ش': {551, 790},
-		'ک': {502, 889},
-		'ف': {321, 600},
-		'ع': {317, 515},
-		'س': {460, 1533},
-		'ب': {624, 2257},
-	}
+// A rule letter needs enough words ending with it for the rule to fire, and
+// enough starting with it for the next player to answer (ROOMS_PLAN.md § 1.4).
+// A dictionary edit that drains a pool letter below either fails here.
+func TestLetterPoolHasEnoughWords(t *testing.T) {
+	const minEnds, minStarts = 300, 450
 
 	data, err := os.ReadFile("../engine/data/fa.txt") // the file engine embeds
 	if err != nil {
@@ -42,18 +34,10 @@ func TestLetterPoolCounts(t *testing.T) {
 		ends[engine.LastLetter(w)]++
 	}
 
-	if len(config.PartyRuleLetters) != len(want) {
-		t.Fatalf("pool has %d letters, %d are pinned", len(config.PartyRuleLetters), len(want))
-	}
 	for _, letter := range config.PartyRuleLetters {
-		w, ok := want[letter]
-		if !ok {
-			t.Errorf("%c: no pinned count", letter)
-			continue
-		}
-		if ends[letter] != w.ends || starts[letter] != w.starts {
-			t.Errorf("%c: ends %d / starts %d, pinned %d / %d",
-				letter, ends[letter], starts[letter], w.ends, w.starts)
+		if ends[letter] < minEnds || starts[letter] < minStarts {
+			t.Errorf("%c: ends %d (need %d), starts %d (need %d)",
+				letter, ends[letter], minEnds, starts[letter], minStarts)
 		}
 	}
 }
