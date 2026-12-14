@@ -264,6 +264,66 @@ const (
 	WeeklyPrizeScanLimit   = 200 // weekly rows scanned for the 3 prize-eligible players
 )
 
+// Group rooms «اتاق» (Phase 31, ROOMS_PLAN.md § 1): the ranges and defaults of
+// a room and the tuning of its rules (internal/party). Mirrored in
+// GameConstants.party*.
+const (
+	PartyMinSeats     = 3 // also the fewest players a game starts with
+	PartyMaxSeats     = 6
+	PartyDefaultSeats = 4
+
+	PartyDefaultMode = "race" // or "elimination"
+	PartyDefaultFee  = 20
+
+	PartyTurnSecMin      = 8
+	PartyTurnSecMax      = 20
+	PartyTurnSecDefault  = 12
+	PartyDropMsDefault   = 1000 // how much the turn timer drops after each round
+	PartyFloorSecMin     = 3    // the timer never drops below the room's floor
+	PartyFloorSecMax     = 8
+	PartyFloorSecDefault = 5
+
+	PartyTargetMin     = 40 // race: the number everyone starts at
+	PartyTargetMax     = 120
+	PartyTargetStep    = 10
+	PartyTargetDefault = 60
+
+	PartyTimeoutPenalty = 5 // race: added to the number on a timeout
+	PartyPlusPenalty    = 5 // race: «جریمه», added to the next player's number
+	PartyPlusMinLetters = 5 // elimination: «جریمه», the next word's minimum length
+	PartyAFKTimeouts    = 3 // race: timeouts in a row that remove a player
+	PartyChooseSec      = 5 // «انتخاب»: seconds to pick who goes next
+)
+
+var (
+	PartyFeeOptions    = []int{0, 20, 50, 100}
+	PartyDropMsOptions = []int{0, 500, 1000, 1500, 2000}
+
+	// PartyPrizeSplit is the pot's {1st, 2nd} percentages: 1st is rounded down
+	// and 2nd gets what is left.
+	PartyPrizeSplit = [2]int{70, 30}
+
+	// PartyRuleLetters are the letters a rule may be put on. They end and start
+	// enough fa.txt words that a rule fires often and never strands the next
+	// player (internal/party/letter_pool_test.go pins the counts).
+	PartyRuleLetters = []rune{'ق', 'ش', 'ک', 'ف', 'ع', 'س', 'ب'}
+
+	// PartyRuleDefaults names every letter rule, with a new room's letter for it
+	// and whether it starts switched on.
+	PartyRuleDefaults = map[string]PartyRuleDefault{
+		"reverse": {Letter: 'ق', On: true},
+		"skip":    {Letter: 'ش', On: true},
+		"choose":  {Letter: 'ک', On: true},
+		"plus":    {Letter: 'ف', On: false},
+	}
+)
+
+// PartyRuleDefault is one letter rule's default in a new room.
+type PartyRuleDefault struct {
+	Letter rune
+	On     bool
+}
+
 // Premium perks. Taunts are preset messages only (never free text): the client
 // sends an ID and the server broadcasts it. The taunt and avatar catalogues live
 // in the `taunts` / `avatars` tables and are managed via the admin API.
