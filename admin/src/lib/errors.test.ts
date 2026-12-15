@@ -13,6 +13,8 @@ const CODES = [
   // A6 — notifications
   'invalid_title', 'invalid_body', 'invalid_channels', 'invalid_route', 'invalid_audience', 'unknown_user',
   'fcm_not_configured', 'no_recipients', 'no_push_recipients', 'duplicate_recent',
+  // Phase 31 — group rooms
+  'party_match_not_found',
 ]
 
 describe('errorMessageFor', () => {

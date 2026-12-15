@@ -30,3 +30,29 @@ export function useSetOtpSms() {
     onSuccess: (data) => qc.setQueryData(KEY, data),
   })
 }
+
+/** The group rooms' kill switch (Phase 31). */
+export interface RoomsStatus {
+  enabled: boolean
+  /** null until an admin has flipped it once (the default is off). */
+  updated_at: string | null
+  updated_by: string
+}
+
+const ROOMS_KEY = ['admin', 'settings', 'rooms']
+
+export function useRoomsStatus() {
+  return useQuery({
+    queryKey: ROOMS_KEY,
+    queryFn: ({ signal }) => api<RoomsStatus>('/settings/rooms', { signal }),
+  })
+}
+
+export function useSetRooms() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { enabled: boolean; reason: string }) =>
+      api<RoomsStatus>('/settings/rooms', { method: 'PUT', body: { enabled: v.enabled, reason: v.reason } }),
+    onSuccess: (data) => qc.setQueryData(ROOMS_KEY, data),
+  })
+}

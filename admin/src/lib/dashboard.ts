@@ -19,6 +19,14 @@ export interface DashboardSummary {
     connected_players: number
     queue_length: number
   }
+  /** Group rooms «اتاق», counted by their own hub (Phase 31). */
+  party_live: {
+    rooms: number
+    waiting: number
+    active: number
+    players: number
+    connected: number
+  }
   fcm_configured: boolean
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useMemo } from 'react'
 import { useIsFetching } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Coins, Crown, Gift, RefreshCw, Swords, Trophy, Users } from 'lucide-react'
 import { EChart } from '@/components/charts/EChart'
 import { useChartColors } from '@/components/charts/useChartColors'
@@ -301,6 +302,13 @@ function LiveCard({ summary }: { summary: Query<DashboardSummary> }) {
             <Row label="اتاق‌های در انتظار حریف" value={formatNumber(s.live.waiting_rooms)} />
             <Row label="بازیکنان متصل" value={formatNumber(s.live.connected_players)} />
             <Row label="صف جست‌وجوی حریف" value={formatNumber(s.live.queue_length)} />
+            <div className="space-y-3 border-t border-border pt-3" role="group" aria-label="اتاق‌های گروهی">
+              <p className="text-xs font-medium text-muted">اتاق‌های گروهی</p>
+              <Row label="در جریان" value={formatNumber(s.party_live.active)} />
+              <Row label="در انتظار بازیکن" value={formatNumber(s.party_live.waiting)} />
+              <Row label="بازیکن در اتاق‌ها" value={formatNumber(s.party_live.players)} />
+              <Link to="/rooms" className="text-xs text-blue hover:underline">فهرست اتاق‌ها</Link>
+            </div>
             <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
               <dt className="text-muted">پوش نوتیفیکیشن (FCM)</dt>
               <dd>

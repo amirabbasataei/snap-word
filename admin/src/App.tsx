@@ -17,6 +17,9 @@ const Messages = lazy(() => import('@/pages/Messages').then((m) => ({ default: m
 const Matches = lazy(() => import('@/pages/Matches').then((m) => ({ default: m.Matches })))
 const MatchDetail = lazy(() => import('@/pages/MatchDetail').then((m) => ({ default: m.MatchDetail })))
 
+const Rooms = lazy(() => import('@/pages/Rooms').then((m) => ({ default: m.Rooms })))
+const RoomDetail = lazy(() => import('@/pages/RoomDetail').then((m) => ({ default: m.RoomDetail })))
+
 const Analytics = lazy(() => import('@/pages/Analytics').then((m) => ({ default: m.Analytics })))
 const InstallTimeline = lazy(() => import('@/pages/InstallTimeline').then((m) => ({ default: m.InstallTimeline })))
 
@@ -47,6 +50,8 @@ export function App() {
           <Route path="/messages" element={<Suspense fallback={null}><Messages /></Suspense>} />
           <Route path="/matches" element={<Suspense fallback={null}><Matches /></Suspense>} />
           <Route path="/matches/:id" element={<Suspense fallback={null}><MatchDetail /></Suspense>} />
+          <Route path="/rooms" element={<Suspense fallback={null}><Rooms /></Suspense>} />
+          <Route path="/rooms/:id" element={<Suspense fallback={null}><RoomDetail /></Suspense>} />
           <Route path="/analytics" element={<Suspense fallback={null}><Analytics /></Suspense>} />
           <Route path="/analytics/installs/:id" element={<Suspense fallback={null}><InstallTimeline /></Suspense>} />
           <Route path="/settings" element={<Suspense fallback={null}><Settings /></Suspense>} />

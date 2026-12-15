@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"wordchain/backend/internal/party"
 	"wordchain/backend/internal/repository"
 	"wordchain/backend/internal/service"
 	"wordchain/backend/internal/testutil"
@@ -71,6 +72,37 @@ func TestDashboardSummaryCombinesSources(t *testing.T) {
 	}
 	if got.UnclaimedRewards.Coins != 90 || !got.FCMConfigured {
 		t.Errorf("rewards/fcm = %+v %v", got.UnclaimedRewards, got.FCMConfigured)
+	}
+}
+
+type fakePartyHub struct{}
+
+func (fakePartyHub) Snapshot() party.HubSnapshot {
+	return party.HubSnapshot{Rooms: 3, Waiting: 1, Active: 2, Players: 9, Connected: 11}
+}
+
+// The group rooms are counted by their own hub, beside the 1v1 numbers; until
+// the hub is set they read zero and the 1v1 numbers are untouched.
+func TestDashboardSummaryIncludesGroupRooms(t *testing.T) {
+	svc, _ := newDashSvc(t, &fakeDashStore{})
+	got, err := svc.Summary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PartyLive.Rooms != 0 || got.PartyLive.Players != 0 || got.Live.Rooms != 3 {
+		t.Fatalf("no party hub: party=%+v live=%+v", got.PartyLive, got.Live)
+	}
+
+	svc.SetParty(fakePartyHub{})
+	got, err = svc.Summary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got.PartyLive; p.Rooms != 3 || p.Waiting != 1 || p.Active != 2 || p.Players != 9 || p.Connected != 11 {
+		t.Errorf("party live = %+v", p)
+	}
+	if got.Live.Rooms != 3 || got.Live.ConnectedPlayers != 4 {
+		t.Errorf("1v1 numbers changed: %+v", got.Live)
 	}
 }
 

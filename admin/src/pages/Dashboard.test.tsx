@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardDay, DashboardSummary } from '@/lib/dashboard'
 import { Dashboard } from './Dashboard'
@@ -18,6 +19,7 @@ const SUMMARY: DashboardSummary = {
   daily_participants_today: 6,
   unclaimed_rewards: { count: 8, coins: 240 },
   live: { rooms: 3, waiting_rooms: 1, active_rooms: 2, connected_players: 4, queue_length: 2 },
+  party_live: { rooms: 3, waiting: 1, active: 2, players: 7, connected: 9 },
   fcm_configured: false,
 }
 
@@ -35,7 +37,9 @@ const DAYS: DashboardDay[] = Array.from({ length: 30 }, (_, i) => ({
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <Dashboard />
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -63,6 +67,22 @@ describe('Dashboard', () => {
     expect(screen.getByText('۱۰')).toBeInTheDocument() // matches today
     expect(await screen.findByRole('img', { name: /نمودار فعالیت روزانه/ })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/[0-9]/) // no ASCII digits anywhere
+  })
+
+  it('shows the group rooms beside the 1v1 numbers, with a link to the rooms page', async () => {
+    stub({
+      '/dashboard/summary': () => Response.json({ data: SUMMARY }),
+      '/dashboard/timeseries': () => Response.json({ data: { days: DAYS } }),
+    })
+    renderPage()
+    const group = await screen.findByRole('group', { name: 'اتاق‌های گروهی' })
+    expect(within(group).getByText('در جریان').nextSibling).toHaveTextContent('۲')
+    expect(within(group).getByText('در انتظار بازیکن').nextSibling).toHaveTextContent('۱')
+    expect(within(group).getByText('بازیکن در اتاق‌ها').nextSibling).toHaveTextContent('۷')
+    expect(within(group).getByRole('link', { name: 'فهرست اتاق‌ها' })).toHaveAttribute('href', '/rooms')
+    // the 1v1 block is still there, unchanged
+    expect(screen.getByText('اتاق‌های در جریان')).toBeInTheDocument()
+    expect(screen.getByText('صف جست‌وجوی حریف')).toBeInTheDocument()
   })
 
   it('shows a retryable error when the summary fails, but still draws the charts', async () => {

@@ -63,6 +63,14 @@ type DashboardSummary struct {
 		ConnectedPlayers int `json:"connected_players"`
 		QueueLength      int `json:"queue_length"`
 	} `json:"live"`
+	// PartyLive is the group rooms (Phase 31), counted by their own hub.
+	PartyLive struct {
+		Rooms     int `json:"rooms"`
+		Waiting   int `json:"waiting"`
+		Active    int `json:"active"`
+		Players   int `json:"players"`
+		Connected int `json:"connected"`
+	} `json:"party_live"`
 	FCMConfigured bool `json:"fcm_configured"`
 }
 
@@ -85,8 +93,13 @@ type AdminDashboardService struct {
 	hub   hubStats
 	rdb   *redis.Client
 	fcm   fcmStatus
+	party partyLive
 	now   func() time.Time
 }
+
+// SetParty adds the group rooms' hub to the live numbers. Call once at
+// start-up; without it they read zero.
+func (s *AdminDashboardService) SetParty(p partyLive) { s.party = p }
 
 func NewAdminDashboardService(store dashboardStore, hub hubStats, rdb *redis.Client, fcm fcmStatus) *AdminDashboardService {
 	return &AdminDashboardService{store: store, hub: hub, rdb: rdb, fcm: fcm, now: time.Now}
@@ -127,6 +140,11 @@ func (s *AdminDashboardService) Summary(ctx context.Context) (*DashboardSummary,
 			return nil, fmt.Errorf("Summary queue length: %w", err)
 		}
 		out.Live.QueueLength += int(n)
+	}
+	if s.party != nil {
+		p := s.party.Snapshot()
+		out.PartyLive.Rooms, out.PartyLive.Waiting, out.PartyLive.Active = p.Rooms, p.Waiting, p.Active
+		out.PartyLive.Players, out.PartyLive.Connected = p.Players, p.Connected
 	}
 	out.FCMConfigured = s.fcm.Configured()
 	return out, nil

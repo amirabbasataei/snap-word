@@ -1,4 +1,4 @@
-import { MessageSquareOff, MessageSquareText, TriangleAlert } from 'lucide-react'
+import { DoorClosed, DoorOpen, MessageSquareOff, MessageSquareText, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '@/auth/AuthContext'
 import { Badge } from '@/components/ui/Badge'
@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/Toast'
 import { roleAtLeast } from '@/layout/nav'
 import { messageOf } from '@/lib/errors'
 import { toFa, formatJalaliDateTime } from '@/lib/fa'
-import { useOtpStatus, useSetOtpSms } from '@/lib/settings'
+import { useOtpStatus, useRoomsStatus, useSetOtpSms, useSetRooms } from '@/lib/settings'
 
 export function Settings() {
   const { admin } = useAuth()
@@ -123,6 +123,103 @@ export function Settings() {
           }}
         />
       )}
+      <RoomsSwitch isOwner={isOwner} />
     </div>
+  )
+}
+
+/** The group rooms' kill switch (Phase 31): what «off» does is spelled out in the text. */
+function RoomsSwitch({ isOwner }: { isOwner: boolean }) {
+  const query = useRoomsStatus()
+  const set = useSetRooms()
+  const { toast } = useToast()
+  const [confirm, setConfirm] = useState<'off' | 'on' | null>(null)
+  const st = query.data
+
+  return (
+    <>
+      <Card>
+        <CardHeader title="اتاق‌های گروهی" />
+        {query.isPending ? (
+          <div className="space-y-3 p-5" aria-busy>
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : query.isError || !st ? (
+          <div role="alert" className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+            <p className="text-sm text-pink">{messageOf(query.error)}</p>
+            <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>تلاش دوباره</Button>
+          </div>
+        ) : (
+          <div className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              {st.enabled ? (
+                <Badge tone="green">
+                  <DoorOpen className="me-1 size-3.5" aria-hidden />
+                  اتاق‌ها باز است
+                </Badge>
+              ) : (
+                <Badge tone="orange">
+                  <DoorClosed className="me-1 size-3.5" aria-hidden />
+                  اتاق‌ها بسته است
+                </Badge>
+              )}
+            </div>
+
+            <p className="text-sm text-muted">
+              وقتی اتاق‌ها باز است بازیکن‌ها می‌توانند اتاق بسازند و به اتاق بپیوندند.
+              با بستن، هیچ اتاق جدیدی ساخته نمی‌شود، اتاق‌هایی که هنوز منتظر بازیکن‌اند بسته می‌شوند و بازی‌هایی که شروع شده‌اند تا آخر ادامه پیدا می‌کنند.
+              مسابقه‌های رودررو و بقیهٔ برنامه تغییری نمی‌کنند.
+            </p>
+
+            <p className="text-xs text-muted">
+              {st.updated_at
+                ? `آخرین تغییر: ${formatJalaliDateTime(st.updated_at)}${st.updated_by ? ` · ${st.updated_by}` : ''}`
+                : 'تا حالا تغییر نکرده است (پیش‌فرض: بسته).'}
+            </p>
+
+            {isOwner ? (
+              <div className="flex justify-start">
+                {st.enabled ? (
+                  <Button variant="danger" onClick={() => setConfirm('off')}>بستن اتاق‌ها</Button>
+                ) : (
+                  <Button onClick={() => setConfirm('on')}>باز کردن اتاق‌ها</Button>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted">فقط مالک می‌تواند اتاق‌ها را باز یا بسته کند.</p>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {confirm === 'off' && (
+        <ReasonDialog
+          open
+          onOpenChange={(o) => !o && setConfirm(null)}
+          title="بستن اتاق‌ها"
+          description="اتاق‌هایی که منتظر بازیکن‌اند همین الان بسته می‌شوند و کسی نمی‌تواند اتاق تازه بسازد. بازی‌های در جریان تا آخر ادامه پیدا می‌کنند."
+          confirmLabel="بستن اتاق‌ها"
+          danger
+          onSubmit={async (reason) => {
+            await set.mutateAsync({ enabled: false, reason })
+            toast({ title: 'اتاق‌ها بسته شد.' })
+          }}
+        />
+      )}
+      {confirm === 'on' && (
+        <ReasonDialog
+          open
+          onOpenChange={(o) => !o && setConfirm(null)}
+          title="باز کردن اتاق‌ها"
+          description="بازیکن‌هایی که نسخهٔ جدید برنامه را دارند می‌توانند اتاق بسازند و بپیوندند."
+          confirmLabel="باز کردن اتاق‌ها"
+          onSubmit={async (reason) => {
+            await set.mutateAsync({ enabled: true, reason })
+            toast({ title: 'اتاق‌ها باز شد.' })
+          }}
+        />
+      )}
+    </>
   )
 }
