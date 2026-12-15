@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
@@ -31,6 +33,10 @@ Future<PartySettings?> showPartyCreateSheet(
     );
 
 class PartyCreateSheet extends StatefulWidget {
+  /// The whole card (outline, padding and bottom edge) is at most this much of
+  /// the screen's height.
+  static const maxHeightShare = .8;
+
   /// The server's ranges; [PartyConfig.fallback] when not given.
   final PartyConfig? config;
 
@@ -74,22 +80,31 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
 
   void _set(PartySettings s) => setState(() => _s = s);
 
+  /// How tall the whole card may be: [PartyCreateSheet.maxHeightShare] of the
+  /// screen, and never more than the dialog has room for.
+  ///
+  /// `showZDialog` lays its child out below a SafeArea, which has already taken
+  /// the status and gesture bars out of `MediaQuery.padding` (it reads 0 here),
+  /// so the bars come from the view itself. What the dialog keeps around the
+  /// card (its inset on both sides) is left out too, so that its own scroll
+  /// view has nothing to scroll and cannot clip the bottom edge.
+  double _maxCardHeight(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height;
+    final bars = MediaQueryData.fromView(View.of(context)).padding.vertical;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final room = height - bars - keyboard - 2 * ZGame.dialogInset;
+    return math.min(height * PartyCreateSheet.maxHeightShare, room);
+  }
+
   @override
   Widget build(BuildContext context) {
     final z = context.z;
-    final media = MediaQuery.of(context);
-    // The header and «بساز» stay put; only the fields scroll. The dialog route
-    // gives unbounded height, so the card is capped to the screen here.
-    final maxHeight =
-        media.size.height -
-        media.padding.vertical -
-        2 * ZGame.dialogInset -
-        ZGame.dialogDepth;
-    return ZDialogCard(
-      semanticLabel: PartyCopy.create,
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight - 34),
+    // The header and «بساز» stay put; only the fields between them scroll.
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: _maxCardHeight(context)),
+      child: ZDialogCard(
+        semanticLabel: PartyCopy.create,
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
           child: Column(
