@@ -1,5 +1,6 @@
 // Everything on screen is computed from one number, the time in seconds.
-// Cuts sit on the music's grid: game.ogg is 24 bars in 36 s, so 0.75 s = half a bar.
+// Cuts sit on the music's grid (music.mjs, 160 BPM): one bar = 1.5 s, so 0.75 s = half a bar.
+// Change a scene's length and music.mjs' FORM has to follow.
 
 const C = {
   indigo: '#4C5FE0', indigoDeep: '#3546B8', teal: '#16A38F', tealDeep: '#0E8071',
@@ -10,71 +11,63 @@ const key = (ch, color, fg = '#fff') => `<span class="key" style="background:${c
 
 // cam: [time in scene, focus x, focus y (786x1704 screen), zoom, screen y of the focus, tilt°]
 // shots: [time in scene, image, 'cut' | 'push']   marks: [from, to, x, y, w, h]   taps: [time, x, y]
-// sfx: [time in scene, file in client/assets/audio/sfx, gain dB]
 const SCENES = [
-  { id: 'hook', len: 4.5, bg: C.amber, still: 3.4,
-    sfx: [[.25, 'tile_land', -11], [.55, 'tile_land', -11], [.85, 'tile_land', -11], [1.15, 'tile_land', -11], [1.45, 'tile_land', -11], [1.95, 'accepted', -12]] },
+  { id: 'hook', len: 4.5, bg: C.amber, still: 3.4 },
   { id: 'list', len: 4.5, bg: C.teal, still: 1.4,
     cap: 'یه اتاق باز پیدا کن،<br>بپر تو!',
     shots: [[0, 'list_rooms'], [2.85, 'waiting_guest', 'push']],
     cam: [[0, 393, 640, .98, 1240, -3], [1.6, 393, 700, 1, 1240, -1], [2.2, 393, 330, 1.2, 950, 0], [2.8, 393, 330, 1.22, 950, 0], [3.4, 393, 880, 1.06, 1230, 1], [4.5, 393, 880, 1.11, 1230, 1]],
-    marks: [[.6, 1.6, 34, 494, 718, 206]], taps: [[2.5, 393, 210]], sfx: [[2.5, 'tap', -8]] },
+    marks: [[.6, 1.6, 34, 494, 718, 206]], taps: [[2.5, 393, 210]] },
   { id: 'private', len: 4.5, bg: C.indigo, still: 2.3,
     cap: 'اتاق خصوصی بساز،<br>کدش رو بفرست!',
     shots: [[0, 'waiting_host']],
     cam: [[0, 393, 860, 1, 1260, 3], [.7, 393, 860, 1.02, 1260, 2], [1.4, 393, 915, 1.27, 1210, 0], [3.3, 393, 915, 1.31, 1210, 0], [3.8, 480, 900, 1.36, 1210, -2], [4.5, 480, 900, 1.38, 1210, -2]],
-    marks: [[1.35, 2.75, 196, 756, 394, 316], [3.6, 4.4, 632, 862, 118, 136]], taps: [[3.05, 393, 932]], sfx: [[3.05, 'tap', -8]] },
+    marks: [[1.35, 2.75, 196, 756, 394, 316], [3.6, 4.4, 632, 862, 118, 136]], taps: [[3.05, 393, 932]] },
   { id: 'table', len: 4.5, bg: C.coral, still: 3.6,
     cap: 'با حرف آخر کلمهٔ قبلی،<br>کلمه بگو!',
     shots: [[0, 'waiting_full'], [1.2, 'table_race_6_theirs', 'cut'], [2.25, 'table_race_6_mine', 'cut']],
     cam: [[0, 393, 860, 1, 1240, -2], [1.15, 393, 860, 1.05, 1240, -1], [1.35, 393, 640, 1.1, 1200, 0], [2.2, 393, 640, 1.13, 1200, 0], [2.75, 393, 715, 1.6, 1210, 0], [4.5, 393, 715, 1.68, 1210, 0]],
-    marks: [[2.55, 3.2, 298, 642, 190, 94], [3.15, 4.4, 326, 738, 134, 138]], sfx: [[1.2, 'match_found', -12], [3.15, 'accepted', -12]] },
+    marks: [[2.55, 3.2, 298, 642, 190, 94], [3.15, 4.4, 326, 738, 134, 138]] },
   { id: 'race', len: 5.25, bg: C.indigo, still: 3.8,
     pill: ['تعدادی', C.indigo], cap: 'هر کی زودتر حروفش رو<br>تموم کنه، برنده‌ست!',
     shots: [[0, 'table_race_4_mine']],
     cam: [[0, 393, 640, 1.1, 1230, 2], [2.4, 393, 640, 1.17, 1230, 0], [3.1, 600, 690, 1.6, 1210, 0], [5.25, 600, 690, 1.68, 1210, 0]],
-    marks: [[.6, 1.15, 322, 224, 142, 90], [1.1, 1.65, 22, 670, 142, 90], [1.6, 2.15, 322, 970, 142, 94], [2.1, 5.1, 622, 670, 142, 90]],
-    sfx: [[.6, 'tick', -6], [1.1, 'tick', -6], [1.6, 'tick', -6], [2.1, 'accepted', -12]] },
+    marks: [[.6, 1.15, 322, 224, 142, 90], [1.1, 1.65, 22, 670, 142, 90], [1.6, 2.15, 322, 970, 142, 94], [2.1, 5.1, 622, 670, 142, 90]] },
   { id: 'elimination', len: 4.5, bg: C.coral, still: 3.2,
     pill: ['حذفی', C.coral], cap: 'وقتت تموم شه،<br>حذف می‌شی!',
     shots: [[0, 'table_elimination_5_theirs'], [2.25, 'table_eliminated_seat', 'cut']],
     cam: [[0, 260, 250, 1.3, 960, -2], [2.2, 220, 200, 1.6, 960, 0], [2.55, 345, 610, 1.32, 1220, 0], [4.5, 345, 610, 1.4, 1220, 0]],
-    marks: [[.5, 2.1, 22, 10, 132, 138], [2.75, 4.35, 280, 838, 228, 64]], shake: 2.25,
-    sfx: [[.75, 'tick', -6], [1.25, 'tick', -6], [1.75, 'tick', -6], [2.25, 'timeout', -12]] },
+    marks: [[.5, 2.1, 22, 10, 132, 138], [2.75, 4.35, 280, 838, 228, 64]], shake: 2.25 },
   { id: 'choose', len: 6, bg: C.teal, still: 4.65,
     cap: `کلمه‌ت به ${key('ک', C.teal)} تموم شه،<br>خودت می‌گی نوبت کیه!`,
     shots: [[0, 'table_rule_lit'], [3, 'table_choose_mine', 'cut']],
     cam: [[0, 460, 1110, 1.42, 1240, 2], [1.5, 460, 1110, 1.48, 1240, 0], [2, 330, 260, 1.36, 900, 0], [2.95, 330, 260, 1.4, 900, 0], [3.4, 393, 610, 1.12, 1240, 0], [6, 393, 610, 1.2, 1240, 0]],
-    marks: [[.5, 1.45, 500, 1098, 128, 76], [1.9, 2.9, 98, 146, 214, 84]], taps: [[4.8, 585, 348]],
-    sfx: [[1.9, 'accepted', -14], [3, 'hint', -11], [4.8, 'tap', -8]] },
+    marks: [[.5, 1.45, 500, 1098, 128, 76], [1.9, 2.9, 98, 146, 214, 84]], taps: [[4.8, 585, 348]] },
   { id: 'reverse', len: 3.75, bg: C.indigo, still: 2.2,
     cap: `به ${key('ق', C.indigo)} تموم شه،<br>جهت بازی می‌چرخه!`,
     shots: [[0, 'table_race_4_theirs'], [1.1, 'table_reverse_mid', 'cut']],
     cam: [[0, 393, 640, 1.14, 1240, 4], [1.05, 393, 640, 1.18, 1240, 7], [1.65, 393, 640, 1.26, 1240, -5], [3.75, 393, 640, 1.33, 1240, 0]],
-    marks: [[2, 3.6, 268, 806, 250, 56]], sfx: [[1.1, 'toggle', -5]] },
+    marks: [[2, 3.6, 268, 806, 250, 56]] },
   { id: 'skip', len: 3.75, bg: C.coral, still: 2.2,
     cap: `به ${key('ش', C.coral)} تموم شه،<br>نفر بعدی می‌پره!`,
     shots: [[0, 'table_skip_penalty']],
     cam: [[0, 393, 600, 1.1, 1230, -3], [.8, 393, 600, 1.36, 1270, 0], [3.75, 393, 600, 1.44, 1270, 0]],
-    marks: [[.7, 1.5, 356, 362, 74, 40], [1.45, 3.6, 260, 806, 266, 54]], sfx: [[.7, 'toggle', -5]] },
+    marks: [[.7, 1.5, 356, 362, 74, 40], [1.45, 3.6, 260, 806, 266, 54]] },
   { id: 'penalty', len: 3.75, bg: C.amber, still: 2, keepPhone: true,
     cap: `به ${key('ف', C.amber, C.onAmber)} تموم شه،<br>۵ تا جریمه برای بعدی!`,
     shots: [[0, 'table_skip_penalty']],
     cam: [[0, 393, 600, 1.44, 1270, 0], [.75, 640, 660, 1.86, 1230, 0], [3.75, 640, 660, 1.98, 1230, 0]],
-    marks: [[.7, 3.6, 706, 586, 68, 48]], sfx: [[.7, 'shield', -12]] },
+    marks: [[.7, 3.6, 706, 586, 68, 48]] },
   { id: 'letters', len: 5.25, bg: C.indigo, still: 3.6, size: 66,
     cap: 'البته سازندهٔ اتاق می‌تونه<br>حرف‌های دلخواه خودش رو بذاره!',
     shots: [[0, 'create_rules']],
     cam: [[0, 393, 850, 1, 1250, 3], [.8, 393, 900, 1.04, 1230, 1], [2.1, 393, 960, 1.12, 1180, 0], [2.7, 393, 1000, 1.3, 1160, 0], [5.25, 393, 1000, 1.36, 1160, 0]],
-    marks: [[.7, 1.2, 634, 774, 72, 74], [1.15, 1.65, 634, 898, 72, 74], [1.6, 2.1, 634, 1122, 72, 74], [2.4, 5.1, 84, 996, 618, 74]],
-    sfx: [[.7, 'tile_land', -11], [1.15, 'tile_land', -11], [1.6, 'tile_land', -11], [2.4, 'hint', -12]] },
+    marks: [[.7, 1.2, 634, 774, 72, 74], [1.15, 1.65, 634, 898, 72, 74], [1.6, 2.1, 634, 1122, 72, 74], [2.4, 5.1, 84, 996, 618, 74]] },
   { id: 'win', len: 3, bg: C.teal, still: 1.9,
     cap: 'نوبت توئه که ببری!', size: 96,
     shots: [[0, 'result_first']],
-    cam: [[0, 393, 340, 1.5, 1130, 4], [.7, 393, 340, 1.42, 1130, 0], [1.5, 393, 560, 1.14, 1210, 0], [3, 393, 560, 1.09, 1200, 0]],
-    sfx: [[.05, 'win', -10]] },
-  { id: 'end', len: 4.5, bg: C.sky1, rays: 'rgba(245,165,36,.3)', still: 2.6,
-    sfx: [[.85, 'claim', -13]] },
+    cam: [[0, 393, 340, 1.5, 1130, 4], [.7, 393, 340, 1.42, 1130, 0], [1.5, 393, 560, 1.14, 1210, 0], [3, 393, 560, 1.09, 1200, 0]] },
+  { id: 'end', len: 4.5, bg: C.sky1, rays: 'rgba(245,165,36,.3)', still: 2.6 },
 ];
 SCENES.reduce((at, s) => { s.at = at; return s.end = at + s.len; }, 0);
 const DURATION = SCENES[SCENES.length - 1].end;
@@ -320,7 +313,7 @@ function seek(t) {
 }
 
 window.seek = seek;
-window.PROMO = { duration: DURATION, scenes: SCENES.map(({ id, at, end, still, sfx = [] }) => ({ id, at, end, still, sfx })) };
+window.PROMO = { duration: DURATION, scenes: SCENES.map(({ id, at, end, still }) => ({ id, at, end, still })) };
 window.ready = Promise.all([
   ...['700', '800', '900'].map(w => document.fonts.load(`${w} 40px Vazirmatn`, 'زنجیر')),
   ...[...document.images].map(i => i.decode()),
