@@ -148,7 +148,7 @@ abstract final class GameConstants {
 
   /// How much the turn timer drops after each round.
   static const List<double> partyDropOptions = [0, 0.5, 1, 1.5, 2];
-  static const double partyDropDefault = 1;
+  static const double partyDropDefault = 0;
   static const int partyFloorSecMin = 3;
   static const int partyFloorSecMax = 8;
   static const int partyFloorSecDefault = 5;

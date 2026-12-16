@@ -172,7 +172,7 @@ func eventOf(events []Event, typ EventType) (Event, bool) {
 func TestDefaultSettings(t *testing.T) {
 	s := DefaultSettings()
 	if s.Mode != ModeRace || s.Seats != 4 || s.Fee != 20 || s.TurnSec != 12 ||
-		s.DropMs != 1000 || s.FloorSec != 5 || s.Target != 60 {
+		s.DropMs != 0 || s.FloorSec != 5 || s.Target != 60 {
 		t.Fatalf("defaults: %+v", s)
 	}
 	want := map[Rule]rune{RuleReverse: qaf, RuleSkip: shin, RuleChoose: kaf}
@@ -291,7 +291,7 @@ func TestTimerDropsEachRoundToTheFloor(t *testing.T) {
 		turn, drop, floor   int
 		wantDurationByRound []time.Duration
 	}{
-		{"default", 12, 1000, 5, []time.Duration{12 * s, 11 * s, 10 * s, 9 * s, 8 * s, 7 * s, 6 * s, 5 * s, 5 * s}},
+		{"one second", 12, 1000, 5, []time.Duration{12 * s, 11 * s, 10 * s, 9 * s, 8 * s, 7 * s, 6 * s, 5 * s, 5 * s}},
 		{"floor inside a step", 12, 2000, 5, []time.Duration{12 * s, 10 * s, 8 * s, 6 * s, 5 * s, 5 * s}},
 		{"half seconds", 8, 500, 7, []time.Duration{8 * s, 7500 * ms, 7 * s, 7 * s}},
 		{"no drop", 12, 0, 5, []time.Duration{12 * s, 12 * s, 12 * s}},

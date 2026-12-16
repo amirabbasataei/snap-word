@@ -335,7 +335,7 @@ void main() {
       expect(s.seats, 6);
       expect(s.fee, 20);
       expect(s.turnSeconds, 8);
-      expect(s.dropSeconds, 1);
+      expect(s.dropSeconds, 0);
       expect(s.floorSeconds, 8);
       expect(s.target, 80);
       expect(s.letters[PartyRuleKind.skip], 'ش');

@@ -250,16 +250,18 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
         ),
       ),
       _Field(label: PartyCopy.dropField, child: _dropStepper()),
-      _Field(
-        label: PartyCopy.floorField,
-        child: _ranged(
-          PartyCopy.floorField,
-          _config.floorSeconds,
-          _s.floorSeconds,
-          PartyCopy.seconds(_s.floorSeconds),
-          (v) => _s.copyWith(floorSeconds: v),
+      // A floor means nothing while the timer does not drop.
+      if (_s.dropSeconds > 0)
+        _Field(
+          label: PartyCopy.floorField,
+          child: _ranged(
+            PartyCopy.floorField,
+            _config.floorSeconds,
+            _s.floorSeconds,
+            PartyCopy.seconds(_s.floorSeconds),
+            (v) => _s.copyWith(floorSeconds: v),
+          ),
         ),
-      ),
       const SizedBox(height: 8),
       Text(PartyCopy.rulesTitle, style: partyText(15, FontWeight.w900, z.ink)),
       Text(

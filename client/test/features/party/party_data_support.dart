@@ -168,7 +168,7 @@ Map<String, dynamic> configJson({bool enabled = true}) => {
   'default_fee': 20,
   'turn_sec': {'min': 8, 'max': 20, 'step': 1, 'default': 12},
   'drop_ms_options': [0, 500, 1000, 1500, 2000],
-  'default_drop_ms': 1000,
+  'default_drop_ms': 0,
   'floor_sec': {'min': 3, 'max': 8, 'step': 1, 'default': 5},
   'target': {'min': 40, 'max': 120, 'step': 10, 'default': 60},
   'rule_letters': ['ق', 'ش', 'ک', 'ف', 'ع', 'س', 'ب'],

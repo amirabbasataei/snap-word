@@ -31,7 +31,7 @@ The update ships as an **optional** release (Phase 29). Players who never update
 | Visibility | public · private (joined by code or invitation) | public |
 | Entry fee | 0 · 20 · 50 · 100 coins | 20 |
 | Base turn timer | 8–20 s | 12 s |
-| Drop per round | 0 · 0.5 · 1 · 1.5 · 2 s | 1 s |
+| Drop per round | 0 · 0.5 · 1 · 1.5 · 2 s | 0 (no drop; was 1 s until 2026-12-15) |
 | Timer floor | 3–8 s | 5 s |
 | Target number (race only) | 40–120, step 10 | 60 |
 | Letter rules | each on/off, each with a letter from the pool (§1.4) | reverse ق, skip ش, choose ک on; plus off (on ف when switched on) |

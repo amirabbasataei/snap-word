@@ -278,7 +278,7 @@ const (
 	PartyTurnSecMin      = 8
 	PartyTurnSecMax      = 20
 	PartyTurnSecDefault  = 12
-	PartyDropMsDefault   = 1000 // how much the turn timer drops after each round
+	PartyDropMsDefault   = 0    // how much the turn timer drops after each round
 	PartyFloorSecMin     = 3    // the timer never drops below the room's floor
 	PartyFloorSecMax     = 8
 	PartyFloorSecDefault = 5
