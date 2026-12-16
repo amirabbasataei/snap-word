@@ -62,12 +62,12 @@ abstract final class PartyCopy {
   static const inviteAccept = 'بیا تو';
 
   static String mode(PartyMode m) => switch (m) {
-    PartyMode.race => 'شمارش معکوس',
+    PartyMode.race => 'تعدادی',
     PartyMode.elimination => 'حذفی',
   };
 
   static String modeHint(PartyMode m) => switch (m) {
-    PartyMode.race => 'هر کلمه از عددت کم می‌کنه',
+    PartyMode.race => 'هر کی زودتر حروفش رو تموم کنه، اوله',
     PartyMode.elimination => 'وقتت تموم شه، حذف می‌شی',
   };
 
@@ -168,11 +168,11 @@ abstract final class PartyCopy {
 
   // Create sheet.
   static const seatsField = 'چند نفر؟';
-  static const visibilityField = 'کی بیاد؟';
+  static const visibilityField = 'کی می‌تونه بیاد؟';
   static const public = 'همه';
   static const private = 'با کد';
   static const feeField = 'ورودی';
-  static const targetField = 'عدد شروع';
+  static const targetField = 'تعداد حروف';
   static const turnField = 'وقت هر نوبت';
   static const dropField = 'هر دور کم می‌شه';
   static const floorField = 'کمترین وقت';
@@ -193,5 +193,5 @@ abstract final class PartyCopy {
   static String won(int coins) => '${toPersianDigits(coins)} سکه گرفتی';
   static String place(int p) => 'نفر ${toPersianDigits(p)}';
   static String left(int count) =>
-      count <= 0 ? 'رسید به صفر' : '${toPersianDigits(count)} تا مونده';
+      count <= 0 ? 'حروفش تموم شد' : '${toPersianDigits(count)} تا مونده';
 }
