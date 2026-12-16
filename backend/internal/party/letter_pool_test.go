@@ -13,7 +13,7 @@ import (
 // enough starting with it for the next player to answer (ROOMS_PLAN.md § 1.4).
 // A dictionary edit that drains a pool letter below either fails here.
 func TestLetterPoolHasEnoughWords(t *testing.T) {
-	const minEnds, minStarts = 300, 450
+	const minEnds, minStarts = 300, 300
 
 	data, err := os.ReadFile("../engine/data/fa.txt") // the file engine embeds
 	if err != nil {

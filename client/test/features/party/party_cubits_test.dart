@@ -338,7 +338,8 @@ void main() {
       expect(s.dropSeconds, 0);
       expect(s.floorSeconds, 8);
       expect(s.target, 80);
-      expect(s.letters[PartyRuleKind.skip], 'ش');
+      // The clashing rule moves to the first free letter of the pool.
+      expect(s.letters[PartyRuleKind.skip], 'ا');
     });
 
     test('answers the new room', () async {

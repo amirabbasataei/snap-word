@@ -370,42 +370,17 @@ class _PartyCreateSheetState extends State<PartyCreateSheet> {
             ),
             if (picking) ...[
               const SizedBox(height: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final l in _config.ruleLetters) ...[
-                      Semantics(
-                        button: true,
-                        selected: l == letter,
-                        enabled: !taken.contains(l),
-                        label: l,
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          onTap:
-                              taken.contains(l)
-                                  ? null
-                                  : () => setState(() {
-                                    _s = _s.copyWith(
-                                      letters: {..._s.letters, kind: l},
-                                    );
-                                    _picking = null;
-                                  }),
-                          child: Opacity(
-                            opacity: taken.contains(l) ? .3 : 1,
-                            child: _LetterKey(
-                              letter: l,
-                              fill: l == letter ? a.fill : z.surface,
-                              color: l == letter ? a.on : z.ink,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                  ],
-                ),
+              _LetterStrip(
+                key: ValueKey(kind),
+                letters: _config.ruleLetters,
+                selected: letter,
+                taken: taken,
+                accent: a,
+                onPick:
+                    (l) => setState(() {
+                      _s = _s.copyWith(letters: {..._s.letters, kind: l});
+                      _picking = null;
+                    }),
               ),
             ],
           ],
@@ -441,6 +416,98 @@ class _LetterKey extends StatelessWidget {
       style: partyText(18, FontWeight.w900, color, height: 1.1),
     ),
   );
+}
+
+/// The pool of rule letters in one line that scrolls (right to left), opened
+/// with [selected] in view. A letter another rule has ([taken]) is faded.
+class _LetterStrip extends StatefulWidget {
+  final List<String> letters;
+  final String selected;
+  final Set<String> taken;
+  final ({Color fill, Color on, Color tint, Color ink}) accent;
+  final ValueChanged<String> onPick;
+
+  const _LetterStrip({
+    super.key,
+    required this.letters,
+    required this.selected,
+    required this.taken,
+    required this.accent,
+    required this.onPick,
+  });
+
+  @override
+  State<_LetterStrip> createState() => _LetterStripState();
+}
+
+class _LetterStripState extends State<_LetterStrip> {
+  static const _keySize = 36.0;
+  static const _gap = 4.0;
+
+  /// Room for the keys' outline and bottom edge, which the viewport would clip.
+  static const _edge = 3.0;
+
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  /// The offset that puts the selected key in the middle of [width].
+  double _offsetFor(double width) {
+    final count = widget.letters.length;
+    final content = 2 * _edge + count * (_keySize + _gap) - _gap;
+    final index = math.max(0, widget.letters.indexOf(widget.selected));
+    final centre = _edge + index * (_keySize + _gap) + _keySize / 2;
+    return (centre - width / 2).clamp(0, math.max(0, content - width));
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder:
+        (context, constraints) => SingleChildScrollView(
+          controller:
+              _scroll ??= ScrollController(
+                initialScrollOffset: _offsetFor(constraints.maxWidth),
+              ),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.all(_edge),
+          child: Row(
+            children: [
+              for (final (i, letter) in widget.letters.indexed) ...[
+                if (i > 0) const SizedBox(width: _gap),
+                _key(context, letter),
+              ],
+            ],
+          ),
+        ),
+  );
+
+  Widget _key(BuildContext context, String letter) {
+    final z = context.z;
+    final selected = letter == widget.selected;
+    final taken = widget.taken.contains(letter);
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: !taken,
+      label: letter,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: taken ? null : () => widget.onPick(letter),
+        child: Opacity(
+          opacity: taken ? .3 : 1,
+          child: _LetterKey(
+            letter: letter,
+            fill: selected ? widget.accent.fill : z.surface,
+            color: selected ? widget.accent.on : z.ink,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ModeCard extends StatelessWidget {

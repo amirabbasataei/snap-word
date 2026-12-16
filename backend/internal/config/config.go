@@ -318,10 +318,13 @@ var (
 	// and 2nd gets what is left.
 	PartyPrizeSplit = [2]int{70, 30}
 
-	// PartyRuleLetters are the letters a rule may be put on. They end and start
-	// enough fa.txt words that a rule fires often and never strands the next
-	// player (internal/party/letter_pool_test.go checks they still do).
-	PartyRuleLetters = []rune{'ق', 'ش', 'ک', 'ف', 'ع', 'س', 'ب'}
+	// PartyRuleLetters are the letters a rule may be put on, in the order the
+	// picker shows them. They end and start enough fa.txt words that a rule fires
+	// often and never strands the next player
+	// (internal/party/letter_pool_test.go checks they still do).
+	PartyRuleLetters = []rune{
+		'ا', 'ب', 'ت', 'د', 'ر', 'ز', 'س', 'ش', 'ع', 'ف', 'ق', 'ک', 'ل', 'م', 'ن', 'و', 'ه',
+	}
 
 	// PartyRuleDefaults names every letter rule, with a new room's letter for it
 	// and whether it starts switched on.

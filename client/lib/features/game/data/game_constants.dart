@@ -176,13 +176,23 @@ abstract final class GameConstants {
 
   /// Letters a rule can be put on (§ 1.4).
   static const List<String> partyRuleLetters = [
-    'ق',
-    'ش',
-    'ک',
-    'ف',
-    'ع',
-    'س',
+    'ا',
     'ب',
+    'ت',
+    'د',
+    'ر',
+    'ز',
+    'س',
+    'ش',
+    'ع',
+    'ف',
+    'ق',
+    'ک',
+    'ل',
+    'م',
+    'ن',
+    'و',
+    'ه',
   ];
 
   /// Level titles by minimum level (levels themselves come from the server).

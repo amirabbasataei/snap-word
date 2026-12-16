@@ -171,7 +171,10 @@ Map<String, dynamic> configJson({bool enabled = true}) => {
   'default_drop_ms': 0,
   'floor_sec': {'min': 3, 'max': 8, 'step': 1, 'default': 5},
   'target': {'min': 40, 'max': 120, 'step': 10, 'default': 60},
-  'rule_letters': ['ق', 'ش', 'ک', 'ف', 'ع', 'س', 'ب'],
+  'rule_letters': [
+    'ا', 'ب', 'ت', 'د', 'ر', 'ز', 'س', 'ش', 'ع', 'ف', 'ق', 'ک', 'ل', 'م', 'ن', //
+    'و', 'ه',
+  ],
   'rules': {
     'reverse': {'letter': 'ق', 'on': true},
     'skip': {'letter': 'ش', 'on': true},
