@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!--
+  Promo for the group rooms «اتاق», 1080x1920.
+  The whole picture is a pure function of time: window.seek(seconds).
+  Opened in a browser it plays in a loop; render.mjs opens it with #capture
+  and calls seek() frame by frame. Timings and captions live in promo.js.
+-->
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>rooms promo</title>
+<style>
+@font-face { font-family: Vazirmatn; font-weight: 700; src: url(../../client/assets/fonts/Vazirmatn-Bold.ttf); }
+@font-face { font-family: Vazirmatn; font-weight: 800; src: url(../../client/assets/fonts/Vazirmatn-ExtraBold.ttf); }
+@font-face { font-family: Vazirmatn; font-weight: 900; src: url(../../client/assets/fonts/Vazirmatn-Black.ttf); }
+
+/* client/lib/core/theme/app_tokens.dart + app_scene_tokens.dart, light */
+:root {
+  --surface: #FFFFFF; --ink: #1E1B2E; --wash: #F0EBE0;
+  --indigo: #4C5FE0; --indigoDeep: #3546B8;
+  --teal: #16A38F; --tealDeep: #0E8071;
+  --amber: #F5A524; --amberDeep: #C97F0C; --onAmber: #3A2606;
+  --coral: #EF4B3C; --coralDeep: #C22E22;
+  --sky1: #FFE2B6; --sky2: #FCCDAE; --sky3: #F6EADB;
+  --tileDeep: #E3D2B6;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; overflow: hidden; }
+body { font-family: Vazirmatn; font-weight: 800; color: var(--ink); }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; direction: ltr; }
+#stage > * { position: absolute; }
+.full { left: 0; top: 0; width: 1080px; height: 1920px; }
+.abs { position: absolute; left: 0; top: 0; }
+
+/* Phone: the screen is 786x1704 (the goldens' size), images hold 2x that. */
+.phone { position: absolute; left: 0; top: 0; width: 786px; height: 1704px; transform-origin: 0 0; }
+.phone .case { position: absolute; inset: -24px; border-radius: 92px; background: #2F2846;
+  border: 8px solid var(--ink); box-shadow: 0 22px 0 0 var(--ink); }
+.phone .screen { position: absolute; inset: 0; border-radius: 64px; overflow: hidden; background: var(--sky2); }
+.phone img { position: absolute; left: 0; top: 0; width: 786px; height: 1704px; }
+.mark { position: absolute; border: 9px solid var(--amber); border-radius: 40px; }
+.mark::before { content: ""; position: absolute; inset: -14px; border: 5px solid var(--ink); border-radius: 50px; }
+.tap { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%;
+  background: rgba(255,255,255,.55); border: 8px solid var(--ink); }
+
+/* Caption: the game's chunky card. Solid edges, no blur. */
+.cap { position: absolute; left: 60px; width: 960px; top: 268px; height: 300px; display: flex;
+  align-items: center; justify-content: center; }
+.cap .card { position: relative; direction: rtl; text-align: center; background: var(--surface);
+  border: 9px solid var(--ink); border-radius: 56px; box-shadow: 0 16px 0 0 var(--ink);
+  padding: 30px 52px 36px; font-size: 74px; line-height: 1.42; font-weight: 900; white-space: nowrap; }
+.cap .pill { position: absolute; top: -58px; right: 50%; transform: translateX(50%); padding: 2px 44px 8px;
+  border: 8px solid var(--ink); border-radius: 60px; color: #fff; font-size: 54px; line-height: 1.5; }
+.cap .card.piled { padding-top: 54px; }
+.key { display: inline-block; width: 94px; height: 94px; line-height: 82px; margin: 0 8px; border-radius: 26px;
+  border: 8px solid var(--ink); color: #fff; text-align: center; vertical-align: -2px; font-size: 58px; }
+
+.seat { position: absolute; width: 168px; height: 168px; margin: -84px 0 0 -84px; border-radius: 50%;
+  border: 11px solid var(--ink); display: flex; align-items: center; justify-content: center;
+  font-size: 82px; font-weight: 900; color: #fff; }
+.btn { position: absolute; direction: rtl; border: 10px solid var(--ink); border-radius: 60px; color: #fff;
+  text-align: center; font-weight: 900; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="promo.js"></script>
+</body>
+</html>
