@@ -494,9 +494,19 @@ void main() {
       // The rest are rows, from 4th on.
       expect(find.byType(BoardRow, skipOffstage: false), findsNWidgets(9));
       expect(find.text('مریم ک.'), findsOneWidget);
-      // 4th: +39 for the week, with the games and wins behind it.
+      // 4th: +39 for the week, with the games, wins and losses behind it.
       expect(find.text('+۳۹'), findsOneWidget);
-      expect(find.text('۸ بازی · ۴ برد'), findsOneWidget);
+      expect(find.text('۸ بازی · ۴ برد · ۴ باخت'), findsOneWidget);
+      // The podium shows them too (1st: 7 wins of 8 games).
+      for (final line in ['۷ برد · ۱ باخت', '۶ برد · ۲ باخت']) {
+        expect(
+          find.descendant(
+            of: find.byType(BoardPodium),
+            matching: find.text(line),
+          ),
+          findsOneWidget,
+        );
+      }
       // A losing week is a negative number with a real minus.
       expect(find.text('−۱۷'), findsOneWidget);
       // Own row, pinned, from the server's rank/score.

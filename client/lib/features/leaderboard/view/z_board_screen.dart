@@ -28,9 +28,9 @@ import 'package:wordchain/features/leaderboard/view/widgets/board_tabs.dart';
 /// Challenge, word points; three sub-tabs «حرف اول / دوم / سوم», one board per
 /// type) and «دوستان» (`type=friends`, friends by rating). The canvas's
 /// «بلندترین زنجیر» sub-line is real only on the daily board (`chain_length`);
-/// the rating boards show the games behind a row instead (with this week's wins,
-/// or the all-time wins and losses). No rank deltas, leagues or player counts
-/// exist on the server, so none are drawn.
+/// the rating boards show the games behind a row instead (with the wins and
+/// losses on the weekly and all-time boards). No rank deltas, leagues or player
+/// counts exist on the server, so none are drawn.
 class ZBoardScreen extends StatelessWidget {
   /// Clock for the countdowns; tests pass a fixed one.
   final DateTime Function()? clock;

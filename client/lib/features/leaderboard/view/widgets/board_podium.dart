@@ -74,16 +74,16 @@ class _Pedestal extends StatelessWidget {
     final z = context.z;
     final zs = context.zs;
     final first = place == 1;
-    // Under the name: the Daily chain, or the all-time games and record. The
-    // record takes its own line because the pedestals are narrow.
+    // Under the name: the Daily chain, or the weekly / all-time games and
+    // record. The record takes its own line because the pedestals are narrow.
     final games = entry.games;
-    final record = boardRecord(entry.wins, entry.losses);
+    final record = boardEntryRecord(tab, entry);
+    final withRecord = tab == BoardTab.weekly || tab == BoardTab.allTime;
     final subLines = <String>[
       if (tab == BoardTab.daily)
         if (boardRowSub(tab, entry) case final chain?) chain,
-      if (tab == BoardTab.allTime && games != null)
-        '${toPersianDigits(games)} بازی',
-      if (tab == BoardTab.allTime && record != null) record,
+      if (withRecord && games != null) '${toPersianDigits(games)} بازی',
+      if (withRecord && record != null) record,
     ];
     final sub = subLines.isEmpty ? null : subLines.join('، ');
     final disc = first ? 66.0 : 56.0;

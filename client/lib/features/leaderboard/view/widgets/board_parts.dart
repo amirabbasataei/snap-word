@@ -113,9 +113,21 @@ String? boardRecord(int? wins, int? losses) =>
         ? null
         : '${toPersianDigits(wins)} برد · ${toPersianDigits(losses)} باخت';
 
+/// An entry's [boardRecord]. The weekly board sends no losses: draws are not
+/// rated, so they are the rated games that were not won.
+String? boardEntryRecord(BoardTab tab, LeaderboardEntry e) {
+  final games = e.games;
+  final wins = e.wins;
+  final losses =
+      tab == BoardTab.weekly && games != null && wins != null
+          ? games - wins
+          : e.losses;
+  return boardRecord(wins, losses);
+}
+
 /// The sub-line of a row under the name: the Daily chain, or the games behind
-/// the rating (with this week's wins, or the all-time wins and losses). Null
-/// when the server sent none.
+/// the rating (with the wins and losses on the weekly and all-time boards).
+/// Null when the server sent none.
 String? boardRowSub(BoardTab tab, LeaderboardEntry e) {
   if (tab == BoardTab.daily) {
     final chain = e.chainLength;
@@ -124,12 +136,8 @@ String? boardRowSub(BoardTab tab, LeaderboardEntry e) {
   final games = e.games;
   if (games == null) return null;
   final played = '${toPersianDigits(games)} بازی';
-  final record = boardRecord(e.wins, e.losses);
-  if (tab == BoardTab.allTime && record != null) return '$played · $record';
-  final wins = e.wins;
-  return tab == BoardTab.weekly && wins != null
-      ? '$played · ${toPersianDigits(wins)} برد'
-      : played;
+  final record = boardEntryRecord(tab, e);
+  return record == null ? played : '$played · $record';
 }
 
 /// The player's own subtitle under «تو — name». Everything here is derived
