@@ -1,5 +1,5 @@
 // Everything on screen is computed from one number, the time in seconds.
-// Cuts sit on the music's grid (music.mjs, 160 BPM): one bar = 1.5 s, so 0.75 s = half a bar.
+// Cuts sit on the music's grid (music.mjs, 80 BPM): one beat = 0.75 s.
 // Change a scene's length and music.mjs' FORM has to follow.
 
 const C = {

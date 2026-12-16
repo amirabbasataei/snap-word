@@ -1,14 +1,15 @@
 // The promo's music, synthesised from scratch (no samples, nothing to license).
 //   node music.mjs [out.wav]
-// Bright pop / future bass in D major, 160 BPM: one bar = 1.5 s, so every cut of
-// promo.js (multiples of 0.75 s) is a bar or half-bar line, and the form follows the scenes.
+// Warm, laid-back pop in D major, 80 BPM: one beat = 0.75 s, so every cut of promo.js
+// (multiples of 0.75 s) falls on a beat, and the form follows the scenes.
+// Written in units of two beats (BAR, 1.5 s, one chord) of eight steps.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SR = 48000, N = Math.round(1733 / 30 * SR), BAR = 1.5, STEP = BAR / 16;
+const SR = 48000, N = Math.round(1733 / 30 * SR), BAR = 1.5, STEP = BAR / 8;
 
-// First bar, length in bars. Half bars are drum fills into the next section.
+// First unit, length in units. Half units (one beat) are small fills into the next section.
 const FORM = [
   { at: 0, len: 3, kind: 'intro' },     // hook
   { at: 3, len: 9, kind: 'drop' },      // list, private room, table
@@ -23,17 +24,14 @@ const CHORDS = [ // G, A, F#m, Bm
   { bass: 31, notes: [55, 59, 62, 66] }, { bass: 33, notes: [57, 61, 64, 69] },
   { bass: 30, notes: [54, 57, 61, 64] }, { bass: 35, notes: [54, 59, 62, 66] },
 ];
-// Melody as [step, midi] per bar.
+// Melody as [step, midi] per unit.
 const HOOK = [
-  [[0, 74], [3, 76], [6, 78], [10, 76], [12, 74], [14, 71]], [[0, 76], [3, 78], [6, 81], [10, 78], [12, 76]],
-  [[0, 78], [3, 76], [6, 73], [10, 76], [12, 78], [14, 81]], [[0, 78], [3, 74], [6, 71], [10, 74], [12, 76], [14, 78]],
-  [[0, 83], [3, 81], [6, 78], [10, 81], [12, 83]], [[0, 81], [3, 78], [6, 76], [10, 78], [12, 81]],
-  [[0, 81], [3, 78], [6, 76], [10, 78], [12, 73]], [[0, 74], [4, 78], [8, 83], [12, 86]],
+  [[0, 74], [2, 76], [3, 78], [6, 76]], [[0, 76], [3, 73], [6, 76]],
+  [[0, 78], [2, 76], [3, 73], [6, 76]], [[0, 74], [3, 71], [6, 74]],
+  [[0, 78], [2, 81], [3, 83], [6, 81]], [[0, 81], [3, 78], [6, 76]],
+  [[0, 78], [2, 76], [3, 73], [6, 76]], [[0, 74], [4, 78], [6, 83]],
 ];
-const VERSE = [
-  [[0, 78], [2, 78], [6, 74], [8, 76], [14, 74]], [[0, 76], [2, 76], [6, 73], [8, 76], [12, 78]],
-  [[0, 81], [2, 81], [6, 78], [8, 76], [14, 73]], [[0, 74], [6, 78], [8, 76], [12, 74]],
-];
+const VERSE = [[[0, 78], [4, 74], [6, 76]], [[0, 76], [4, 73]], [[0, 81], [4, 78], [6, 76]], [[0, 74], [4, 71]]];
 
 // ---- tools -------------------------------------------------------------------
 const hz = m => 440 * 2 ** ((m - 69) / 12), TAU = Math.PI * 2;
@@ -103,8 +101,8 @@ function supersaw(t, notes, dur, { cut = 5000, g = 1, attack = .004, wetness = .
 }
 function bell(t, m, g = 1, { bright = 1, pan = 0 } = {}) { // marimba-like pluck + a sine octave
   const f = hz(m);
-  play(t, .75, (i, s, k) => {
-    const v = g * .2 * (1 - k) * Math.min(1, s / .002) * (Math.sin(TAU * f * s + bright * 2.2 * Math.exp(-s * 26) * Math.sin(TAU * f * 3.01 * s)) * Math.exp(-s * 6) + .35 * Math.sin(TAU * 2 * f * s) * Math.exp(-s * 10));
+  play(t, 1.3, (i, s, k) => {
+    const v = g * .2 * (1 - k) * Math.min(1, s / .002) * (Math.sin(TAU * f * s + bright * 2.2 * Math.exp(-s * 26) * Math.sin(TAU * f * 3.01 * s)) * Math.exp(-s * 4.2) + .35 * Math.sin(TAU * 2 * f * s) * Math.exp(-s * 10));
     put(lead, i, v, pan); put(wet, i, v * .3); put(echo, i, v * .3);
   });
 }
@@ -118,61 +116,59 @@ function synthLead(t, m, dur, g = 1) { // doubles the hook in the drops
 }
 
 // ---- the arrangement --------------------------------------------------------------
-const RHYTHM = [[0, 2.4], [3, 2.4], [6, 3], [10, 1.6], [12, 3.4]]; // chord stabs, locked to the hook
+const STABS = [[0, 2.7], [3, 2.7], [6, 1.8]]; // chords, locked to the hook
 for (const { at, len, kind } of FORM) {
   const t0 = at * BAR, whole = Math.floor(len), fill = len - whole;
-  if (kind !== 'verse') crash(t0, kind === 'win' ? 1.2 : kind === 'break' || kind === 'build' ? .6 : .9);
+  if (kind === 'drop' || kind === 'win' || kind === 'outro') crash(t0, kind === 'win' ? 1 : .7);
   for (let b = 0; b < whole; b++) {
-    const t = t0 + b * BAR, at16 = s => t + s * STEP, c = CHORDS[b % 4], last = b === whole - 1;
+    const t = t0 + b * BAR, c = CHORDS[b % 4], odd = b % 2, last = b === whole - 1;
+    const step = s => t + (s + (s % 2 === 1 ? .12 : 0)) * STEP; // off-steps lean back a little
     const full = kind === 'drop' || kind === 'win' || kind === 'outro';
 
     if (full) {
-      (kind === 'drop' ? [0, 6, 10] : [0, 6, 8, 14]).forEach(s => kick(at16(s)));
-      (kind === 'drop' ? [8] : [4, 12]).forEach(s => clap(at16(s)));
-      if (kind === 'drop') [4, 12].forEach(s => snap(at16(s), .7));
-      for (let s = 0; s < 16; s++) hat(at16(s), s % 4 === 2 ? 1 : s % 2 ? .4 : .65, s % 8 === 6, s % 2 ? -.3 : .2);
-      if (b % 2) [13.5, 14.5, 15.5].forEach(s => hat(at16(s), .5, false, -.2));
-      bass(at16(0), c.bass, 5.4 * STEP); bass(at16(6), c.bass, 3.6 * STEP, .95); bass(at16(10), c.bass + (b % 4 === 3 ? 0 : 12), 1.8 * STEP, .7); bass(at16(12), c.bass, 3.6 * STEP, .9);
-      RHYTHM.forEach(([s, d]) => supersaw(at16(s), [...c.notes, c.notes[0] + 12], d * STEP, { cut: 7200, g: 1 }));
-      HOOK[b % 8].forEach(([s, m], k, a) => { bell(at16(s), m, 1, { pan: k % 2 ? .12 : -.12 }); synthLead(at16(s), m, Math.min(((a[k + 1]?.[0] ?? 16) - s) * .8, 3) * STEP); });
+      (kind === 'drop' ? [[0, 7], [2]][odd] : [[0, 3], [0, 2]][odd]).forEach(s => kick(step(s), s ? .8 : 1));
+      clap(step(4), .85);
+      for (let s = 0; s < 8; s++) hat(step(s), s % 4 === 2 ? .8 : s % 2 ? .22 : .5, odd && s === 6, s % 2 ? -.3 : .2);
+      bass(step(0), c.bass, 2.7 * STEP); bass(step(odd ? 2 : 5), c.bass, (odd ? 3.4 : 1.7) * STEP, .8); bass(step(odd ? 6 : 7), c.bass + (odd ? 12 : 0), .9 * STEP, .65);
+      STABS.forEach(([s, d]) => supersaw(step(s), [...c.notes, c.notes[0] + 12], d * STEP, { cut: kind === 'drop' ? 4600 : 6200, g: .9, attack: .012, wetness: .35 }));
+      HOOK[b % 8].forEach(([s, m], k, a) => { bell(step(s), m, 1.05, { pan: k % 2 ? .12 : -.12 }); synthLead(step(s), m, Math.min(((a[k + 1]?.[0] ?? 8) - s) * .85, 2.4) * STEP, kind === 'drop' ? .6 : .9); });
     }
     if (kind === 'verse') {
-      [0, 7, 10].forEach(s => kick(at16(s), .95)); clap(at16(8), .8); [4, 12].forEach(s => snap(at16(s), .8));
-      for (let s = 0; s < 16; s += 2) hat(at16(s), s % 4 === 2 ? .9 : .5);
-      bass(at16(0), c.bass, 2.6 * STEP); bass(at16(3), c.bass, 1.6 * STEP, .7); bass(at16(7), c.bass, 2.2 * STEP, .9); bass(at16(10), c.bass, 3 * STEP, .9);
-      [2, 6, 10, 14].forEach(s => supersaw(at16(s), c.notes, 1.1 * STEP, { cut: 3400, g: .8 }));
-      VERSE[b % 4].forEach(([s, m]) => bell(at16(s), m, 1.15, { bright: 1.3 }));
-      for (let s = 0; s < 16; s += 2) bell(at16(s + 1), c.notes[(s / 2) % 4] + 24, .22, { pan: s % 4 ? .5 : -.5 });
+      [[0, 7], [2]][odd].forEach(s => kick(step(s), .75)); snap(step(4), 1.2);
+      for (let s = 0; s < 8; s += 2) hat(step(s), s % 4 === 2 ? .6 : .35);
+      bass(step(0), c.bass, 2.6 * STEP, .85); bass(step(odd ? 2 : 5), c.bass, 1.8 * STEP, .7);
+      [2, 6].forEach(s => supersaw(step(s), c.notes, 1.5 * STEP, { cut: 2800, g: .8, attack: .01, wetness: .4 }));
+      VERSE[b % 4].forEach(([s, m]) => bell(step(s), m, 1.2, { bright: 1.2 }));
+      [1, 3, 5, 7].forEach((s, k) => bell(step(s), c.notes[k] + 12, .28, { pan: k % 2 ? .5 : -.5 }));
     }
-    if (kind === 'intro') {
-      [0, 6, 10].forEach(s => kick(at16(s), .6)); clap(at16(8), .6);
-      for (let s = 0; s < 16; s += 2) hat(at16(s), s % 4 === 2 ? .8 : .45);
-      bass(at16(0), c.bass, 5 * STEP, .55); bass(at16(6), c.bass, 3 * STEP, .45); bass(at16(10), c.bass, 5 * STEP, .45);
-      RHYTHM.forEach(([s, d]) => supersaw(at16(s), c.notes, d * STEP, { cut: 1500 + 900 * b, g: .85 }));
-      HOOK[b].forEach(([s, m]) => bell(at16(s), m, 1.2));
+    if (kind === 'intro') { // melody and chords first, the beat arrives unit by unit
+      supersaw(t, c.notes, BAR * .97, { cut: 1300 + 500 * b, g: .6, attack: .05, wetness: .5 });
+      bass(t, c.bass, BAR * .95, .5); snap(step(4), b ? .9 : .6);
+      HOOK[b].forEach(([s, m]) => bell(step(s), m, 1.3));
+      if (b) { kick(step(0), .6); [2, 6].forEach(s => hat(step(s), .45)); }
     }
     if (kind === 'break' || kind === 'build') {
-      supersaw(t, c.notes, BAR * .97, { cut: kind === 'build' ? 1800 + 1500 * b : 1500 + 500 * b, g: .75, attack: .06, wetness: .5 });
-      bass(t, c.bass, BAR * .95, .55);
-      [4, 12].forEach(s => snap(at16(s), 1)); for (let s = 2; s < 16; s += 4) hat(at16(s), .6);
-      if (kind === 'build') { [0, 4, 8, 12].forEach(s => kick(at16(s), .7)); HOOK[4 + b].forEach(([s, m]) => bell(at16(s), m, 1.1)); }
-      else for (let s = 0; s < 16; s += 2) bell(at16(s), c.notes[[0, 2, 1, 3, 2, 1, 3, 2][s / 2]] + 12 + (s === 12 ? 12 : 0), .85, { pan: s % 4 ? .3 : -.3 });
+      supersaw(t, c.notes, BAR * .97, { cut: kind === 'build' ? 1700 + 1000 * b : 1400 + 400 * b, g: .8, attack: .06, wetness: .5 });
+      bass(t, c.bass, BAR * .95, .55); snap(step(4), .9);
+      if (kind === 'build') { kick(step(0), .65); [2, 6].forEach(s => hat(step(s), .5)); HOOK[4 + b].forEach(([s, m]) => bell(step(s), m, 1.15)); }
+      else [0, 2, 4, 6].forEach((s, k) => bell(step(s), c.notes[[0, 2, 3, 1][k]] + 12, 1, { pan: k % 2 ? .3 : -.3 }));
     }
-    if (last && !fill && (kind === 'intro' || kind === 'break')) { riser(t - (kind === 'break' ? BAR : 0), kind === 'break' ? 2 * BAR : BAR); roll(at16(8), 8); }
+    if (last && !fill && (kind === 'intro' || kind === 'break')) { riser(t, BAR, .5); clap(step(6), .35); clap(step(7), .5); }
   }
   if (fill) {
     const t = t0 + whole * BAR;
-    if (kind === 'outro') { // half a bar of A, then the final D chord rings out
-      kick(t); kick(t + 4 * STEP); clap(t + 4 * STEP); roll(t + 6 * STEP, 2, 1.2); bass(t, 33, 7.5 * STEP);
-      [0, 3].forEach(s => supersaw(t + s * STEP, [57, 61, 64, 69, 73], 2.4 * STEP, { cut: 7500 }));
-      [[0, 81], [3, 83], [6, 85]].forEach(([s, m]) => { bell(t + s * STEP, m, 1.1); synthLead(t + s * STEP, m, 2 * STEP); });
-      const e = t + 8 * STEP;
-      kick(e); clap(e, .9); crash(e, 1.2); bass(e, 38, 1.5, .9); supersaw(e, [50, 57, 62, 66, 69, 74], .9, { cut: 6500, g: 1, wetness: .6 });
-      [86, 78, 74].forEach((m, k) => bell(e + k * .012, m, 1));
-    } else { // drum fill
-      const c = CHORDS[1]; riser(t - (kind === 'build' ? 2 * BAR : 0), .5 * BAR + (kind === 'build' ? 2 * BAR : 0), kind === 'build' ? 1.2 : .8);
-      roll(t, 8, kind === 'build' ? 1.3 : 1); kick(t, .9); bass(t, c.bass, 6 * STEP, .8); supersaw(t, c.notes, 6 * STEP, { cut: 4200, g: .8 });
-      if (kind !== 'build') [[0, 76], [2, 78], [4, 81], [6, 83]].forEach(([s, m]) => bell(t + s * STEP, m, 1));
+    if (kind === 'outro') { // one beat of A, then the final D chord rings out
+      kick(t, .9); bass(t, 33, 3.6 * STEP, .9); clap(t + 2 * STEP, .5); clap(t + 3 * STEP, .6);
+      supersaw(t, [57, 61, 64, 69, 73], 3.6 * STEP, { cut: 5600, attack: .012, wetness: .35 });
+      [[0, 81], [2, 83], [3, 85]].forEach(([s, m]) => { bell(t + s * STEP, m, 1.1); synthLead(t + s * STEP, m, .9 * STEP, .8); });
+      const e = t + 4 * STEP;
+      kick(e); clap(e, .7); crash(e, 1); bass(e, 38, 1.6, .9); supersaw(e, [50, 57, 62, 66, 69, 74], 1.3, { cut: 5200, attack: .012, wetness: .6 });
+      [86, 78, 74].forEach((m, k) => bell(e + k * .03, m, 1.1));
+    } else {
+      const c = CHORDS[1]; riser(t - (kind === 'build' ? BAR : 0), BAR * (kind === 'build' ? 1.5 : .5), kind === 'build' ? .8 : .45);
+      kick(t, .7); clap(t + 2 * STEP, .4); clap(t + 3 * STEP, .6); bass(t, c.bass, 3.5 * STEP, .75);
+      supersaw(t, c.notes, 3.5 * STEP, { cut: 3200, g: .8, attack: .012, wetness: .4 });
+      [[0, 76], [2, 78], [3, 81]].forEach(([s, m]) => bell(t + s * STEP, m, 1));
     }
   }
 }
@@ -180,7 +176,7 @@ for (const { at, len, kind } of FORM) {
 // ---- mix -----------------------------------------------------------------------------
 // Everything but the drums ducks under the kick: the bounce of the genre.
 const duck = new Float32Array(N).fill(1);
-for (const k of kicks) play(k, .3, (i, s) => { duck[i] = Math.min(duck[i], 1 - .72 * Math.exp(-s * 11) * Math.min(1, s / .002) * (1 - s / .3)); });
+for (const k of kicks) play(k, .45, (i, s) => { duck[i] = Math.min(duck[i], 1 - .6 * Math.exp(-s * 8) * Math.min(1, s / .004) * (1 - s / .45)); });
 
 // Ping-pong echo, three steps apart.
 const D = Math.round(3 * STEP * SR);
@@ -200,7 +196,7 @@ const verb = wet.map((x, c) => {
   return y;
 });
 
-const GAIN = { drums: .5, low: .32, chords: 1.15, lead: 1.35, fx: .8, verb: .07 };
+const GAIN = { drums: .58, low: .32, chords: 1.15, lead: 1.35, fx: .8, verb: .07 };
 const mix = [0, 1].map(c => {
   const o = new Float32Array(N), hp = new Svf().set(32, .7), air = new Svf().set(3200, .6);
   for (let i = 0; i < N; i++) {
