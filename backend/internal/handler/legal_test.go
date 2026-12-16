@@ -4,11 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
+	"wordchain/backend/internal/config"
 	"wordchain/backend/internal/handler"
 	"wordchain/backend/internal/legal"
 )
@@ -68,6 +70,77 @@ func TestLegal_PagesServedPublicly(t *testing.T) {
 		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: missing nosniff", tc.path)
 		}
+	}
+}
+
+// The pages state the group rooms' numbers as plain text, so a change in
+// config has to fail here until the text follows it.
+func TestLegal_GroupRooms(t *testing.T) {
+	r := newLegalRouter(t)
+	terms := legalGet(r, http.MethodGet, "/terms").Body.String()
+	privacy := legalGet(r, http.MethodGet, "/privacy").Body.String()
+
+	fees := make([]string, len(config.PartyFeeOptions))
+	for i, fee := range config.PartyFeeOptions {
+		fees[i] = faInt(fee)
+		if fee == 0 {
+			fees[i] += " (رایگان)"
+		}
+	}
+	last := len(fees) - 1
+	for _, frag := range []string{
+		strings.Join(fees[:last], "، ") + " و " + fees[last] + " سکه",
+		faInt(config.PartyPrizeSplit[0]) + " درصد",
+		faInt(config.PartyPrizeSplit[1]) + " درصد",
+		"تا " + faInt(config.PartyReconnectSec) + " ثانیه",
+		"سه نوبت پیاپی", // config.PartyAFKTurns
+		"ورودی همهٔ بازیکنان آن بازی",
+		"اشتراک ویژه لازم نیست",
+	} {
+		if !strings.Contains(terms, frag) {
+			t.Errorf("/terms: missing %q", frag)
+		}
+	}
+	if config.PartyAFKTurns != 3 {
+		t.Errorf("PartyAFKTurns = %d: update the sentence in terms.html", config.PartyAFKTurns)
+	}
+	// Preset messages have been free for everyone since 2026-11-30.
+	if strings.Contains(terms, "فقط دارندگان اشتراک ویژه می‌توانند برای حریف پیام بفرستند") {
+		t.Error("/terms: still says messages are for subscribers only")
+	}
+
+	for _, frag := range []string{
+		"بازی‌های اتاق گروهی",
+		"فهرست اتاق‌های عمومی",
+		"دعوت به اتاق",
+		"در اتاق گروهی می‌فرستید ذخیره <b>نمی‌شود</b>",
+	} {
+		if !strings.Contains(privacy, frag) {
+			t.Errorf("/privacy: missing %q", frag)
+		}
+	}
+}
+
+// faInt writes a number in Persian digits.
+func faInt(n int) string {
+	return strings.Map(func(d rune) rune {
+		if d >= '0' && d <= '9' {
+			return '۰' + d - '0'
+		}
+		return d
+	}, strconv.Itoa(n))
+}
+
+// The three spellings of the date must be the same day.
+func TestLegal_DateSpellingsAgree(t *testing.T) {
+	jal := strings.Map(func(d rune) rune {
+		if d >= '۰' && d <= '۹' {
+			return '0' + d - '۰'
+		}
+		return d
+	}, legal.UpdatedFa)
+	if jal != legal.UpdatedJal {
+		t.Errorf("UpdatedFa = %q, UpdatedJal = %q", legal.UpdatedFa, legal.UpdatedJal)
 	}
 }
 

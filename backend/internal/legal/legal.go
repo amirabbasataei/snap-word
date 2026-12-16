@@ -23,11 +23,11 @@ import (
 // either page changes in a way users should notice; a future re-acceptance
 // flow can compare against Version. Updated is the same day in both calendars.
 const (
-	Version     = "1.6"
-	VersionFa   = "۱٫۶"
-	UpdatedISO  = "2026-12-13"
-	UpdatedJal  = "1405/09/22"
-	UpdatedFa   = "۱۴۰۵/۰۹/۲۲"
+	Version     = "1.7"
+	VersionFa   = "۱٫۷"
+	UpdatedISO  = "2026-12-15"
+	UpdatedJal  = "1405/09/24"
+	UpdatedFa   = "۱۴۰۵/۰۹/۲۴"
 	OwnerFa     = "امیرعباس عطائی"
 	OwnerEn     = "AmirAbbas Ataei"
 	ContactMail = "a.ataei1991@gmail.com"
