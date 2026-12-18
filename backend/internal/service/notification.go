@@ -65,6 +65,11 @@ func NewNotificationService(cfg *config.Config, notifRepo *repository.Notificati
 
 // SendToUser fetches all device tokens for userID and sends a push notification to each.
 func (s *NotificationService) SendToUser(ctx context.Context, userID, title, body string) error {
+	return s.SendToUserRoute(ctx, userID, title, body, "")
+}
+
+// SendToUserRoute is SendToUser with the in-app page a tap opens ("" = just the app).
+func (s *NotificationService) SendToUserRoute(ctx context.Context, userID, title, body, route string) error {
 	if !s.configured() {
 		slog.Info("notification.SendToUser (FCM not configured)", "userID", userID, "title", title)
 		return nil
@@ -76,11 +81,15 @@ func (s *NotificationService) SendToUser(ctx context.Context, userID, title, bod
 	// Deliver in the background on a detached context: FCM latency must not
 	// block the caller's request, and a client disconnect must not cancel it.
 	bg := context.WithoutCancel(ctx)
+	var data map[string]string
+	if route != "" {
+		data = map[string]string{"route": route}
+	}
 	go func() {
 		bg, cancel := context.WithTimeout(bg, 30*time.Second)
 		defer cancel()
 		for _, token := range tokens {
-			if err := s.sendToToken(bg, token, title, body); err != nil {
+			if err := s.sendMessage(bg, token, title, body, data); err != nil {
 				slog.Warn("notification: send failed", "userID", userID, "error", err)
 			}
 		}

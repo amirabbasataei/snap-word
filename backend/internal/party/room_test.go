@@ -296,15 +296,15 @@ func newLive(t *testing.T) *live {
 		Enabled:       l.enabled.Load,
 		OnListChanged: func() { l.lists.Add(1) },
 
-		Usernames:     seatNames{},
-		Perks:         seatPerks{"b": {Premium: true, AvatarID: "lion"}},
-		Taunts:        tauntList{"hurry_up": "زود باش!"},
-		Streak:        l.streak,
-		WordMisses:    l.misses,
-		Playing:       l.playing,
-		Duel:          l.duel,
-		Timing:        l.clock,
-		Rng:           keepOrder{},
+		Usernames:  seatNames{},
+		Perks:      seatPerks{"b": {Premium: true, AvatarID: "lion"}},
+		Taunts:     tauntList{"hurry_up": "زود باش!"},
+		Streak:     l.streak,
+		WordMisses: l.misses,
+		Playing:    l.playing,
+		Duel:       l.duel,
+		Timing:     l.clock,
+		Rng:        keepOrder{},
 	})
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -937,9 +937,11 @@ func TestPartyHostHandOver(t *testing.T) {
 		t.Fatalf("error: %+v", m)
 	}
 
+	// An absent host keeps the seat, and the room once back, but somebody who is
+	// there can start meanwhile.
 	l.drop("b")
 	l.clock.Advance(30 * time.Second)
-	l.state("c", func(s *roomState) bool { return len(s.Players) == 3 && s.HostID == "c" })
+	l.state("c", func(s *roomState) bool { return len(s.Players) == 4 && s.HostID == "c" })
 	l.send("c", `{"type":"start"}`)
 	if gs := l.all("game_start").State; !slices.Equal(playerIDs(gs.Players), []string{"c", "d", "e"}) {
 		t.Fatalf("players: %v", playerIDs(gs.Players))
@@ -949,7 +951,11 @@ func TestPartyHostHandOver(t *testing.T) {
 func TestPartyIdleRoomsClose(t *testing.T) {
 	l := newLive(t)
 	l.table(2)
-	l.clock.Advance(10 * time.Minute)
+	l.clock.Advance(24*time.Hour - time.Second)
+	if l.room.Status() != StatusWaiting {
+		t.Fatal("closed before its day was over")
+	}
+	l.clock.Advance(time.Second)
 	if m := l.all("room_closed"); m.Reason != "wait_timeout" {
 		t.Fatalf("waiting: %+v", m)
 	}

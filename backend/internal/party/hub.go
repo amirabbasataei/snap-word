@@ -23,8 +23,9 @@ type globalShuffler struct{}
 
 func (globalShuffler) Shuffle(n int, swap func(i, j int)) { mathrand.Shuffle(n, swap) }
 
-// Hub holds the rooms. They live in memory only (one server instance, like the
-// 1v1 hub), so a restart ends them. A player belongs to at most one room.
+// Hub holds the rooms, in memory (one server instance, like the 1v1 hub). A
+// restart ends the running games; the waiting rooms come back from Deps.Store.
+// A player belongs to at most one room.
 //
 // mu is a leaf lock: it is taken while a room's lock is held, so nothing here
 // may lock a room while holding it.
@@ -85,6 +86,7 @@ func (h *Hub) Create(ctx context.Context, hostID string, s Settings, v Visibilit
 		return nil, ErrAlreadyInRoom
 	}
 	profile := h.profile(ctx, hostID)
+	h.leaveAway(hostID, "")
 
 	r := &Room{
 		id:         newRoomID(),
@@ -112,7 +114,16 @@ func (h *Hub) Create(ctx context.Context, hostID string, s Settings, v Visibilit
 	r.startIdle(config.PartyWaitTimeoutMin * time.Minute)
 	slog.Info("party: room created", "room", r.id, "userID", hostID, "mode", s.Mode, "visibility", v)
 	h.changed(v)
+	r.save()
 	return r, nil
+}
+
+// leaveAway gives up the seat the player only holds while away, unless it is in
+// the room they are about to enter.
+func (h *Hub) leaveAway(userID, roomID string) {
+	if r, ok := h.RoomOf(userID); ok && r.id != roomID {
+		r.leaveIfAway(userID)
+	}
 }
 
 // insert gives the room a free code and registers it with its host.
@@ -139,8 +150,8 @@ func (h *Hub) insert(r *Room, hostID string) error {
 }
 
 // Join seats a player (a public room, or an invitation). Joining the room one
-// already belongs to succeeds. It returns ErrRoomNotFound, ErrRoomFull,
-// ErrRoomStarted or ErrAlreadyInRoom.
+// already belongs to succeeds; a seat held elsewhere while away is given up. It
+// returns ErrRoomNotFound, ErrRoomFull, ErrRoomStarted or ErrAlreadyInRoom.
 func (h *Hub) Join(ctx context.Context, roomID, userID string) (*Room, error) {
 	r, ok := h.Room(roomID)
 	if !ok {
@@ -149,7 +160,11 @@ func (h *Hub) Join(ctx context.Context, roomID, userID string) (*Room, error) {
 	if h.inDuel(userID) {
 		return nil, ErrAlreadyInRoom
 	}
+	if err := r.canSeat(userID); err != nil { // before giving up another seat for it
+		return nil, err
+	}
 	profile := h.profile(ctx, userID)
+	h.leaveAway(userID, roomID)
 	claimed, err := h.claim(userID, roomID)
 	if err != nil {
 		return nil, err
@@ -172,10 +187,10 @@ func (h *Hub) JoinByCode(ctx context.Context, code, userID string) (*Room, error
 	return h.Join(ctx, r.id, userID)
 }
 
-// QuickJoin seats the player in the fullest public room with a free seat whose
-// fee is at most maxFee, or returns ErrNoOpenRoom.
+// QuickJoin seats the player in the first listed public room whose fee is at most
+// maxFee, or returns ErrNoOpenRoom.
 func (h *Hub) QuickJoin(ctx context.Context, userID string, maxFee int) (*Room, error) {
-	if _, ok := h.RoomOf(userID); ok || h.inDuel(userID) {
+	if r, ok := h.RoomOf(userID); (ok && !r.Away(userID)) || h.inDuel(userID) {
 		return nil, ErrAlreadyInRoom
 	}
 	for _, s := range h.PublicRooms() {
@@ -207,10 +222,11 @@ type Summary struct {
 	HostName string          `json:"host_name"`
 
 	created time.Time
+	quiet   bool // everybody in it is away
 }
 
-// PublicRooms lists the public rooms waiting with a free seat, fullest first,
-// then oldest.
+// PublicRooms lists the public rooms waiting with a free seat: the ones with
+// somebody around first, then the fullest, then the oldest.
 func (h *Hub) PublicRooms() []Summary {
 	h.mu.Lock()
 	rooms := make([]*Room, 0, len(h.rooms))
@@ -226,6 +242,12 @@ func (h *Hub) PublicRooms() []Summary {
 		}
 	}
 	slices.SortFunc(out, func(a, b Summary) int {
+		if a.quiet != b.quiet {
+			if a.quiet {
+				return 1
+			}
+			return -1
+		}
 		return cmp.Or(cmp.Compare(b.Taken, a.Taken), a.created.Compare(b.created), cmp.Compare(a.RoomID, b.RoomID))
 	})
 	return out
@@ -234,15 +256,23 @@ func (h *Hub) PublicRooms() []Summary {
 func (r *Room) summary() (Summary, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	taken := len(r.seatedInOrder())
-	if r.visibility != VisibilityPublic || r.status != StatusWaiting || taken == 0 || taken >= r.settings.Seats {
+	seated := r.seatedInOrder()
+	taken := len(seated)
+	if r.visibility != VisibilityPublic || r.status != StatusWaiting || taken == 0 {
 		return Summary{}, false
+	}
+	if taken >= r.settings.Seats {
+		if r.overdue() == nil {
+			return Summary{}, false
+		}
+		taken-- // that seat can be had
 	}
 	s := settingsStateOf(r.settings)
 	out := Summary{
 		RoomID: r.id, Mode: s.Mode, Taken: taken, Seats: s.Seats, Fee: s.Fee,
 		TurnSec: s.TurnSec, DropMs: s.DropMs, FloorSec: s.FloorSec, Target: s.Target,
 		Rules: s.Rules, created: r.createdAt,
+		quiet: !slices.ContainsFunc(seated, func(m *member) bool { return !m.away }),
 	}
 	if host := r.find(r.actingHost()); host != nil {
 		out.HostName = host.Username

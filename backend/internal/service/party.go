@@ -91,22 +91,37 @@ type PartySwitch interface {
 	RoomsEnabled(ctx context.Context) bool
 }
 
-// PartyPusher sends a push notification (NotificationService).
+// PartyPusher sends a push notification that opens an in-app page
+// (NotificationService).
 type PartyPusher interface {
-	SendToUser(ctx context.Context, userID, title, body string) error
+	SendToUserRoute(ctx context.Context, userID, title, body, route string) error
 }
 
-// PartyServiceDeps are what the group rooms' API needs. Events and Push may be
-// nil.
-type PartyServiceDeps struct {
-	Hub     *party.Hub
-	Users   PartyUsers
-	Friends PartyFriends
-	Switch  PartySwitch
-	Events  UserNotifier
-	Push    PartyPusher
-	Store   PartyMatchStore
+// PartyPresence counts a player's open event sockets: the app holds one only
+// while it is on screen (ws.UserHub).
+type PartyPresence interface {
+	Connected(userID string) int
 }
+
+// PartyServiceDeps are what the group rooms' API needs. Events, Push and
+// Presence may be nil.
+type PartyServiceDeps struct {
+	Hub      *party.Hub
+	Users    PartyUsers
+	Friends  PartyFriends
+	Switch   PartySwitch
+	Events   UserNotifier
+	Push     PartyPusher
+	Presence PartyPresence
+	Store    PartyMatchStore
+}
+
+// The pages a room push opens. Both are safe from anywhere in the app: the Rooms
+// tab offers the way back into the room, the messages page has the invitations.
+const (
+	partyPushRoute       = "/rooms"
+	partyInvitePushRoute = "/messages"
+)
 
 // PartyService is the REST side of the group rooms «اتاق».
 type PartyService struct {
@@ -114,13 +129,23 @@ type PartyService struct {
 	now  func() time.Time
 
 	mu       sync.Mutex
-	notified map[inviteKey]time.Time
+	notified map[any]time.Time // what was said → when it may be said again
+	// invites wait for friends whose app was closed: friend → room → who invited.
+	invites map[string]map[string]string
 }
 
-type inviteKey struct{ host, friend string }
+// The keys of notified.
+type (
+	inviteKey struct{ host, friend string }
+	joinKey   struct {
+		room, player string
+		full         bool
+	}
+	awaitKey struct{ room, player string }
+)
 
 func NewPartyService(deps PartyServiceDeps) *PartyService {
-	return &PartyService{deps: deps, now: time.Now, notified: map[inviteKey]time.Time{}}
+	return &PartyService{deps: deps, now: time.Now, notified: map[any]time.Time{}, invites: map[string]map[string]string{}}
 }
 
 // Enabled reports whether rooms are switched on.
@@ -273,7 +298,7 @@ func (s *PartyService) Create(ctx context.Context, userID string, settings party
 	if err := settings.Validate(); err != nil {
 		return nil, err
 	}
-	if _, ok := s.deps.Hub.RoomOf(userID); ok {
+	if r, ok := s.deps.Hub.RoomOf(userID); ok && !r.Away(userID) {
 		return nil, party.ErrAlreadyInRoom
 	}
 	if err := s.canPay(ctx, userID, settings.Fee); err != nil {
@@ -328,10 +353,11 @@ func (s *PartyService) JoinByCode(ctx context.Context, userID, code string) (*Pa
 
 func (s *PartyService) join(ctx context.Context, userID string, room *party.Room) (*PartyRoomRef, error) {
 	mine, seated := s.deps.Hub.RoomOf(userID)
+	here := seated && mine.ID() == room.ID()
 	switch {
-	case seated && mine.ID() != room.ID():
+	case seated && !here && !mine.Away(userID):
 		return nil, party.ErrAlreadyInRoom
-	case !seated:
+	case !here:
 		if err := s.canPay(ctx, userID, room.Settings().Fee); err != nil {
 			return nil, err
 		}
@@ -369,51 +395,152 @@ func (s *PartyService) Invite(ctx context.Context, hostID, roomID string, userID
 			continue
 		}
 		invited = append(invited, id)
-		if s.startCooldown(inviteKey{hostID, id}) {
-			s.notifyInvite(ctx, id, inv)
+		if s.startCooldown(inviteKey{hostID, id}, config.PartyInviteCooldownSec*time.Second) {
+			s.notifyInvite(ctx, hostID, id, inv)
 		}
 	}
 	return invited, nil
 }
 
-// startCooldown reports whether this friend may be notified now, and if so
-// starts their cooldown.
-func (s *PartyService) startCooldown(key inviteKey) bool {
+// startCooldown reports whether key may be said now, and if so keeps it quiet
+// for d.
+func (s *PartyService) startCooldown(key any, d time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	for k, at := range s.notified {
-		if now.Sub(at) >= config.PartyInviteCooldownSec*time.Second {
+	for k, until := range s.notified {
+		if !now.Before(until) {
 			delete(s.notified, k)
 		}
 	}
 	if _, waiting := s.notified[key]; waiting {
 		return false
 	}
-	s.notified[key] = now
+	s.notified[key] = now.Add(d)
 	return true
 }
 
-func (s *PartyService) notifyInvite(ctx context.Context, friendID string, inv party.Invitation) {
-	if s.deps.Events != nil {
-		s.deps.Events.Notify(friendID, "room_invite", map[string]any{
-			"room_id":       inv.RoomID,
-			"code":          inv.Code,
-			"host_username": inv.HostName,
-			"mode":          inv.Mode,
-			"fee":           inv.Fee,
-		})
+func (s *PartyService) appOpen(userID string) bool {
+	return s.deps.Presence != nil && s.deps.Presence.Connected(userID) > 0
+}
+
+func (s *PartyService) notifyInvite(ctx context.Context, hostID, friendID string, inv party.Invitation) {
+	if s.appOpen(friendID) {
+		s.sendInvite(friendID, inv)
+	} else {
+		s.keepInvite(hostID, friendID, inv.RoomID)
 	}
 	if s.deps.Push != nil {
-		name := inv.HostName
-		if name == "" {
-			name = "دوستت"
-		}
-		if err := s.deps.Push.SendToUser(ctx, friendID, "دعوت به اتاق",
-			fmt.Sprintf("%s دعوتت کرده به اتاق", name)); err != nil {
+		// The title is how the app recognises this push (PartyCopy.invitePushTitle).
+		if err := s.deps.Push.SendToUserRoute(ctx, friendID, "دعوت به اتاق",
+			fmt.Sprintf("%s دعوتت کرده به اتاق", nameOr(inv.HostName, "دوستت")), partyInvitePushRoute); err != nil {
 			slog.Warn("party: invitation push failed", "userID", friendID, "error", err)
 		}
 	}
+}
+
+func (s *PartyService) sendInvite(friendID string, inv party.Invitation) {
+	if s.deps.Events == nil {
+		return
+	}
+	s.deps.Events.Notify(friendID, "room_invite", map[string]any{
+		"room_id":       inv.RoomID,
+		"code":          inv.Code,
+		"host_username": inv.HostName,
+		"mode":          inv.Mode,
+		"fee":           inv.Fee,
+	})
+}
+
+// keepInvite holds an invitation until the friend opens the app: the event
+// socket keeps no queue, and the push alone has no way into a private room.
+func (s *PartyService) keepInvite(hostID, friendID, roomID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for friend, rooms := range s.invites { // forget the rooms that are gone
+		for id := range rooms {
+			if _, ok := s.deps.Hub.Room(id); !ok {
+				delete(rooms, id)
+			}
+		}
+		if len(rooms) == 0 {
+			delete(s.invites, friend)
+		}
+	}
+	if s.invites[friendID] == nil {
+		s.invites[friendID] = map[string]string{}
+	}
+	s.invites[friendID][roomID] = hostID
+}
+
+// DeliverInvites sends a player who has just opened the app the invitations that
+// came while it was closed, as far as their rooms are still waiting.
+func (s *PartyService) DeliverInvites(userID string) {
+	s.mu.Lock()
+	waiting := s.invites[userID]
+	delete(s.invites, userID)
+	s.mu.Unlock()
+	for roomID, hostID := range waiting {
+		room, ok := s.deps.Hub.Room(roomID)
+		if !ok {
+			continue
+		}
+		if inv, ok := room.InvitationFrom(hostID); ok && !slices.Contains(inv.Members, userID) {
+			s.sendInvite(userID, inv)
+		}
+	}
+}
+
+// Announce pushes what happened in a waiting room to those of its players who are
+// not looking at it. It is the hub's party.Deps.Notify.
+func (s *PartyService) Announce(n party.Notice) {
+	if s.deps.Push == nil {
+		return
+	}
+	full := n.Taken >= n.Seats
+	if n.Kind == party.NoticeJoined &&
+		!s.startCooldown(joinKey{n.RoomID, n.ByID, full}, config.PartyJoinNoticeMin*time.Minute) {
+		return
+	}
+	title, body := partyNoticeText(n, full)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, to := range n.To {
+		// A phone can keep the room's socket for a while after the app has gone to
+		// the background; the event socket is closed at once.
+		if to.InRoom && s.appOpen(to.UserID) {
+			continue
+		}
+		if n.Kind == party.NoticeAwaited &&
+			!s.startCooldown(awaitKey{n.RoomID, to.UserID}, config.PartyAwaitNoticeSec*time.Second) {
+			continue
+		}
+		if err := s.deps.Push.SendToUserRoute(ctx, to.UserID, title, body, partyPushRoute); err != nil {
+			slog.Warn("party: room push failed", "kind", n.Kind, "userID", to.UserID, "error", err)
+		}
+	}
+}
+
+func partyNoticeText(n party.Notice, full bool) (title, body string) {
+	name := nameOr(n.ByName, "یه نفر")
+	switch {
+	case n.Kind == party.NoticeAwaited:
+		return "توی اتاق منتظرتن!", fmt.Sprintf("%s می‌خواد بازی رو شروع کنه. زود بیا", name)
+	case n.Kind == party.NoticeStartedWithout:
+		return "بازی بدون تو شروع شد", "توی اتاق نبودی و بازی شروع شد. سکه‌ای ازت کم نشد"
+	case n.Kind == party.NoticeSeatTaken:
+		return "جات توی اتاق پر شد", "خیلی وقت بود نبودی، جات رسید به یکی دیگه"
+	case full:
+		return "اتاق پر شد!", fmt.Sprintf("%s هم اومد. بیا تا بازی شروع بشه", name)
+	}
+	return "یکی اومد توی اتاق", fmt.Sprintf("%s اومد. الان %s نفر از %s نفرید", name, faNum(n.Taken), faNum(n.Seats))
+}
+
+func nameOr(name, other string) string {
+	if name == "" {
+		return other
+	}
+	return name
 }
 
 // CanConnect reports whether the player may open the room's socket. The kill

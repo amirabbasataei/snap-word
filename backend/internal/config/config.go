@@ -278,8 +278,8 @@ const (
 	PartyTurnSecMin      = 8
 	PartyTurnSecMax      = 20
 	PartyTurnSecDefault  = 12
-	PartyDropMsDefault   = 0    // how much the turn timer drops after each round
-	PartyFloorSecMin     = 3    // the timer never drops below the room's floor
+	PartyDropMsDefault   = 0 // how much the turn timer drops after each round
+	PartyFloorSecMin     = 3 // the timer never drops below the room's floor
 	PartyFloorSecMax     = 8
 	PartyFloorSecDefault = 5
 
@@ -295,12 +295,15 @@ const (
 	PartyChooseSec      = 5 // «انتخاب»: seconds to pick who goes next
 
 	// The live room (internal/party).
-	PartyReconnectSec      = 30  // a disconnected player keeps their seat this long, as in 1v1
-	PartyStartCountdownSec = 3   // a full room starts by itself after this
-	PartyWaitTimeoutMin    = 10  // a waiting room nobody starts is closed
-	PartyResultTimeoutSec  = 120 // a finished room nobody rematches is closed
-	PartyTimerUpdateMs     = 500 // how often timer_update is sent during a turn
-	PartyRejectGapMs       = 300 // rejected words closer than this are told only to their sender
+	PartyReconnectSec      = 30      // a disconnected player keeps their seat this long, as in 1v1
+	PartyStartCountdownSec = 3       // a full room starts by itself after this
+	PartyWaitTimeoutMin    = 24 * 60 // a waiting room is closed this long after the last player sat down
+	PartyAwaySeatMin       = 10      // in a room that has been full this long, a guest away as long can lose the seat to a newcomer
+	PartyJoinNoticeMin     = 10      // the same player coming back to a room within this is not announced again
+	PartyAwaitNoticeSec    = 60      // at most one «the host wants to start» push per player per this long
+	PartyResultTimeoutSec  = 120     // a finished room nobody rematches is closed
+	PartyTimerUpdateMs     = 500     // how often timer_update is sent during a turn
+	PartyRejectGapMs       = 300     // rejected words closer than this are told only to their sender
 	PartyCodeLength        = 6
 	PartyInviteCooldownSec = 60 // the same host does not notify the same friend again within this
 	PartyInviteMaxUsers    = 20 // friends named in one invite request

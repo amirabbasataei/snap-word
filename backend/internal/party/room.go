@@ -47,12 +47,17 @@ type Profile struct {
 }
 
 // member is somebody who belongs to the room: seated, or, after a game, looking
-// at its result. A member without a connection is on a grace timer.
+// at its result. A member without a connection is on a grace timer. When it runs
+// out in a waiting room they keep their seat as «away» (the app is closed, they
+// are told when somebody comes); everywhere else they are out.
 type member struct {
 	Profile
 	client   *client
 	seated   bool // has a seat in the waiting room or in the running game
-	order    int  // when the seat was taken: seat order, and who hosts next
+	entered  bool // has opened the room's socket at least once
+	away     bool // seated in a waiting room, gone for longer than the grace
+	awayAt   time.Time
+	order    int // when the seat was taken: seat order, and who hosts next
 	grace    Timer
 	graceSeq int
 }
@@ -85,6 +90,8 @@ type Room struct {
 	armedFor  time.Time
 	idleSeq   int
 	idleTimer Timer
+	idleAt    time.Time // when idleTimer fires
+	fullAt    time.Time // since when a waiting room has no free seat; zero = it has
 	countSeq  int
 	countdown Timer
 	countAt   time.Time
@@ -151,16 +158,86 @@ func (r *Room) allSeatedConnected() bool {
 	return true
 }
 
-// actingHost is who may start: the room's host while they have a seat, else the
-// longest seated player (the host has not tapped «دوباره» yet).
+// actingHost is who may start: the room's host while they have a seat and are
+// around, else the longest seated player who is (the host is away, or has not
+// tapped «دوباره» yet). With everybody away it stays the host's.
 func (r *Room) actingHost() string {
-	if m := r.find(r.hostID); m != nil && m.seated {
-		return m.ID
+	host := r.find(r.hostID)
+	if host != nil && host.seated && !host.away {
+		return host.ID
 	}
-	if seated := r.seatedInOrder(); len(seated) > 0 {
+	seated := r.seatedInOrder()
+	for _, m := range seated {
+		if !m.away {
+			return m.ID
+		}
+	}
+	if (host == nil || !host.seated) && len(seated) > 0 {
 		return seated[0].ID
 	}
 	return r.hostID
+}
+
+// overdue is the guest who has been away the longest in a room that has been full
+// for a while, so that absent players do not block it for a day; nil if none.
+func (r *Room) overdue() *member {
+	const wait = config.PartyAwaySeatMin * time.Minute
+	now := r.hub.deps.Timing.Now()
+	if r.fullAt.IsZero() || now.Sub(r.fullAt) < wait {
+		return nil
+	}
+	var out *member
+	for _, m := range r.members {
+		if !m.seated || !m.away || m.ID == r.hostID || now.Sub(m.awayAt) < wait {
+			continue
+		}
+		if out == nil || m.awayAt.Before(out.awayAt) {
+			out = m
+		}
+	}
+	return out
+}
+
+// seatError is why userID cannot sit down here, or nil (also when they have).
+func (r *Room) seatError(userID string) error {
+	if r.status == statusClosed {
+		return ErrRoomNotFound
+	}
+	if m := r.find(userID); m != nil && (m.seated || r.status == StatusActive) {
+		return nil
+	}
+	if r.status != StatusWaiting {
+		return ErrRoomStarted
+	}
+	if len(r.seatedInOrder()) >= r.settings.Seats && r.overdue() == nil {
+		return ErrRoomFull
+	}
+	return nil
+}
+
+// canSeat is seatError for the hub.
+func (r *Room) canSeat(userID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.seatError(userID)
+}
+
+// Away reports whether the player only holds a seat here without being around:
+// they may sit down elsewhere, which gives it up.
+func (r *Room) Away(userID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.find(userID)
+	return r.status == StatusWaiting && m != nil && m.away
+}
+
+// leaveIfAway gives up such a seat.
+func (r *Room) leaveIfAway(userID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if m := r.find(userID); r.status == StatusWaiting && m != nil && m.away {
+		r.depart(m)
+	}
 }
 
 // takeSeat seats userID while the room is waiting. The hub has claimed the
@@ -169,18 +246,18 @@ func (r *Room) takeSeat(p Profile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if r.status == statusClosed {
-		return ErrRoomNotFound
+	if err := r.seatError(p.ID); err != nil {
+		return err
 	}
 	m := r.find(p.ID)
 	if m != nil && (m.seated || r.status == StatusActive) {
 		return nil
 	}
-	if r.status != StatusWaiting {
-		return ErrRoomStarted
-	}
 	if len(r.seatedInOrder()) >= r.settings.Seats {
-		return ErrRoomFull
+		lost := r.overdue()
+		r.notify(NoticeSeatTaken, nil, lost)
+		r.remove(lost)
+		r.fullAt = time.Time{} // it is full anew with the newcomer
 	}
 	if m == nil {
 		m = &member{Profile: p}
@@ -193,8 +270,37 @@ func (r *Room) takeSeat(p Profile) error {
 		r.hostID = m.ID
 	}
 	slog.Info("party: player seated", "room", r.id, "userID", m.ID)
+	r.startIdle(config.PartyWaitTimeoutMin * time.Minute) // the room is alive
 	r.seatsChanged()
+	r.announceSeat(m)
 	return nil
+}
+
+// announceSeat tells the others in the room that m sat down.
+func (r *Room) announceSeat(m *member) {
+	var others []*member
+	for _, o := range r.seatedInOrder() {
+		if o != m {
+			others = append(others, o)
+		}
+	}
+	r.notify(NoticeJoined, m, others...)
+}
+
+// notify hands a notice to the server, off the room's lock.
+func (r *Room) notify(kind NoticeKind, by *member, to ...*member) {
+	send := r.hub.deps.Notify
+	if send == nil || len(to) == 0 {
+		return
+	}
+	n := Notice{Kind: kind, RoomID: r.id, Taken: len(r.seatedInOrder()), Seats: r.settings.Seats}
+	if by != nil {
+		n.ByID, n.ByName = by.ID, by.Username
+	}
+	for _, m := range to {
+		n.To = append(n.To, NoticeTo{UserID: m.ID, InRoom: m.client != nil})
+	}
+	go send(n)
 }
 
 // release gives up the player's «one room» slot and their «playing» presence.
@@ -253,9 +359,15 @@ func (r *Room) seatsChanged() {
 		r.shut(closedHostGone)
 		return
 	}
+	if len(r.seatedInOrder()) < r.settings.Seats {
+		r.fullAt = time.Time{}
+	} else if r.fullAt.IsZero() {
+		r.fullAt = r.hub.deps.Timing.Now()
+	}
 	r.updateCountdown()
 	r.broadcastState()
 	r.hub.changed(r.visibility)
+	r.save()
 }
 
 func (r *Room) setPlaying(userID string, playing bool) {
@@ -288,7 +400,8 @@ func (r *Room) connect(c *client) error {
 		r.sendTo(m, outMsg{Type: msgError, Code: codeReplaced})
 		m.client.close()
 	}
-	m.client = c
+	wasAway := m.away
+	m.client, m.entered, m.away = c, true, false
 	m.graceSeq++
 	stopTimer(m.grace)
 	slog.Info("party: player connected", "room", r.id, "userID", c.userID)
@@ -296,6 +409,9 @@ func (r *Room) connect(c *client) error {
 	if r.status == StatusWaiting {
 		r.updateCountdown()
 		r.broadcastState()
+		if wasAway {
+			r.hub.changed(r.visibility) // rooms with somebody around are listed first
+		}
 		return nil
 	}
 	r.sendTo(m, outMsg{Type: msgRoomState, State: r.snapshot()})
@@ -331,6 +447,14 @@ func (r *Room) startGrace(m *member) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		if r.status == statusClosed || m.graceSeq != seq || m.client != nil || r.find(m.ID) != m {
+			return
+		}
+		// Whoever has been in the waiting room keeps the seat while the app is
+		// closed; a seat whose socket never opened was never really taken.
+		if r.status == StatusWaiting && m.seated && m.entered {
+			slog.Info("party: player away", "room", r.id, "userID", m.ID)
+			m.away, m.awayAt = true, r.hub.deps.Timing.Now()
+			r.seatsChanged() // the host may be somebody else now
 			return
 		}
 		r.depart(m)
@@ -453,14 +577,42 @@ func (r *Room) hostStart(m *member) error {
 	if m.ID != r.actingHost() {
 		return ErrNotRoomHost
 	}
-	if len(r.seatedInOrder()) < config.PartyMinSeats {
+	seated := r.seatedInOrder()
+	if len(seated) < config.PartyMinSeats {
 		return ErrNotEnoughPlayers
 	}
-	// Nobody is put into (and charged for) a game while they are away.
-	if !r.allSeatedConnected() {
+	// Nobody is put into (and charged for) a game while they are away: one who
+	// has just dropped is waited for, the game starts without the others if
+	// enough are left, else they are called.
+	var away []*member
+	for _, m := range seated {
+		switch {
+		case m.client != nil:
+		case m.away:
+			away = append(away, m)
+		default:
+			return ErrPlayersNotReady
+		}
+	}
+	if len(seated)-len(away) < config.PartyMinSeats {
+		r.notify(NoticeAwaited, m, away...)
 		return ErrPlayersNotReady
 	}
+	for _, a := range away {
+		a.seated = false // begin drops whoever has no seat
+	}
 	r.begin()
+	switch r.status {
+	case StatusActive:
+		r.notify(NoticeStartedWithout, nil, away...)
+	case StatusWaiting: // it could not start after all: their seats are still theirs
+		if len(away) > 0 {
+			for _, a := range away {
+				a.seated = true
+			}
+			r.seatsChanged()
+		}
+	}
 	return nil
 }
 
@@ -568,6 +720,7 @@ func (r *Room) begin() {
 	for _, id := range ids {
 		r.setPlaying(id, true)
 	}
+	r.save() // a running game is not kept: its fees go back after a restart
 	slog.Info("party: game started", "room", r.id, "players", len(ids), "mode", r.settings.Mode)
 
 	r.armTurn() // before anyone can react to the messages
@@ -666,6 +819,7 @@ func (r *Room) rematch(m *member) error {
 	r.joinSeq++
 	m.seated, m.order = true, r.joinSeq
 	r.seatsChanged()
+	r.announceSeat(m)
 	return nil
 }
 
@@ -738,6 +892,7 @@ func (r *Room) armTick(seq int) {
 // startIdle closes the room if it is still not playing after d.
 func (r *Room) startIdle(d time.Duration) {
 	r.stopIdle()
+	r.idleAt = r.hub.deps.Timing.Now().Add(d)
 	seq := r.idleSeq
 	r.idleTimer = r.hub.deps.Timing.AfterFunc(d, func() {
 		r.mu.Lock()
@@ -768,6 +923,7 @@ func (r *Room) shut(reason string) {
 	r.stopTurn()
 	r.stopIdle()
 	r.stopCountdown()
+	r.save()
 	r.hub.drop(r) // before the sockets close
 	for _, m := range slices.Clone(r.members) {
 		r.remove(m)
@@ -812,14 +968,30 @@ func (r *Room) Invitation(userID string) (Invitation, error) {
 	if r.actingHost() != userID {
 		return Invitation{}, ErrNotRoomHost
 	}
+	return r.invitation(m), nil
+}
+
+func (r *Room) invitation(from *member) Invitation {
 	inv := Invitation{
-		RoomID: r.id, Code: r.code, HostName: m.Username,
+		RoomID: r.id, Code: r.code, HostName: from.Username,
 		Mode: r.settings.Mode, Fee: r.settings.Fee,
 	}
 	for _, other := range r.members {
 		inv.Members = append(inv.Members, other.ID)
 	}
-	return inv, nil
+	return inv
+}
+
+// InvitationFrom is an earlier invitation by userID, if it still stands: they are
+// in the room, whoever hosts it now, and it has a seat.
+func (r *Room) InvitationFrom(userID string) (Invitation, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.find(userID)
+	if m == nil || r.status != StatusWaiting || (len(r.seatedInOrder()) >= r.settings.Seats && r.overdue() == nil) {
+		return Invitation{}, false
+	}
+	return r.invitation(m), true
 }
 
 // ── Sending ───────────────────────────────────────────────────────────────

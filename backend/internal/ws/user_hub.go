@@ -40,6 +40,7 @@ type UserHub struct {
 	offlineTimers map[string]*time.Timer
 	friends       FriendSource
 	grace         time.Duration
+	onConnect     func(userID string)
 }
 
 type userConn struct {
@@ -65,6 +66,10 @@ func (h *UserHub) SetFriendSource(f FriendSource) { h.friends = f }
 
 // SetPresenceGrace overrides presenceGrace (tests). Call before serving.
 func (h *UserHub) SetPresenceGrace(d time.Duration) { h.grace = d }
+
+// SetConnectHook has f called, on its own goroutine, whenever a player opens a
+// socket: the app was just opened or came back. Call before serving.
+func (h *UserHub) SetConnectHook(f func(userID string)) { h.onConnect = f }
 
 // IsOnline reports whether the player has the app open right now.
 func (h *UserHub) IsOnline(userID string) bool {
@@ -192,6 +197,9 @@ func (h *UserHub) Serve(userID string, conn *websocket.Conn) {
 	}()
 
 	go c.writePump()
+	if h.onConnect != nil {
+		go h.onConnect(userID)
+	}
 
 	conn.SetReadLimit(maxMessageSize)
 	_ = conn.SetReadDeadline(time.Now().Add(pongWait))

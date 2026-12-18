@@ -110,6 +110,7 @@ func TestLegal_GroupRooms(t *testing.T) {
 	}
 
 	for _, frag := range []string{
+		"حداکثر " + faInt(config.PartyWaitTimeoutMin/60) + " ساعت پس از آمدن آخرین بازیکن",
 		"بازی‌های اتاق گروهی",
 		"فهرست اتاق‌های عمومی",
 		"دعوت به اتاق",

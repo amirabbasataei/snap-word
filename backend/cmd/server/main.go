@@ -173,6 +173,7 @@ func main() {
 
 	// Group rooms «اتاق» (Phase 31): their own hub, beside the 1v1 one.
 	partyRepo := repository.NewPartyRepository(db)
+	var partySvc *service.PartyService // set below, before any room exists
 	partyHub := party.NewHub(party.Deps{
 		Usernames:     userRepo,
 		Perks:         partyPerks{userRepo},
@@ -184,25 +185,33 @@ func main() {
 		Ledger:        service.NewPartyLedger(partyRepo),
 		Enabled:       func() bool { return settingsSvc.RoomsEnabled(context.Background()) },
 		OnListChanged: func() { userHub.Broadcast("rooms_changed", nil) },
+		Notify:        func(n party.Notice) { partySvc.Announce(n) },
+		Store:         service.NewPartyRoomStore(rdb),
 	})
 	settingsSvc.OnRoomsSwitch(func(enabled bool) {
 		if !enabled {
 			partyHub.CloseIdle()
 		}
 	})
-	partySvc := service.NewPartyService(service.PartyServiceDeps{
-		Hub:     partyHub,
-		Users:   userRepo,
-		Friends: friendRepo,
-		Switch:  settingsSvc,
-		Events:  userHub,
-		Push:    notifSvc,
-		Store:   partyRepo,
+	partySvc = service.NewPartyService(service.PartyServiceDeps{
+		Hub:      partyHub,
+		Users:    userRepo,
+		Friends:  friendRepo,
+		Switch:   settingsSvc,
+		Events:   userHub,
+		Push:     notifSvc,
+		Presence: userHub,
+		Store:    partyRepo,
 	})
-	// No room survived the last process: give back the fees of its games. A
-	// failure is not fatal, the next start tries again.
+	userHub.SetConnectHook(partySvc.DeliverInvites)
+	// No game survived the last process: give back its fees. A failure is not
+	// fatal, the next start tries again.
 	if err := partySvc.RecoverAbandoned(context.Background()); err != nil {
 		slog.Error("party recovery failed", "error", err)
+	}
+	// The rooms still waiting for players come back.
+	if err := partyHub.Restore(context.Background()); err != nil {
+		slog.Error("party rooms not restored", "error", err)
 	}
 	partyHandler := handler.NewPartyHandler(partySvc, authSvc)
 

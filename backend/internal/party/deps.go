@@ -127,6 +127,40 @@ func (t *DuelTracker) InDuel(userID string) bool {
 	return t.playing[userID]
 }
 
+// NoticeKind says what a Notice is about.
+type NoticeKind string
+
+const (
+	NoticeJoined         NoticeKind = "joined"          // ByName sat down; the room may be full now
+	NoticeAwaited        NoticeKind = "awaited"         // ByName wants to start but too few are around
+	NoticeStartedWithout NoticeKind = "started_without" // the game began while they were away
+	NoticeSeatTaken      NoticeKind = "seat_taken"      // a newcomer got the seat of somebody long away
+)
+
+// Notice is something members of a waiting room should hear even with the app
+// closed.
+type Notice struct {
+	Kind         NoticeKind
+	RoomID       string
+	ByID, ByName string
+	To           []NoticeTo
+	Taken, Seats int
+}
+
+// NoticeTo is one addressee; InRoom means they have the room's socket open.
+type NoticeTo struct {
+	UserID string
+	InRoom bool
+}
+
+// RoomStore keeps the waiting rooms over a restart of the server. The calls are
+// made while the room is locked, so they must be quick.
+type RoomStore interface {
+	SaveRoom(ctx context.Context, roomID string, data []byte) error
+	DeleteRoom(ctx context.Context, roomID string) error
+	LoadRooms(ctx context.Context) (map[string][]byte, error)
+}
+
 // Deps are what the rooms need from the rest of the server. Every field may be
 // left nil (the feature it feeds is then off); Timing and Rng have defaults.
 type Deps struct {
@@ -145,6 +179,10 @@ type Deps struct {
 	// OnListChanged is told, at most once per config.PartyListThrottleSec, that
 	// the public list may have changed.
 	OnListChanged func()
+	// Notify is told, on its own goroutine, what the absent should hear.
+	Notify func(Notice)
+	// Store keeps the waiting rooms; nil: a restart ends them.
+	Store RoomStore
 
 	Timing Timing
 	Rng    Shuffler // must be safe for use by several rooms at once

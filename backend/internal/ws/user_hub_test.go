@@ -325,3 +325,19 @@ func TestPlayingIsFalseForAnOfflinePlayer(t *testing.T) {
 	hub.SetPlaying("bob", false)
 	alice.expectNone(t, 150*time.Millisecond)
 }
+
+func TestUserHubConnectHook(t *testing.T) {
+	hub := NewUserHub()
+	opened := make(chan string, 4)
+	hub.SetConnectHook(func(id string) {
+		hub.Notify(id, "hello", nil) // the new socket is registered already
+		opened <- id
+	})
+	c := dialUser(t, hub, "alice")
+	if ev := readEvent(t, c); ev["type"] != "hello" {
+		t.Fatalf("got %v", ev)
+	}
+	if id := <-opened; id != "alice" {
+		t.Fatalf("hook for %q", id)
+	}
+}
