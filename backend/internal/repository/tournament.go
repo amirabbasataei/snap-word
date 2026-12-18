@@ -16,8 +16,8 @@ var (
 	ErrTournamentClosed     = errors.New("tournament registration is closed")
 	ErrTournamentNotEntered = errors.New("not registered in the tournament")
 	ErrTournamentNotWaiting = errors.New("tournament is not full")
-	// ErrTournamentCapacityTooSmall: a seat above the new capacity is taken.
-	ErrTournamentCapacityTooSmall = errors.New("seats above the new capacity are taken")
+	// ErrTournamentCapacityTooSmall: more players are seated than the new capacity.
+	ErrTournamentCapacityTooSmall = errors.New("more players are seated than the new capacity")
 )
 
 // Rounds is the number of knockout rounds of a draw of `capacity` players
@@ -194,8 +194,10 @@ func (r *TournamentRepository) CreateEdition(ctx context.Context, in TournamentE
 }
 
 // UpdateEdition changes an edition that has not been drawn yet. A smaller
-// capacity is refused while a seat above it is taken; a larger one moves the
-// longest waiting players into the new seats (their ids are returned).
+// capacity is refused while more players than that are seated; when they fit but
+// someone sits above it, the seats are renumbered 1..n in their current order. A
+// larger one moves the longest waiting players into the new seats (their ids
+// are returned).
 func (r *TournamentRepository) UpdateEdition(ctx context.Context, id string, in TournamentEditionInput) (e *TournamentEdition, promoted []string, err error) {
 	const q = `UPDATE tournament_editions SET title=$2, starts_at=$3, registration_opens_at=$4, round_minutes=$5,
 		no_show_minutes=$6, reminder_minutes_before=$7, draw_minutes_before=$8, prize_champion_coins=$9,
@@ -211,13 +213,18 @@ func (r *TournamentRepository) UpdateEdition(ctx context.Context, id string, in 
 		if cur.State != TournamentScheduled {
 			return ErrTournamentClosed
 		}
-		var highest int
+		var seated, highest int
 		if err := tx.QueryRowContext(ctx,
-			`SELECT COALESCE(max(seat), 0) FROM tournament_entries WHERE edition_id=$1`, id).Scan(&highest); err != nil {
+			`SELECT count(seat), COALESCE(max(seat), 0) FROM tournament_entries WHERE edition_id=$1`, id).Scan(&seated, &highest); err != nil {
 			return err
 		}
-		if highest > in.capacity() {
+		if seated > in.capacity() {
 			return ErrTournamentCapacityTooSmall
+		}
+		if highest > in.capacity() {
+			if err := compactSeats(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		e, err = scanTournamentEdition(tx.QueryRowContext(ctx, q, id, in.Title, in.StartsAt, in.RegistrationOpensAt,
 			in.RoundMinutes, in.NoShowMinutes, in.ReminderMinutesBefore, in.DrawMinutesBefore,
@@ -372,6 +379,40 @@ func freeSeat(ctx context.Context, tx *sql.Tx, editionID string, capacity int) (
 		return 0, nil
 	}
 	return seat, err
+}
+
+// compactSeats closes the gaps between the taken seats, keeping their order
+// (the lower seat wins ties, so nobody may overtake anybody). Going up from the
+// lowest, every target number is already free, so the unique index holds.
+func compactSeats(ctx context.Context, tx *sql.Tx, editionID string) error {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT seat FROM tournament_entries WHERE edition_id=$1 AND seat IS NOT NULL ORDER BY seat`, editionID)
+	if err != nil {
+		return err
+	}
+	var seats []int
+	for rows.Next() {
+		var s int
+		if err := rows.Scan(&s); err != nil {
+			rows.Close()
+			return err
+		}
+		seats = append(seats, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i, s := range seats {
+		if s == i+1 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE tournament_entries SET seat=$3 WHERE edition_id=$1 AND seat=$2`, editionID, s, i+1); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Register gives userID a seat. Idempotent for a seat holder. A waiting-list

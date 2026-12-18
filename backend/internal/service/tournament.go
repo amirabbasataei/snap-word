@@ -1220,6 +1220,46 @@ func (s *TournamentService) AdminCancel(ctx context.Context, actor AuditActor, i
 	return &v, nil
 }
 
+// AdminRemovePlayer takes a player out of an edition that has not been drawn
+// yet: their seat (the longest waiter, if any, moves in and is told) or their
+// waiting-list place. The removed player is not told, their app just reloads;
+// they may register again.
+func (s *TournamentService) AdminRemovePlayer(ctx context.Context, actor AuditActor, editionID, userID, reason string) (*TournamentAdminView, error) {
+	reason, err := ReasonFor(actor, reason)
+	if err != nil {
+		return nil, err
+	}
+	if !validEditionID(editionID) || !validEditionID(userID) {
+		return nil, repository.ErrTournamentNotFound
+	}
+	e, err := s.repo.GetEdition(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := s.repo.Entry(ctx, editionID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if entry == nil {
+		return nil, repository.ErrTournamentNotEntered
+	}
+	promoted, err := s.repo.Cancel(ctx, editionID, userID, s.now())
+	if errors.Is(err, repository.ErrTournamentClosed) {
+		return nil, ErrTournamentNotEditable
+	}
+	if err != nil {
+		return nil, err
+	}
+	if promoted != "" {
+		s.tellPromoted(promoted)
+	}
+	s.broadcast("updated")
+	s.audit.LogRecord(ctx, actor, "tournament.remove_player", tournamentTarget(editionID),
+		map[string]any{"reason": reason, "user_id": userID, "seat": entry.Seat, "promoted": promoted})
+	v := s.adminView(ctx, *e)
+	return &v, nil
+}
+
 // ─── admin detail ──────────────────────────────────────────────────────────
 
 type TournamentAdminPlayer struct {

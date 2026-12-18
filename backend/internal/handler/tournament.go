@@ -209,6 +209,19 @@ func (h *TournamentHandler) AdminMarkPaid(c *gin.Context) {
 	h.adminRespond(c, out, err)
 }
 
+// AdminRemovePlayer handles POST /api/v1/admin/tournaments/:id/players/:userId/remove
+// (before the draw).
+func (h *TournamentHandler) AdminRemovePlayer(c *gin.Context) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if !bindBody(c, &body) {
+		return
+	}
+	out, err := h.svc.AdminRemovePlayer(c.Request.Context(), middleware.AdminActor(c), c.Param("id"), c.Param("userId"), body.Reason)
+	h.adminRespond(c, out, err)
+}
+
 // AdminCreate handles POST /api/v1/admin/tournaments.
 func (h *TournamentHandler) AdminCreate(c *gin.Context) {
 	var body tournamentBody
@@ -254,7 +267,9 @@ func (h *TournamentHandler) adminRespond(c *gin.Context, out any, err error) {
 	case errors.Is(err, service.ErrTournamentNotEditable):
 		adminError(c, http.StatusConflict, "tournament_not_editable", "the tournament was already drawn, cancelled or finished")
 	case errors.Is(err, repository.ErrTournamentCapacityTooSmall):
-		adminError(c, http.StatusConflict, "capacity_too_small", "seats above the new capacity are already taken")
+		adminError(c, http.StatusConflict, "capacity_too_small", "more players are registered than the new capacity")
+	case errors.Is(err, repository.ErrTournamentNotEntered):
+		adminError(c, http.StatusNotFound, "player_not_in_tournament", "this player is not in the tournament")
 	case errors.Is(err, repository.ErrTournamentNotFound):
 		adminError(c, http.StatusNotFound, "not_found", "no such tournament edition")
 	default:

@@ -1,4 +1,4 @@
-import { ArrowRight, Ban, Check, Pencil } from 'lucide-react'
+import { ArrowRight, Ban, Check, Pencil, UserMinus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
@@ -21,6 +21,7 @@ import { NotFound } from './NotFound'
 type Dialog =
   | { kind: 'edit' }
   | { kind: 'cancel' }
+  | { kind: 'remove'; player: TournamentPlayer }
   | { kind: 'paid'; prize: TournamentPrize }
 
 export function TournamentDetail() {
@@ -78,6 +79,7 @@ function Loaded({ detail }: { detail: Detail }) {
   const { toast } = useToast()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const e = detail.edition
+  const onRemove = canAct && canEditTournament(e) ? (player: TournamentPlayer) => setDialog({ kind: 'remove', player }) : undefined
 
   return (
     <div className="space-y-6">
@@ -166,8 +168,8 @@ function Loaded({ detail }: { detail: Detail }) {
         </Card>
       )}
 
-      <PlayersCard title="بازیکنان" players={detail.players} empty="هنوز کسی ثبت‌نام نکرده است." />
-      {detail.waiting.length > 0 && <PlayersCard title="لیست انتظار" players={detail.waiting} waiting />}
+      <PlayersCard title="بازیکنان" players={detail.players} empty="هنوز کسی ثبت‌نام نکرده است." onRemove={onRemove} />
+      {detail.waiting.length > 0 && <PlayersCard title="لیست انتظار" players={detail.waiting} waiting onRemove={onRemove} />}
 
       {dialog?.kind === 'edit' && (
         <TournamentFormDialog
@@ -195,6 +197,24 @@ function Loaded({ detail }: { detail: Detail }) {
           onSubmit={async (reason) => {
             await act.mutateAsync({ type: 'cancel', id: e.id, reason })
             toast({ title: 'تورنمنت لغو شد.' })
+          }}
+        />
+      )}
+      {dialog?.kind === 'remove' && (
+        <ReasonDialog
+          open
+          onOpenChange={(o) => !o && setDialog(null)}
+          title="حذف بازیکن از تورنمنت"
+          description={
+            `«${dialog.player.username || 'بدون نام'}» از ${dialog.player.seat > 0 ? 'تورنمنت' : 'لیست انتظار'} حذف می‌شود.`
+            + (dialog.player.seat > 0 && detail.waiting.length > 0 ? ' نفر اول لیست انتظار جای او را می‌گیرد.' : '')
+            + ' به او پیامی فرستاده نمی‌شود و تا قبل از قرعه‌کشی می‌تواند دوباره ثبت‌نام کند.'
+          }
+          confirmLabel="حذف بازیکن"
+          danger
+          onSubmit={async (reason) => {
+            await act.mutateAsync({ type: 'remove', id: e.id, userId: dialog.player.user_id, reason })
+            toast({ title: 'بازیکن حذف شد.' })
           }}
         />
       )}
@@ -277,7 +297,14 @@ const STATUS: Record<NonNullable<TournamentPlayer['status']>, { label: string; t
   champion: { label: 'قهرمان', tone: 'yellow' },
 }
 
-function PlayersCard({ title, players, empty, waiting }: { title: string; players: TournamentPlayer[]; empty?: string; waiting?: boolean }) {
+function PlayersCard({ title, players, empty, waiting, onRemove }: {
+  title: string
+  players: TournamentPlayer[]
+  empty?: string
+  waiting?: boolean
+  /** Set while players can still be removed (before the draw, operator and up). */
+  onRemove?: (p: TournamentPlayer) => void
+}) {
   return (
     <Card>
       <CardHeader title={`${title} (${formatNumber(players.length)})`} />
@@ -292,6 +319,7 @@ function PlayersCard({ title, players, empty, waiting }: { title: string; player
                 <th scope="col" className="px-3 py-2 text-start font-medium">بازیکن</th>
                 <th scope="col" className="px-3 py-2 text-start font-medium">موبایل</th>
                 <th scope="col" className="px-3 py-2 text-start font-medium">{waiting ? 'از' : 'وضعیت'}</th>
+                {onRemove && <th scope="col" className="px-3 py-2"><span className="sr-only">عملیات</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -309,6 +337,14 @@ function PlayersCard({ title, players, empty, waiting }: { title: string; player
                       <span className="text-xs text-muted">{p.reminder ? 'یادآوری روشن' : '—'}</span>
                     )}
                   </td>
+                  {onRemove && (
+                    <td className="px-3 py-2 text-end">
+                      <Button size="sm" variant="secondary" aria-label={`حذف ${p.username || 'بازیکن'}`} onClick={() => onRemove(p)}>
+                        <UserMinus className="size-4" aria-hidden />
+                        حذف
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

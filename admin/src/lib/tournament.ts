@@ -175,6 +175,7 @@ export type TournamentAction =
   | { type: 'create'; fields: TournamentFields; reason: string }
   | { type: 'update'; id: string; fields: TournamentFields; reason: string }
   | { type: 'cancel'; id: string; reason: string }
+  | { type: 'remove'; id: string; userId: string; reason: string }
   | { type: 'paid'; id: string; userId: string; reason: string }
 
 function request(a: TournamentAction): Promise<unknown> {
@@ -185,6 +186,8 @@ function request(a: TournamentAction): Promise<unknown> {
       return api(`/tournaments/${a.id}`, { method: 'PUT', body: { ...a.fields, reason: a.reason } })
     case 'cancel':
       return api(`/tournaments/${a.id}/cancel`, { method: 'POST', body: { reason: a.reason } })
+    case 'remove':
+      return api(`/tournaments/${a.id}/players/${a.userId}/remove`, { method: 'POST', body: { reason: a.reason } })
     case 'paid':
       return api(`/tournaments/${a.id}/prizes/${a.userId}/paid`, { method: 'POST', body: { reason: a.reason } })
   }

@@ -152,6 +152,40 @@ describe('Tournament detail', () => {
   })
 })
 
+describe('removing a player', () => {
+  const detail = (state: TournamentEdition['state']): Detail => ({
+    edition: E({ state }),
+    players: [{ user_id: 'u1', username: 'ali', phone: '09121111111', reminder: false, seat: 1 }],
+    waiting: [{ user_id: 'u3', username: 'sara', phone: '', reminder: false, seat: 0, waiting_since: '2030-01-03T10:00:00Z' }],
+    rounds: [], prizes: [],
+  })
+  const open = (role: 'viewer' | 'operator', state: TournamentEdition['state']) =>
+    mount(role, <TournamentDetail />, (_u, init) => Response.json({ data: init?.method === 'POST' ? {} : detail(state) }),
+      { path: '/tournament/:id', entry: `/tournament/${E().id}` })
+
+  it('an operator removes a seated player with a reason', async () => {
+    const calls = open('operator', 'scheduled')
+    expect(await screen.findByRole('button', { name: 'حذف sara' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'حذف ali' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/نفر اول لیست انتظار/)).toBeInTheDocument()
+    const submit = within(dialog).getByRole('button', { name: 'حذف بازیکن' })
+    expect(submit).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText(/دلیل/), 'حساب فیک')
+    await userEvent.click(submit)
+    await waitFor(() => expect(calls.some((c) => c.init?.method === 'POST')).toBe(true))
+    const post = calls.find((c) => c.init?.method === 'POST')!
+    expect(post.url).toContain(`/tournaments/${E().id}/players/u1/remove`)
+    expect(post.body).toEqual({ reason: 'حساب فیک' })
+  })
+
+  it.each([['viewer', 'scheduled'], ['operator', 'drawn']] as const)('is not offered to a %s on a %s tournament', async (role, state) => {
+    open(role, state)
+    expect((await screen.findAllByText('ali')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /^حذف/ })).not.toBeInTheDocument()
+  })
+})
+
 describe('Jalali date input', () => {
   it('rejects a Jalali date that does not exist and keeps the form invalid', async () => {
     mount('operator', <Tournament />, (url) => (url.includes('/admin/tournaments') ? Response.json({ data: [] }) : undefined))

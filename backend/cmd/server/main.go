@@ -372,6 +372,7 @@ func main() {
 	operator.POST("/tournaments", tournamentHandler.AdminCreate)
 	operator.PUT("/tournaments/:id", tournamentHandler.AdminUpdate)
 	operator.POST("/tournaments/:id/cancel", tournamentHandler.AdminCancel)
+	operator.POST("/tournaments/:id/players/:userId/remove", tournamentHandler.AdminRemovePlayer)
 	operator.POST("/tournaments/:id/prizes/:userId/paid", tournamentHandler.AdminMarkPaid)
 	operator.POST("/app-releases", appVersionHandler.AdminCreate)
 	operator.PUT("/app-releases/:build", appVersionHandler.AdminUpdate)

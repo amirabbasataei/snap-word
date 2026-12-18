@@ -49,8 +49,15 @@ for 16 players: pages 21a–21e details, 21g–21k bracket). The **Tournament ta
 - A malformed, unknown, cancelled or not-yet-published id is `404 tournament_not_found` for actions
   and `data: null` for the two reads.
 - Admin: `GET|POST /admin/tournaments`, `GET|PUT /admin/tournaments/:id`, `POST …/:id/cancel`,
-  `POST …/:id/prizes/:userId/paid`. `PUT` may change the capacity before the draw: shrinking below a
-  taken seat number is `409 capacity_too_small`; growing moves the waiting list into the new seats.
+  `POST …/:id/prizes/:userId/paid`, `POST …/:id/players/:userId/remove`. `PUT` may change the capacity
+  before the draw: shrinking below the number of seated players is `409 capacity_too_small`, otherwise
+  seats above the new capacity are renumbered 1..n in the same order (since 2026-12-18); growing moves
+  the waiting list into the new seats.
+- **Removing a player** (2026-12-18, operator and up, reason required, before the draw only, else
+  `409 tournament_not_editable`; not entered → `404 player_not_in_tournament`): takes a seat holder or
+  a waiter out. A freed seat goes to the longest waiter, who is told; the removed player gets no push
+  and may register again (ban the account to stop that). Open apps reload (`tournament_changed`
+  `updated`); no app release is needed, the app reads capacity, rounds and seats from the server.
 - User socket: `tournament_changed` (`draw|round|result|seat|cancelled` to participants;
   `created|updated|cancelled` broadcast to everyone connected). `created` is sent once per edition, at
   creation or, for a later `registration_opens_at`, when the ticker sees it open.
@@ -80,8 +87,9 @@ for 16 players: pages 21a–21e details, 21g–21k bracket). The **Tournament ta
 ## Admin panel
 `/admin/tournament` and `/admin/tournament/:id` (`admin/src/pages/Tournament*.tsx`,
 `pages/tournament/parts.tsx`, `lib/tournament.ts`). Jalali date inputs on the Iran wall clock; the
-form has a capacity picker and previews every round's time. Audit actions `tournament.create|update|
-cancel|data_paid` (older rows say `league.*`).
+form has a capacity picker and previews every round's time; the player and waiting lists have a «حذف»
+button per row until the draw. Audit actions `tournament.create|update|cancel|remove_player|data_paid`
+(older rows say `league.*`).
 
 ## Tests
 - Go: `service/tournament_test.go` (real Postgres; `TestTournamentAnySize` runs 4, 8, 64 and 256,

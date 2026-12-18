@@ -868,6 +868,82 @@ func TestTournamentCapacityChange(t *testing.T) {
 	}
 }
 
+// Tonight's case: 16 seats, 10 taken, two fake players out, then down to 8.
+func TestTournamentAdminRemoveAndShrink(t *testing.T) {
+	e := newTournamentEnv(t)
+	ctx := context.Background()
+	actor := service.AuditActor{Name: "script"}
+	live := &liveEvents{}
+	svc := service.NewTournamentService(e.repo, e.users, e.rooms, nil, service.NewAuditService(testutil.NewFakeAdminStore()))
+	svc.SetNow(func() time.Time { return e.now })
+	svc.SetShuffle(func([]string) {})
+	svc.SetBroadcaster(live)
+	ids := e.fill(t, 10)
+	in := service.TournamentEditionInput{Title: "t", StartsAt: e.start, Capacity: ptr(8)}
+
+	if _, err := svc.AdminUpdate(ctx, actor, e.ed, in, ""); !errors.Is(err, repository.ErrTournamentCapacityTooSmall) {
+		t.Fatalf("ten players do not fit in 8: %v", err)
+	}
+	for _, i := range []int{2, 6} { // seats 3 and 7
+		if _, err := svc.AdminRemovePlayer(ctx, actor, e.ed, ids[i], ""); err != nil {
+			t.Fatalf("remove player %d: %v", i, err)
+		}
+	}
+	if len(live.reasons) != 2 {
+		t.Fatalf("every removal reaches the open apps: %v", live.reasons)
+	}
+	if _, err := svc.AdminRemovePlayer(ctx, actor, e.ed, ids[2], ""); !errors.Is(err, repository.ErrTournamentNotEntered) {
+		t.Fatalf("removing twice: %v", err)
+	}
+	if _, err := svc.AdminRemovePlayer(ctx, actor, e.ed, "nope", ""); !errors.Is(err, repository.ErrTournamentNotFound) {
+		t.Fatalf("malformed player id: %v", err)
+	}
+
+	// Seats 9 and 10 are still taken, but eight players fit: they are
+	// renumbered 1..8 in the same order.
+	v, err := svc.AdminUpdate(ctx, actor, e.ed, in, "")
+	if err != nil || v.Capacity != 8 || v.Seated != 8 {
+		t.Fatalf("shrink: %+v %v", v, err)
+	}
+	left := []string{ids[0], ids[1], ids[3], ids[4], ids[5], ids[7], ids[8], ids[9]}
+	seats, err := e.repo.Seats(ctx, e.ed)
+	if err != nil || len(seats) != 8 {
+		t.Fatalf("seats: %+v %v", seats, err)
+	}
+	for i, s := range seats {
+		if s.Seat != i+1 || s.UserID != left[i] {
+			t.Fatalf("seat %d: %+v", i+1, s)
+		}
+	}
+
+	// It is full now: a removed player can only wait, and removing a seated one
+	// moves them in. Someone on the waiting list can be removed too.
+	for _, id := range []string{ids[2], ids[6]} {
+		if _, err := svc.JoinWaiting(ctx, id, e.ed); err != nil {
+			t.Fatalf("join waiting: %v", err)
+		}
+	}
+	if _, err := svc.AdminRemovePlayer(ctx, actor, e.ed, ids[6], ""); err != nil {
+		t.Fatalf("remove a waiter: %v", err)
+	}
+	if v, err = svc.AdminRemovePlayer(ctx, actor, e.ed, ids[0], ""); err != nil || v.Seated != 8 || v.Waiting != 0 {
+		t.Fatalf("the waiter takes the seat: %+v %v", v, err)
+	}
+
+	// The night goes on as an 8-player draw, and nobody can be removed any more.
+	e.now = e.start.Add(-5 * time.Minute)
+	if _, err := svc.AdminRemovePlayer(ctx, actor, e.ed, ids[1], ""); !errors.Is(err, service.ErrTournamentNotEditable) {
+		t.Fatalf("at the draw time: %v", err)
+	}
+	svc.Tick(ctx)
+	if got := len(e.matches(t)); got != 7 {
+		t.Fatalf("matches: %d, want 7", got)
+	}
+	if _, err := svc.AdminRemovePlayer(ctx, actor, e.ed, ids[1], ""); !errors.Is(err, service.ErrTournamentNotEditable) {
+		t.Fatalf("after the draw: %v", err)
+	}
+}
+
 type liveEvents struct {
 	mu      sync.Mutex
 	reasons []string
