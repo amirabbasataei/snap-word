@@ -265,9 +265,9 @@ func TestNotif_ReachAndHistory(t *testing.T) {
 	if _, err := svc.Send(ctx, notifActor, service.NotifSendInput{Title: "a", Body: "b", Channels: []string{"inapp"}, Audience: repository.NotifAudience{Type: "all"}}); err != nil {
 		t.Fatal(err)
 	}
-	// The history also lists the seeded system campaigns (migrations 021, 023), oldest.
+	// The history also lists the seeded system campaigns (migrations 021, 023, 030), oldest.
 	page, err := svc.List(ctx, 1, 20)
-	if err != nil || page.Total != 3 || page.Items[0].Title != "a" || page.Items[0].CreatedBy != "tester" {
+	if err != nil || page.Total != 5 || page.Items[0].Title != "a" || page.Items[0].CreatedBy != "tester" {
 		t.Fatalf("history = %+v, %v", page, err)
 	}
 	if _, err := svc.Get(ctx, "eeeeeeee-0000-4000-8000-0000000000ff"); !errors.Is(err, service.ErrNotifNotFound) {

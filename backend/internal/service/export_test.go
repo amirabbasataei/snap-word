@@ -8,6 +8,12 @@ import (
 // SetNow lets tests move the admin session clock.
 func (s *AdminAuthService) SetNow(f func() time.Time) { s.now = f }
 
+// SetNow lets tests move the signup messages' clock.
+func (s *AuthService) SetNow(f func() time.Time) { s.now = f }
+
+// SignupPromos exposes the campaigns a new username account would get.
+func (s *AuthService) SignupPromos(ctx context.Context) []string { return s.signupPromos(ctx) }
+
 // SetNow lets tests move the dashboard clock.
 func (s *AdminDashboardService) SetNow(f func() time.Time) { s.now = f }
 

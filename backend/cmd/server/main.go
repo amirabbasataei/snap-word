@@ -218,6 +218,7 @@ func main() {
 	tournamentSvc := service.NewTournamentService(repository.NewTournamentRepository(db), userRepo, hub, notifSvc, auditSvc)
 	tournamentSvc.SetNotifier(userHub)
 	tournamentSvc.SetBroadcaster(userHub)
+	authSvc.SetTournaments(tournamentSvc)
 	tournamentHandler := handler.NewTournamentHandler(tournamentSvc, authSvc)
 	appVersionHandler := handler.NewAppVersionHandler(service.NewAppVersionService(repository.NewAppReleaseRepository(db), auditSvc))
 	catalogHandler := handler.NewCatalogHandler(catalogSvc, auditSvc)

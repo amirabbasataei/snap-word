@@ -76,12 +76,22 @@ type AuthService struct {
 	kavenegar *KavenegarClient
 	rdb       *redis.Client // nil-safe: daily send-rate cap no-ops if unset/unreachable
 	cfg       *config.Config
-	settings  *SettingsService // nil = the SMS switch is always on
+	settings  *SettingsService // nil = the SMS switch is always on, group rooms off
+	// tournaments tells whether a new account can be invited to one (nil = no).
+	tournaments openTournaments
+	now         func() time.Time // the signup messages' clock
+}
+
+type openTournaments interface {
+	RegistrationOpen(ctx context.Context) (bool, error)
 }
 
 func NewAuthService(userRepo *repository.UserRepository, kavenegar *KavenegarClient, rdb *redis.Client, cfg *config.Config) *AuthService {
-	return &AuthService{userRepo: userRepo, kavenegar: kavenegar, rdb: rdb, cfg: cfg}
+	return &AuthService{userRepo: userRepo, kavenegar: kavenegar, rdb: rdb, cfg: cfg, now: time.Now}
 }
+
+// SetTournaments lets signup invite new accounts to an open tournament.
+func (s *AuthService) SetTournaments(t openTournaments) { s.tournaments = t }
 
 // WithSettings attaches the runtime switches (the panel's SMS on/off).
 func (s *AuthService) WithSettings(settings *SettingsService) *AuthService {
@@ -151,8 +161,9 @@ func (s *AuthService) SendOTP(ctx context.Context, rawPhone string) error {
 // no code. The account is a full one (friends, boards, online play); it asks for
 // a number only when the player buys something, and VerifyOTP then attaches it.
 // The account gets the welcome coins (enough for a couple of entry fees, to play
-// a friend) and an inbox message asking for a phone number, but not the
-// subscription days: those are the reward for the first verified phone.
+// a friend) and an inbox message asking for a phone number (plus the invitations
+// of signupPromos), but not the subscription days: those are the reward for the
+// first verified phone.
 func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clientIP string) (*TokenPair, error) {
 	username = strings.TrimSpace(username)
 	if !usernameRe.MatchString(username) {
@@ -179,6 +190,12 @@ func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clien
 			return nil, fmt.Errorf("CreateUsernameAccount: %w", err)
 		}
 		// The account exists and works without these: a failure is logged, not fatal.
+		// The inbox lists the newest first, so the phone reminder goes in last.
+		for _, campaignID := range s.signupPromos(ctx) {
+			if err := s.userRepo.AddInboxMessage(ctx, user.ID, campaignID); err != nil {
+				slog.Error("signup message failed", "userID", user.ID, "campaign", campaignID, "error", err)
+			}
+		}
 		coins := 0
 		if err := s.userRepo.GrantWelcomeCoins(ctx, user.ID, config.CoinWelcome, config.PhoneReminderCampaignID); err != nil {
 			slog.Error("username account welcome coins failed", "userID", user.ID, "error", err)
@@ -194,6 +211,27 @@ func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clien
 		return pair, nil
 	}
 	return nil, fmt.Errorf("CreateUsernameAccount: exhausted %d attempts", maxAttempts)
+}
+
+// signupPromos returns the campaigns a new username account is told about, the
+// one to show lowest first. Each is left out while the player could not act on
+// it: the rooms while they are switched off, the Dey tournament after Dey or
+// when none is open for registration.
+func (s *AuthService) signupPromos(ctx context.Context) []string {
+	var ids []string
+	if s.settings != nil && s.settings.RoomsEnabled(ctx) {
+		ids = append(ids, config.RoomsPromoCampaignID)
+	}
+	if s.tournaments != nil && s.now().Before(config.TournamentPromoUntil) {
+		open, err := s.tournaments.RegistrationOpen(ctx)
+		if err != nil {
+			slog.Error("signup message: tournament lookup failed", "error", err)
+		}
+		if open {
+			ids = append(ids, config.TournamentPromoCampaignID)
+		}
+	}
+	return ids
 }
 
 // checkAccountCreateRate caps username-only signups per client IP per hour. Like

@@ -370,7 +370,16 @@ const (
 	// PhoneReminderCampaignID is the seeded campaign (migration 023) behind the
 	// «register your phone» message a username-only account gets at creation.
 	PhoneReminderCampaignID = "00000000-0000-4000-8000-0000000000a2"
+	// TournamentPromoCampaignID and RoomsPromoCampaignID are the seeded
+	// campaigns (migration 030) that invite a new username account to the Dey
+	// tournament and to the group rooms.
+	TournamentPromoCampaignID = "00000000-0000-4000-8000-0000000000a3"
+	RoomsPromoCampaignID      = "00000000-0000-4000-8000-0000000000a4"
 )
+
+// TournamentPromoUntil ends the tournament invitation: its text names the month
+// of Dey, so nobody gets it from 1 Bahman 1405 on.
+var TournamentPromoUntil = time.Date(2027, time.January, 21, 0, 0, 0, 0, IranLocation)
 
 // Admin panel sessions and login throttling (Phase 23). The idle TTL is the
 // ADMIN_SESSION_TTL default; the absolute cap is fixed.

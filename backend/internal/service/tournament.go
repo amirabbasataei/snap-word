@@ -409,6 +409,22 @@ func (s *TournamentService) Overview(ctx context.Context, userID string) (*Tourn
 	return out, nil
 }
 
+// RegistrationOpen reports whether some visible tournament has not been drawn
+// yet (a full one counts: it has a waiting list).
+func (s *TournamentService) RegistrationOpen(ctx context.Context) (bool, error) {
+	now := s.now()
+	active, err := s.repo.VisibleActive(ctx, now)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range active {
+		if e.State == repository.TournamentScheduled && now.Before(e.DrawAt()) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *TournamentService) summary(ctx context.Context, e *repository.TournamentEdition, userID string) (TournamentSummaryView, error) {
 	v := TournamentSummaryView{Edition: editionView(e)}
 	seats, err := s.repo.Seats(ctx, e.ID)

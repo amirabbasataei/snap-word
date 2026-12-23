@@ -618,6 +618,21 @@ func addInboxMessage(ctx context.Context, tx *sql.Tx, userID, campaignID string)
 	return nil
 }
 
+// AddInboxMessage puts a system campaign's in-app message in the user's inbox,
+// once per user.
+func (r *UserRepository) AddInboxMessage(ctx context.Context, userID, campaignID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("AddInboxMessage: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := addInboxMessage(ctx, tx, userID, campaignID); err != nil {
+		return fmt.Errorf("AddInboxMessage: %w", err)
+	}
+	return tx.Commit()
+}
+
 // GrantWelcomeCoins credits the signup coins and, in the same transaction,
 // drops the «register your phone» message in the inbox (a username-only account's
 // first message; see CreateUsernameAccount).
