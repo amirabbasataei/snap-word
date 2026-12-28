@@ -15,6 +15,7 @@ import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
+import 'package:wordchain/features/party/party_room_keeper.dart';
 import 'package:wordchain/features/party/party_routes.dart';
 import 'package:wordchain/features/party/view/party_game_page.dart';
 import 'package:wordchain/features/party/view/party_tab_page.dart';
@@ -55,6 +56,8 @@ class PageUserSocket extends Fake implements UserSocketService {
   Stream<WebSocketEvent> get events => _events.stream;
   @override
   Stream<void> get connected => _connected.stream;
+
+  void reconnects() => _connected.add(null);
 
   void says(String type, [Map<String, dynamic> data = const {}]) =>
       _events.add(WebSocketEvent(type, {'type': type, ...data}));
@@ -100,6 +103,7 @@ class PartyPages {
   final share = PageShare();
   final bus = TabRefreshBus();
   late final GoRouter router;
+  late final PartyRoomKeeper keeper;
 
   Future<void> register() async {
     await GetIt.I.reset();
@@ -140,8 +144,20 @@ class PartyPages {
           path: '/home',
           builder: (_, _) => const Scaffold(body: Text('home')),
         ),
+        GoRoute(
+          path: '/game',
+          builder: (_, _) => const Scaffold(body: Text('solo')),
+        ),
       ],
     );
+    keeper = PartyRoomKeeper(
+      socket: room.socket,
+      repository: server.repo,
+      router: router,
+      overlay: () => router.routerDelegate.navigatorKey.currentState?.overlay,
+      online: userSocket.connected,
+    );
+    GetIt.I.registerSingleton<PartyRoomKeeper>(keeper);
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       routerConfig: router,
@@ -177,6 +193,7 @@ class PartyPages {
   Future<void> close(WidgetTester tester) async {
     ZToast.dismiss();
     await tester.pumpWidget(const SizedBox());
+    keeper.dispose();
     room.socket.dispose();
     await settle(tester);
     await GetIt.I.reset();

@@ -18,6 +18,9 @@ import 'package:wordchain/features/party/view/widgets/party_table.dart';
 /// room's settings, the code of a private room and the host's controls.
 class PartyWaitingView extends StatelessWidget {
   final PartyWaitingState state;
+
+  /// Goes back and keeps the seat; [onLeave] gives it up.
+  final VoidCallback onBack;
   final VoidCallback onLeave;
   final VoidCallback onShareCode;
   final VoidCallback onInvite;
@@ -26,6 +29,7 @@ class PartyWaitingView extends StatelessWidget {
   const PartyWaitingView({
     super.key,
     required this.state,
+    required this.onBack,
     required this.onLeave,
     required this.onShareCode,
     required this.onInvite,
@@ -48,9 +52,8 @@ class PartyWaitingView extends StatelessWidget {
                   child: Row(
                     children: [
                       ZGameBackButton(
-                        close: true,
-                        semanticLabel: PartyCopy.leaveRoom,
-                        onTap: onLeave,
+                        semanticLabel: PartyCopy.back,
+                        onTap: onBack,
                       ),
                       const Expanded(
                         child: Center(
@@ -61,7 +64,11 @@ class PartyWaitingView extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 44),
+                      ZGameBackButton(
+                        close: true,
+                        semanticLabel: PartyCopy.leaveRoom,
+                        onTap: onLeave,
+                      ),
                     ],
                   ),
                 ),

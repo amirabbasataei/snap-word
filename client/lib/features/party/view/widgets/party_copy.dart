@@ -109,6 +109,7 @@ abstract final class PartyCopy {
   // In game.
   static String round(int r) => 'دور ${toPersianDigits(r)}';
   static const leaveRoom = 'خروج از اتاق';
+  static const back = 'بازگشت';
   static const you = 'تو';
 
   /// Spoken only: on screen an eliminated seat is greyed with a ✕.
@@ -136,6 +137,14 @@ abstract final class PartyCopy {
 
   // Waiting room.
   static const waitingTitle = 'اتاق';
+  static const seatKept = 'جات توی اتاق محفوظه';
+  static const seatKeptBody = 'بازی که شروع شه، خودمون می‌بریمت سر میز.';
+  static const seatGone = 'دیگه توی اون اتاق نیستی';
+  static String joinedRoom(String name) => '$name اومد توی اتاق';
+  static const leaveTitle = 'از اتاق می‌ری؟';
+  static const leaveBody =
+      'اگه بری، جات خالی می‌شه. اگه فقط می‌خوای یه سر بری جای دیگهٔ بازی، دکمهٔ برگشت رو بزن.';
+  static const stay = 'می‌مونم';
   static const emptySeat = 'جای خالی';
   static const codeLabel = 'کد اتاق';
   static const shareCode = 'فرستادن کد';

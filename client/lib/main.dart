@@ -32,6 +32,7 @@ import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
+import 'package:wordchain/features/party/party_room_keeper.dart';
 import 'package:wordchain/features/party/party_session.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 
@@ -106,12 +107,21 @@ Future<void> main() async {
 
   // Group rooms: invitations become a toast and a card, and signing out closes
   // the room socket. Registered for the foreground-push handler below.
+  final roomKeeper = PartyRoomKeeper(
+    socket: getIt<PartySocket>(),
+    repository: getIt<PartyRepository>(),
+    router: getIt<GoRouter>(),
+    overlay: () => rootNavigatorKey.currentState?.overlay,
+    online: userSocket.connected,
+  );
+  getIt.registerSingleton<PartyRoomKeeper>(roomKeeper);
   getIt.registerSingleton<PartySession>(
     PartySession(
       userSocket: userSocket,
       initialAuth: auth.state,
       authChanges: auth.stream,
       socket: getIt<PartySocket>(),
+      keeper: roomKeeper,
       repository: getIt<PartyRepository>(),
       messages: getIt<MessagesCubit>(),
       router: getIt<GoRouter>(),

@@ -13,6 +13,7 @@ import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/party/data/party_invites.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
+import 'package:wordchain/features/party/party_room_keeper.dart';
 import 'package:wordchain/features/party/view/party_tab_page.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 
@@ -59,6 +60,7 @@ class PartySession {
     required AuthState initialAuth,
     required Stream<AuthState> authChanges,
     required PartySocket socket,
+    required PartyRoomKeeper keeper,
     required PartyRepository repository,
     required MessagesCubit messages,
     required GoRouter router,
@@ -68,6 +70,7 @@ class PartySession {
        _authChanges = authChanges,
        _user = _userId(initialAuth),
        _socket = socket,
+       _keeper = keeper,
        _repository = repository,
        _messages = messages,
        _router = router,
@@ -80,6 +83,7 @@ class PartySession {
   final UserSocketService _userSocket;
   final Stream<AuthState> _authChanges;
   final PartySocket _socket;
+  final PartyRoomKeeper _keeper;
   final PartyRepository _repository;
   final MessagesCubit _messages;
   final GoRouter _router;
@@ -107,12 +111,13 @@ class PartySession {
   }
 
   /// Signing out (or into another account) leaves the old account's room
-  /// socket behind; the server frees the seat after its grace.
+  /// socket behind; the server then counts that player as away.
   void _onAccount(String? user) {
     if (user == _user) return;
     final had = _user != null;
     _user = user;
     if (!had) return;
+    _keeper.release();
     _socket.disconnect();
     _messages.clearRoomInvites();
   }

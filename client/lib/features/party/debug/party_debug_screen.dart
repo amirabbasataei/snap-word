@@ -79,6 +79,7 @@ class _PartyDebugScreenState extends State<PartyDebugScreen> {
 
   Widget _waiting(PartyWaitingState state) => PartyWaitingView(
     state: state,
+    onBack: () => _say('برگشت'),
     onLeave: () => _say('خروج'),
     onShareCode: () => _say('کد'),
     onInvite:

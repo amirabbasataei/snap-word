@@ -71,6 +71,7 @@ Widget _sheet({
 
 Widget _waiting(PartyWaitingState state) => PartyWaitingView(
   state: state,
+  onBack: () {},
   onLeave: () {},
   onShareCode: () {},
   onInvite: () {},

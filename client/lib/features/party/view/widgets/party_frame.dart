@@ -24,16 +24,19 @@ void leavePartyPage(BuildContext context) {
   }
 }
 
-/// A room page before there is anything to draw: ✕ and a spinner, or a retry
-/// once the connection was given up.
+/// A room page before there is anything to draw: a spinner, or a retry once the
+/// connection was given up, and the way out: ✕ leaves the room, the arrow
+/// ([back]) only the page.
 class PartyLoadingFrame extends StatelessWidget {
   final bool lost;
+  final bool back;
   final VoidCallback onClose;
   final VoidCallback onRetry;
 
   const PartyLoadingFrame({
     super.key,
     required this.lost,
+    this.back = false,
     required this.onClose,
     required this.onRetry,
   });
@@ -53,8 +56,9 @@ class PartyLoadingFrame extends StatelessWidget {
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: ZGameBackButton(
-                      close: true,
-                      semanticLabel: PartyCopy.leaveRoom,
+                      close: !back,
+                      semanticLabel:
+                          back ? PartyCopy.back : PartyCopy.leaveRoom,
                       onTap: onClose,
                     ),
                   ),

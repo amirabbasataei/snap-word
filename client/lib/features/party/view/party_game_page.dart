@@ -18,6 +18,7 @@ import 'package:wordchain/features/party/cubit/party_game_bloc.dart';
 import 'package:wordchain/features/party/data/party_protocol.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
+import 'package:wordchain/features/party/party_room_keeper.dart';
 import 'package:wordchain/features/party/party_routes.dart';
 import 'package:wordchain/features/party/view/party_game_screen.dart';
 import 'package:wordchain/features/party/view/party_over_screen.dart';
@@ -44,6 +45,7 @@ class _PartyGamePageState extends State<PartyGamePage> {
   @override
   void initState() {
     super.initState();
+    getIt<PartyRoomKeeper>().release();
     final auth = getIt<AuthCubit>().state;
     _bloc = PartyGameBloc(
       repository: getIt<PartyRepository>(),

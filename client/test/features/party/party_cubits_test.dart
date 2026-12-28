@@ -480,8 +480,15 @@ void main() {
       });
     }
 
-    test('closing while waiting drops the connection', () async {
+    test('closing while waiting keeps the seat connected', () async {
       await says(roomState(snapshotJson()));
+      await cubit.close();
+      expect(room.socket.link, PartyLink.open);
+      expect(room.channel.moves, isEmpty);
+    });
+
+    test('closing after the room closed drops the connection', () async {
+      await says({'type': 'room_closed', 'reason': 'wait_timeout'});
       await cubit.close();
       expect(room.socket.link, PartyLink.idle);
     });

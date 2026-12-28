@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/router/current_route.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
+import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
+import 'package:wordchain/features/party/data/party_socket.dart';
 import 'package:wordchain/features/party/view/party_game_screen.dart';
 import 'package:wordchain/features/party/view/party_invite_dialog.dart';
 import 'package:wordchain/features/party/view/party_list_screen.dart';
@@ -181,29 +183,102 @@ void main() {
       await p.close(tester);
     });
 
-    testWidgets('✕ leaves the room and goes back', (tester) async {
+    testWidgets('✕ asks first, then leaves the room for good', (tester) async {
       final p = await waiting(tester);
       final channel = p.room.channel;
 
       await tester.tap(find.bySemanticsLabel(PartyCopy.leaveRoom));
       await settle(tester);
-      expect(channel.moves, [
-        {'type': 'leave'},
-      ]);
-      expect(currentRoutePath(p.router), '/rooms');
-      await p.close(tester);
-    });
+      expect(find.text(PartyCopy.leaveTitle), findsOneWidget);
+      await tester.tap(find.text(PartyCopy.stay));
+      await settle(tester);
+      expect(channel.moves, isEmpty);
+      expect(currentRoutePath(p.router), '/rooms/r1');
 
-    testWidgets('the system back leaves too', (tester) async {
-      final p = await waiting(tester);
-      final channel = p.room.channel;
-
-      await tester.binding.handlePopRoute();
+      await tester.tap(find.bySemanticsLabel(PartyCopy.leaveRoom));
+      await settle(tester);
+      await tester.tap(find.text(PartyCopy.leave));
       await settle(tester);
       expect(channel.moves, [
         {'type': 'leave'},
       ]);
       expect(currentRoutePath(p.router), '/rooms');
+      expect(p.keeper.roomId, isNull);
+      await p.close(tester);
+    });
+
+    testWidgets('the game starting closes the question', (tester) async {
+      final p = await waiting(tester);
+      await tester.tap(find.bySemanticsLabel(PartyCopy.leaveRoom));
+      await settle(tester);
+      await p.says(tester, gameStart());
+
+      expect(find.text(PartyCopy.leaveTitle), findsNothing);
+      expect(currentRoutePath(p.router), '/party-game');
+      expect(p.room.channel.moves, isEmpty);
+      await p.close(tester);
+    });
+
+    for (final (name, back) in <(String, Future<void> Function(WidgetTester))>[
+      ('the arrow', (t) => t.tap(find.bySemanticsLabel(PartyCopy.back))),
+      ('the system back', (t) => t.binding.handlePopRoute()),
+    ]) {
+      testWidgets('$name goes back and keeps the seat', (tester) async {
+        final p = await waiting(tester);
+        p.server.routes[mineRoute] = Reply.data({'room': refJson('r1')});
+        await back(tester);
+        await settle(tester);
+
+        expect(currentRoutePath(p.router), '/rooms');
+        expect(find.text(PartyCopy.seatKept), findsOneWidget);
+        expect(p.room.channel.moves, isEmpty);
+        expect(p.room.socket.link, PartyLink.open);
+        expect(p.keeper.roomId, 'r1');
+
+        // And the way back in, on the same connection (the toast covers it).
+        ZToast.dismiss();
+        await settle(tester);
+        await tester.tap(find.text(PartyCopy.resume));
+        await settle(tester);
+        expect(find.byType(PartyWaitingView), findsOneWidget);
+        expect(p.keeper.roomId, isNull);
+        expect(p.room.channels, hasLength(1));
+        await p.close(tester);
+      });
+    }
+
+    testWidgets('back in before the page is gone: one owner, one game', (
+      tester,
+    ) async {
+      final p = await waiting(tester);
+      await tester.tap(find.bySemanticsLabel(PartyCopy.back));
+      await tester.pump(const Duration(milliseconds: 20));
+      p.router.push('/rooms/r1');
+      for (var i = 0; i < 3; i++) {
+        await settle(tester);
+      }
+      expect(p.keeper.roomId, isNull);
+
+      await p.says(tester, gameStart());
+      final stack = p.router.routerDelegate.currentConfiguration.matches;
+      expect(
+        [for (final m in stack) m.matchedLocation],
+        ['/rooms', '/party-game'],
+      );
+      await p.close(tester);
+    });
+
+    testWidgets('a tapped push that takes the page away keeps the seat', (
+      tester,
+    ) async {
+      final p = await waiting(tester);
+      p.router.go('/home');
+      for (var i = 0; i < 3; i++) {
+        await settle(tester);
+      }
+      expect(p.keeper.roomId, 'r1');
+      expect(p.room.socket.link, PartyLink.open);
+      expect(p.room.channel.moves, isEmpty);
       await p.close(tester);
     });
 

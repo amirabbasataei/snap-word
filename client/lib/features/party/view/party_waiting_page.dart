@@ -8,12 +8,15 @@ import 'package:wordchain/core/router/current_route.dart';
 import 'package:wordchain/core/services/share_service.dart';
 import 'package:wordchain/core/widgets/insufficient_coins_dialog.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
+import 'package:wordchain/core/widgets/z_form_dialog.dart';
+import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/party/cubit/party_room_cubit.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
+import 'package:wordchain/features/party/party_room_keeper.dart';
 import 'package:wordchain/features/party/party_routes.dart';
 import 'package:wordchain/features/party/view/party_invite_dialog.dart';
 import 'package:wordchain/features/party/view/party_waiting_screen.dart';
@@ -23,7 +26,8 @@ import 'package:wordchain/features/party/view/widgets/party_frame.dart';
 /// Socket errors that also end the wait: the closing says it.
 const _closingCodes = {'replaced', 'insufficient_coins', 'already_in_room'};
 
-/// `/rooms/:id`: the room before its game, over its socket.
+/// `/rooms/:id`: the room before its game, over its socket. Going back only
+/// closes the page and [PartyRoomKeeper] holds the seat; ✕ leaves the room.
 class PartyWaitingPage extends StatefulWidget {
   final String roomId;
 
@@ -36,12 +40,17 @@ class PartyWaitingPage extends StatefulWidget {
 class _PartyWaitingPageState extends State<PartyWaitingPage> {
   late final PartyRoomCubit _cubit;
   late final GoRouter _router = GoRouter.of(context);
+  final _keeper = getIt<PartyRoomKeeper>();
   bool _listening = false;
+
+  /// The room is over for this page: left, closed, or handed to the game page or
+  /// to [PartyRoomKeeper]. The page may still be sliding off the screen.
   bool _done = false;
 
   @override
   void initState() {
     super.initState();
+    _keeper.release();
     final auth = getIt<AuthCubit>().state;
     _cubit = PartyRoomCubit(
       repository: getIt<PartyRepository>(),
@@ -62,6 +71,14 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
   @override
   void dispose() {
     _router.routerDelegate.removeListener(_openGame);
+    // Taken off by something else than back (a tapped push): the seat is still
+    // theirs, unless the room is already open again.
+    final path = currentRoutePath(_router);
+    if (!_done &&
+        path != PartyRoutes.waiting(widget.roomId) &&
+        path != PartyRoutes.game) {
+      _keeper.keep(widget.roomId);
+    }
     _cubit.close();
     super.dispose();
   }
@@ -92,7 +109,45 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
     leavePartyPage(context);
   }
 
+  void _goBack() {
+    if (_done || !mounted) return;
+    _done = true;
+    if (_cubit.state.phase == PartyRoomPhase.waiting) {
+      ZToast.show(
+        context,
+        PartyCopy.seatKept,
+        message: PartyCopy.seatKeptBody,
+      );
+    }
+    leavePartyPage(context);
+    // Now, not in [dispose]: the way out is animated, and the player may be
+    // back in the room before it ends.
+    _keeper.keep(widget.roomId);
+  }
+
+  /// The question closes with the page's other dialogs when the game starts.
+  Future<void> _askLeave() async {
+    final leave = await showZDialog<bool>(
+      context,
+      builder:
+          (ctx) => ZFormDialog(
+            mood: ZMascotMood.surprised,
+            pillText: PartyCopy.leaveRoom,
+            pillAccent: ZDialogAccent.coral,
+            title: PartyCopy.leaveTitle,
+            body: PartyCopy.leaveBody,
+            primaryLabel: PartyCopy.stay,
+            primaryAccent: ZDialogAccent.teal,
+            onPrimary: () => Navigator.of(ctx).pop(false),
+            secondaryLabel: PartyCopy.leave,
+            onSecondary: () => Navigator.of(ctx).pop(true),
+          ),
+    );
+    if (leave == true && mounted && !_done) _cubit.leave();
+  }
+
   Future<void> _onState(BuildContext context, PartyRoomState state) async {
+    if (_done) return;
     switch (state.phase) {
       case PartyRoomPhase.started:
         _openGame();
@@ -137,7 +192,7 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _cubit.leave();
+        if (!didPop) _goBack();
       },
       child: MultiBlocListener(
         listeners: [
@@ -151,7 +206,7 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
             listenWhen: (a, b) => a.errorSeq != b.errorSeq,
             listener: (context, state) {
               // What closed the room is said by the listener above.
-              if (_closingCodes.contains(state.errorCode)) return;
+              if (_done || _closingCodes.contains(state.errorCode)) return;
               ZToast.show(
                 context,
                 state.errorMessage ?? '',
@@ -167,7 +222,8 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
             if (view == null) {
               return PartyLoadingFrame(
                 lost: state.link == PartyLink.lost,
-                onClose: _cubit.leave,
+                back: true,
+                onClose: _goBack,
                 onRetry: _cubit.retry,
               );
             }
@@ -176,7 +232,8 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
               onRetry: _cubit.retry,
               child: PartyWaitingView(
                 state: view,
-                onLeave: _cubit.leave,
+                onBack: _goBack,
+                onLeave: _askLeave,
                 onShareCode: () => _share(view.code ?? ''),
                 onInvite: _invite,
                 onStart: _cubit.start,

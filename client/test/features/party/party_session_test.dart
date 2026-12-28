@@ -40,6 +40,7 @@ void main() {
       initialAuth: p.auth.state,
       authChanges: p.auth.stream,
       socket: p.room.socket,
+      keeper: p.keeper,
       repository: p.server.repo,
       messages: messages,
       router: p.router,

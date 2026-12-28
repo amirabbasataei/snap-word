@@ -29,7 +29,7 @@ enum PartyRoomPhase {
 const partyRoomGone = 'gone';
 
 /// Socket errors that mean the player was removed from the waiting room.
-const _seatLost = {'insufficient_coins', 'already_in_room'};
+const partySeatLost = {'insufficient_coins', 'already_in_room'};
 
 class PartyRoomState extends Equatable {
   final PartyRoomPhase phase;
@@ -128,8 +128,9 @@ class PartyRoomState extends Equatable {
   ];
 }
 
-/// The waiting room. Call [enter] to open its socket. Closing the cubit drops
-/// the connection unless the game started (the game screen takes it over).
+/// The waiting room. Call [enter] to open its socket. Closing the cubit leaves
+/// the connection open unless the room is over: the game screen takes it over,
+/// or `PartyRoomKeeper` when the player only went back. [leave] gives it up.
 class PartyRoomCubit extends Cubit<PartyRoomState> {
   PartyRoomCubit({
     required PartyRepository repository,
@@ -174,7 +175,7 @@ class PartyRoomCubit extends Cubit<PartyRoomState> {
         emit(state.withError(code));
         // The seat lives on, on the other device.
         if (code == partyReplaced) return _close(code);
-        if (_seatLost.contains(code)) {
+        if (partySeatLost.contains(code)) {
           _socket.expectClose();
           _close(code);
         }
@@ -271,7 +272,7 @@ class PartyRoomCubit extends Cubit<PartyRoomState> {
     _countdown?.cancel();
     _events?.cancel();
     _links?.cancel();
-    if (state.phase != PartyRoomPhase.started && _socket.roomId == roomId) {
+    if (state.phase == PartyRoomPhase.closed && _socket.roomId == roomId) {
       _socket.disconnect();
     }
     return super.close();
