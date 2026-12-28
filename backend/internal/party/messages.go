@@ -22,7 +22,11 @@ const (
 	closedDisabled    = "rooms_disabled"
 )
 
-const reasonRateLimited = "rate_limited"
+// Why a taunt or a message was turned down.
+const (
+	reasonRateLimited     = "rate_limited"
+	reasonPremiumRequired = "premium_required"
+)
 
 // inMsg is a client → server message.
 type inMsg struct {
@@ -30,6 +34,7 @@ type inMsg struct {
 	Word     string `json:"word"`
 	PlayerID string `json:"player_id"` // choose_next
 	Taunt    string `json:"taunt"`     // send_taunt
+	Text     string `json:"text"`      // send_message
 }
 
 // outMsg is a server → client message. Which fields are set depends on Type.
@@ -58,8 +63,9 @@ type outMsg struct {
 	Places []placeState `json:"places,omitempty"` // game_over
 	Chain  []chainState `json:"chain,omitempty"`  // game_over
 
-	Taunt string `json:"taunt,omitempty"`
-	Text  string `json:"text,omitempty"`
+	Taunt  string `json:"taunt,omitempty"`
+	Text   string `json:"text,omitempty"`
+	Custom bool   `json:"custom,omitempty"` // a subscriber wrote the text
 }
 
 // roomState is the full snapshot of a room.

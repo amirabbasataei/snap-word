@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/features/party/view/widgets/party_chain.dart';
 import 'package:wordchain/features/party/view/widgets/party_direction_ring.dart';
 import 'package:wordchain/features/party/view/widgets/party_table_layout.dart';
+import 'package:wordchain/features/party/view/widgets/party_taunts.dart';
 
 /// The round table's geometry over the table areas phones give it, down to a
 /// 360×640 phone that also loses its status and gesture bars.
@@ -58,6 +59,46 @@ void main() {
       final below = 620 - t.seats.first.rect.bottom;
       expect(below, closeTo(top + 2, 2), reason: '$count seats');
       expect(t.seats.first.rect.center.dx, closeTo(t.tableCentre.dx, .01));
+    }
+  });
+
+  // What a player says stands by their own card, on the table, and never over
+  // the name it belongs to.
+  test('a bubble stays by its sender', () {
+    for (final size in sizes) {
+      for (var count = 3; count <= 6; count++) {
+        for (final twoLines in [true, false]) {
+          final t = PartyTableLayout.solve(
+            size: size,
+            count: count,
+            twoLines: twoLines,
+            needs: needs(size),
+          );
+          for (var i = 0; i < count; i++) {
+            // One line of a short taunt, and three of a long one.
+            for (final area in [70.0 * 22, 330.0 * 22]) {
+              final rect = partyTauntRect(
+                t,
+                i,
+                measure: (max) {
+                  final width = math.min(max, area / 22);
+                  return Size(width, (area / 22 / width).ceil() * 16 + 6);
+                },
+              );
+              expect(
+                (Offset.zero & t.size).expandToInclude(rect),
+                Offset.zero & t.size,
+              );
+              final card = partyCardRect(t.seats[i], t.metrics);
+              final reason =
+                  '$count seats, $size, seat $i, twoLines $twoLines: '
+                  '$rect by $card';
+              expect(rect.overlaps(card.inflate(4)), isTrue, reason: reason);
+              expect(rect.overlaps(card.deflate(4)), isFalse, reason: reason);
+            }
+          }
+        }
+      }
     }
   });
 

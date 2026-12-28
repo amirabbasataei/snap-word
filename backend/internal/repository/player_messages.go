@@ -65,6 +65,7 @@ type AdminMessageRow struct {
 	// Opponent is the other human or AI in the match; empty when the match is unknown.
 	OpponentID   string
 	OpponentName string
+	Room         bool // the match is a group room's game, which has no single opponent
 }
 
 // ListMessages returns one page of messages (newest first) and the total.
@@ -107,7 +108,8 @@ func (r *AdminRepository) ListMessages(ctx context.Context, p AdminMessageListPa
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT pm.id, COALESCE(pm.match_id::text, ''), pm.sender_id, pm.kind, pm.taunt_id, pm.text, pm.created_at,
 		        u.username, u.banned_at IS NOT NULL,
-		        COALESCE(opp.user_id::text, ''), COALESCE(ou.username, '')`+from+`
+		        COALESCE(opp.user_id::text, ''), COALESCE(ou.username, ''),
+		        EXISTS (SELECT 1 FROM party_matches p WHERE p.id = pm.match_id)`+from+`
 		 LEFT JOIN LATERAL (
 		   SELECT mp.user_id FROM match_players mp
 		   WHERE mp.match_id = pm.match_id AND mp.user_id <> pm.sender_id
@@ -123,7 +125,7 @@ func (r *AdminRepository) ListMessages(ctx context.Context, p AdminMessageListPa
 	for rows.Next() {
 		var m AdminMessageRow
 		if err := rows.Scan(&m.ID, &m.MatchID, &m.SenderID, &m.Kind, &m.TauntID, &m.Text, &m.CreatedAt,
-			&m.SenderName, &m.SenderBanned, &m.OpponentID, &m.OpponentName); err != nil {
+			&m.SenderName, &m.SenderBanned, &m.OpponentID, &m.OpponentName, &m.Room); err != nil {
 			return nil, 0, fmt.Errorf("AdminRepository.ListMessages scan: %w", err)
 		}
 		out = append(out, m)

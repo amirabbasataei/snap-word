@@ -34,6 +34,12 @@ final class PartyTauntSent extends PartyGameEvent {
   const PartyTauntSent(this.tauntId);
 }
 
+/// A message the player wrote (a subscriber perk).
+final class PartyMessageSent extends PartyGameEvent {
+  final String text;
+  const PartyMessageSent(this.text);
+}
+
 final class PartyRematchRequested extends PartyGameEvent {
   const PartyRematchRequested();
 }
@@ -83,6 +89,7 @@ class PartyGameBloc extends Bloc<PartyGameEvent, PartyGameState> {
     on<PartyWordSubmitted>(_onWord);
     on<PartyNextChosen>(_onChoose);
     on<PartyTauntSent>((e, _) => _socket.sendTaunt(e.tauntId));
+    on<PartyMessageSent>((e, _) => _socket.sendMessage(e.text));
     on<PartyRematchRequested>((_, _) {
       if (state.phase == PartyGamePhase.finished &&
           state.closedReason == null) {

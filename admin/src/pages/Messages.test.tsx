@@ -11,7 +11,7 @@ const B = '22222222-2222-2222-2222-222222222222'
 const M = '10000000-0000-0000-0000-000000000002'
 const CUSTOM: PlayerMessage = {
   id: 'm1', at: '2026-11-02T10:00:00Z', kind: 'custom', taunt_id: '', text: 'سلام رفیق، آماده‌ای؟',
-  match_id: M, sender_id: A, sender_name: 'ali', sender_banned: true, opponent_id: B, opponent_name: 'sara',
+  match_id: M, sender_id: A, sender_name: 'ali', sender_banned: true, opponent_id: B, opponent_name: 'sara', room: false,
 }
 const PRESET: PlayerMessage = {
   ...CUSTOM, id: 'm2', kind: 'preset', taunt_id: 'hurry_up', text: 'زود باش!', match_id: '', opponent_id: '', opponent_name: '',
@@ -51,6 +51,14 @@ describe('Messages page', () => {
     expect(url).toContain('kind=custom')
     expect(url).toContain('q=ali')
     expect(url).not.toContain('from=')
+  })
+
+  it('sends a group room message to its room, with no opponent', async () => {
+    const room: PlayerMessage = { ...CUSTOM, id: 'm3', opponent_id: '', opponent_name: '', room: true }
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: { items: [room], total: 1, page: 1, page_size: 25 } })))
+    wrap('/messages')
+    expect(await screen.findByText('اتاق گروهی')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /مسابقهٔ پیام/ })).toHaveAttribute('href', `/rooms/${M}`)
   })
 
   it('shows a retryable error', async () => {

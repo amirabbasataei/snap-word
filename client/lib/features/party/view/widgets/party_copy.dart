@@ -27,8 +27,6 @@ abstract final class PartyCopy {
   static const roomIsClosed = 'اتاق بسته شده';
   static const idleRemoved = 'چند نوبت چیزی ننوشتی، از بازی بیرون رفتی';
   static const removed = 'از بازی بیرون رفتی';
-  static const tauntTooSoon = 'کمی صبر کن، بعد دوباره طعنه بزن';
-  static const tauntedBy = 'طعنه از';
 
   /// Why the room is gone (`room_closed`, or what cost the seat).
   static String closedReason(String reason) => switch (reason) {

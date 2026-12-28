@@ -69,6 +69,12 @@ type TauntLookup interface {
 	TauntText(ctx context.Context, id string) (string, bool)
 }
 
+// MessageRecorder keeps a message a subscriber wrote in a game, for the admin
+// panel.
+type MessageRecorder interface {
+	RecordRoomMessage(ctx context.Context, matchID, senderID, text string) error
+}
+
 // StreakRecorder counts a finished game toward the daily streak.
 type StreakRecorder interface {
 	RecordGamePlayed(ctx context.Context, userID string, date time.Time) error
@@ -167,6 +173,7 @@ type Deps struct {
 	Usernames  UsernameLookup
 	Perks      PerkLookup
 	Taunts     TauntLookup
+	Messages   MessageRecorder
 	Streak     StreakRecorder
 	WordMisses WordMissRecorder
 	Playing    PlayingTracker

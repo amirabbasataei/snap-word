@@ -46,6 +46,11 @@ class _PartyDebugScreenState extends State<PartyDebugScreen> {
     onSubmit: (w) => _say(w),
     onChoose: (id) => _say(state.player(id)?.name ?? id),
     onTaunt: () => _say('طعنه'),
+    premium: true,
+    onMessage: (text) {
+      _say(text);
+      return true;
+    },
   );
 
   Widget _list(
@@ -130,6 +135,12 @@ class _PartyDebugScreenState extends State<PartyDebugScreen> {
           deltas: const {'p0': -6},
           flight: const PartyFlight(seq: 1, word: 'نردبان', toId: 'p0'),
         ),
+      ),
+    ),
+    (
+      'taunts',
+      () => _game(
+        PartyFakes.table(seats: 5, myTurn: false, taunts: PartyFakes.taunts),
       ),
     ),
     ('typing a rule letter', () => _game(PartyFakes.table(), draft: 'نمک')),

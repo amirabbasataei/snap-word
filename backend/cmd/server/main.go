@@ -108,6 +108,8 @@ func main() {
 	}
 	wordMissSvc := service.NewWordMissService(rdb)
 
+	messageSvc := service.NewMessageService(repository.NewPlayerMessageRepository(db))
+
 	userHub := ws.NewUserHub()
 	// The 1v1 rooms report who is playing through this, so that the group rooms
 	// can tell who is in a match; every call is passed on to userHub.
@@ -122,7 +124,7 @@ func main() {
 		Perks:          userRepo,
 		Usernames:      userRepo,
 		Taunts:         catalogSvc,
-		Messages:       service.NewMessageService(repository.NewPlayerMessageRepository(db)),
+		Messages:       messageSvc,
 		WordMisses:     wordMissSvc,
 		Rating:         ratingApplier{ratingSvc},
 		Playing:        duelTracker,
@@ -178,6 +180,7 @@ func main() {
 		Usernames:     userRepo,
 		Perks:         partyPerks{userRepo},
 		Taunts:        catalogSvc,
+		Messages:      messageSvc,
 		Streak:        streakSvc,
 		WordMisses:    wordMissSvc,
 		Playing:       userHub,

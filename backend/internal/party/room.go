@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"wordchain/backend/internal/chat"
 	"wordchain/backend/internal/config"
 	"wordchain/backend/internal/engine"
 )
@@ -469,8 +470,12 @@ func (r *Room) handle(c *client, raw []byte) {
 		slog.Warn("party: malformed message", "userID", c.userID, "error", err)
 		return
 	}
-	if msg.Type == "send_taunt" { // looks the text up before locking
+	switch msg.Type { // these look something up before locking
+	case "send_taunt":
 		r.taunt(c, msg.Taunt)
+		return
+	case "send_message":
+		r.message(c, msg.Text)
 		return
 	}
 
@@ -534,8 +539,7 @@ func (r *Room) choose(m *member, targetID string) {
 	r.apply(events)
 }
 
-// taunt relays a preset taunt during a game, from anybody still in the room
-// (eliminated players included). Cooldown and cap are the 1v1 ones.
+// taunt relays a preset taunt; they are free for everybody.
 func (r *Room) taunt(c *client, id string) {
 	lookup := r.hub.deps.Taunts
 	if lookup == nil {
@@ -548,24 +552,67 @@ func (r *Room) taunt(c *client, id string) {
 		slog.Warn("party: unknown taunt", "taunt", id, "userID", c.userID)
 		return
 	}
+	r.relay(c, outMsg{Type: msgTaunt, Taunt: id, Text: text}, true)
+}
 
+// message relays what a subscriber wrote and stores it. It goes out as a `taunt`,
+// which every version of the app can show.
+func (r *Room) message(c *client, raw string) {
+	text, err := chat.Clean(raw)
+	if err != nil {
+		slog.Warn("party: message dropped", "userID", c.userID, "error", err)
+		return
+	}
+	premium := false
+	if perks := r.hub.deps.Perks; perks != nil { // asked now: it may be new, or over
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		found, err := perks.GetPerks(ctx, []string{c.userID})
+		cancel()
+		if err != nil {
+			slog.Error("party: message perk lookup failed", "userID", c.userID, "error", err)
+			return
+		}
+		premium = found[c.userID].Premium
+	}
+	out := outMsg{Type: msgTaunt, Taunt: config.CustomTauntID, Text: text, Custom: true}
+	matchID, sent := r.relay(c, out, premium)
+	if !sent || r.hub.deps.Messages == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := r.hub.deps.Messages.RecordRoomMessage(ctx, matchID, c.userID, text); err != nil {
+		slog.Error("party: storing message failed", "room", r.id, "userID", c.userID, "error", err)
+	}
+}
+
+// relay sends out, from c, to the room during a game: from anybody still in it,
+// eliminated players included. Taunts and messages share the 1v1 cooldown and
+// cap. It reports whether it went out, and in which match.
+func (r *Room) relay(c *client, out outMsg, allowed bool) (matchID string, sent bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	m := r.find(c.userID)
 	if m == nil || m.client != c || r.status != StatusActive {
-		return
+		return "", false
+	}
+	if !allowed {
+		r.sendTo(m, outMsg{Type: msgTauntRejected, Reason: reasonPremiumRequired})
+		return "", false
 	}
 	now := r.hub.deps.Timing.Now()
-	last, sent := r.tauntLast[m.ID]
-	if (sent && now.Sub(last) < config.TauntCooldownSec*time.Second) ||
+	last, before := r.tauntLast[m.ID]
+	if (before && now.Sub(last) < config.TauntCooldownSec*time.Second) ||
 		r.tauntCount[m.ID] >= config.TauntMaxPerMatch {
 		r.sendTo(m, outMsg{Type: msgTauntRejected, Reason: reasonRateLimited})
-		return
+		return "", false
 	}
 	r.tauntLast[m.ID] = now
 	r.tauntCount[m.ID]++
-	r.broadcast(outMsg{Type: msgTaunt, PlayerID: m.ID, Taunt: id, Text: text})
+	out.PlayerID = m.ID
+	r.broadcast(out)
+	return r.matchID, true
 }
 
 // ── Game lifecycle ────────────────────────────────────────────────────────

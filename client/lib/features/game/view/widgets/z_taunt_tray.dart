@@ -30,6 +30,9 @@ String zTauntRuleLine() => tauntRuleText();
 const zMessageLockedTitle = 'نوشتن پیام مخصوص اشتراک ویژه‌ست';
 const zMessageLockedBody = 'طعنه‌های آماده رو می‌تونی رایگان بفرستی.';
 
+/// In the input card while a message is written.
+const zMessageHint = 'پیام خودت رو بنویس…';
+
 const _buttonSize = 66.0;
 
 /// The two chunky buttons beside the input card: [ZTauntButton] (opens the
@@ -40,11 +43,15 @@ class ZChatButtons extends StatelessWidget {
   final bool messageMode;
   final VoidCallback onMessage;
 
+  /// Null opens the tray of a 1v1 match.
+  final VoidCallback? onTaunt;
+
   const ZChatButtons({
     super.key,
     required this.premium,
     required this.messageMode,
     required this.onMessage,
+    this.onTaunt,
   });
 
   @override
@@ -52,7 +59,7 @@ class ZChatButtons extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const ZTauntButton(),
+        ZTauntButton(onTap: onTaunt),
         const SizedBox(width: 8),
         ZMessageButton(
           premium: premium,
@@ -151,7 +158,9 @@ class _ChatGlyphButton extends StatelessWidget {
 
 /// Opens the taunt tray (free for every player).
 class ZTauntButton extends StatelessWidget {
-  const ZTauntButton({super.key});
+  final VoidCallback? onTap;
+
+  const ZTauntButton({super.key, this.onTap});
 
   static const _glyph =
       '<svg viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="2.6" '
@@ -163,7 +172,7 @@ class ZTauntButton extends StatelessWidget {
   Widget build(BuildContext context) => _ChatGlyphButton(
     glyph: _glyph,
     semanticLabel: 'طعنه',
-    onTap: () => showZTauntTray(context),
+    onTap: onTap ?? () => showZTauntTray(context),
   );
 }
 

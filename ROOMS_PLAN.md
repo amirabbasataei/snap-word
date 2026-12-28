@@ -99,7 +99,7 @@ A rule fires when an **accepted** word **ends** with the rule's letter.
 
 ### 1.7 Chat
 
-Preset taunts only (free, same catalogue, cooldown and per-match cap as 1v1), from seated players and eliminated players who stayed. Free-text messages are left for later. Party taunts are not stored in `player_messages` (fixed catalogue text, nothing to moderate).
+Preset taunts (free, same catalogue) and, since 2026-12-28, messages a subscriber writes (≤ 60 letters), from seated players and eliminated players who stayed, only while a game runs. Both share the 1v1 cooldown and per-match cap. **Written messages are stored in `player_messages`** (the panel's messages page marks them «اتاق گروهی»); preset taunts of a room are not (fixed catalogue text, nothing to moderate). What a player says shows in a small bubble **beside their name on the table** for 4 s, never as a toast (`party_taunts.dart`; `partyTauntRect` picks the side that hides the least).
 
 ---
 
@@ -175,6 +175,7 @@ Client → Server:
   { "type": "submit_word", "word": "…" }
   { "type": "choose_next", "player_id": "…" } during the choose picker
   { "type": "send_taunt", "taunt": "…" }
+  { "type": "send_message", "text": "…" }   ← subscribers only, 2026-12-28
   { "type": "rematch" }                        on the result screen
   { "type": "leave" }
   { "type": "ping" }
@@ -193,7 +194,7 @@ Server → Client:
   { "type": "game_over", "places": [{ "player_id": "…", "place": 1, "payout": 112 }, …], "chain": [ … ] }
   { "type": "room_closed", "reason": "wait_timeout"|"host_gone"|"game_started"|"rooms_disabled"|"server_restart" }
   { "type": "error", "code": "not_room_host"|"not_enough_players"|"players_not_ready"|"already_in_room"|"room_full"|"replaced" }   sender only
-  { "type": "taunt", … } · { "type": "taunt_rejected", … } · { "type": "pong" }
+  { "type": "taunt", … } (a written message: `taunt` = "_custom", `custom` = true) · { "type": "taunt_rejected", "reason": "rate_limited" | "premium_required" } · { "type": "pong" }
 ```
 
 As built (P2 part A, details in `internal/party/messages.go`):
@@ -376,3 +377,4 @@ Each phase ends with its tests passing and a short note appended to § 6 (Log). 
   - **Decisions:** the date filter is the matches page's presets (today / 7 days / 30 days), not a calendar; the player filter and the match id share one search box (`q`), as on the matches page; «رها شد» (abandoned) shows no rank for anyone and says the fees went back; a player with no place in a finished match is «بدون رتبه» with the reason they went out; the live list is re-read every 10 s while the page is open.
   - **Not done:** nothing tried against local Docker with real rooms (the checklist in the P5 hand-over message); no panel golden or screenshot. The backend must be rebuilt after the panel build (`cd backend && docker compose up -d --build app`). P6 not started.
 - 2026-12-28 — **Back no longer leaves the waiting room** (§ 1.6; owner's request, client only). New `party_room_keeper.dart` + `party_room_keeper_test.dart`; `PartyRoomCubit.close()` no longer drops the socket of a waiting room. A room socket that was given up is also retried whenever the event socket reconnects, i.e. when the app comes back (closes that item of 2026-12-18). All non-golden party tests pass; the `waiting_*` goldens need `--update-goldens` on the owner's machine (the header has a second button); not run on a device. Still open: who is away is not drawn on their seat, and ✕ with no connection does not reach the server (the seat stays held as «away»).
+- 2026-12-28 — **Taunts beside the sender's name, more of them, and written messages** (§ 1.7; owner's request). Server: `send_message` in `party.Room` (premium looked up at that moment), text cleaning moved to `internal/chat` (shared with `ws`), `Deps.Messages`, migration 031 (21 more taunts, for 1v1 too). Client: `PartyTauntLayer` over the table instead of the toast; ZChatButtons and message mode in `PartyGameView` as in 1v1, also for an eliminated player who stayed. Panel: `room` on message rows. Go tests (real Postgres), panel tests and the non-golden party tests pass; **not deployed, not run on a device, table goldens not regenerated**. Needs the server first, then an app release: an old server ignores `send_message` without an answer; an old app shows a written message as its usual toast. On a 360×640 phone with six seats a 60-letter message can cover its sender's disc for those 4 s.

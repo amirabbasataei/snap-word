@@ -4,10 +4,10 @@ import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/widgets/motion.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
-import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_shared.dart';
+import 'package:wordchain/features/game/view/widgets/z_message_controller.dart';
 import 'package:wordchain/features/game/view/widgets/z_persian_keyboard.dart';
 import 'package:wordchain/features/game/view/widgets/z_taunt_tray.dart';
 import 'package:wordchain/features/home/view/widgets/home_scene_background.dart';
@@ -136,33 +136,13 @@ class _ZGameFooterState extends State<ZGameFooter> {
   /// message (own controller, so a half-typed word is kept) and the send key
   /// sends it. Works on either turn, which is the point: the clock only runs
   /// for the player whose turn it is.
-  final _messageController = TextEditingController();
+  final _messageController = ZMessageController();
   bool _messageMode = false;
 
   bool get _canType => widget.state.isMyTurn && widget.inputEnabled;
   bool get _typingAllowed => _messageMode || _canType;
   TextEditingController get _activeController =>
       _messageMode ? _messageController : _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _messageController.addListener(_capMessage);
-  }
-
-  /// The keyboard edits the controller directly, so the cap is applied here
-  /// (the server cuts at the same length).
-  void _capMessage() {
-    final runes = _messageController.text.runes.toList();
-    if (runes.length <= GameConstants.customMessageMaxRunes) return;
-    final cut = String.fromCharCodes(
-      runes.take(GameConstants.customMessageMaxRunes),
-    );
-    _messageController.value = TextEditingValue(
-      text: cut,
-      selection: TextSelection.collapsed(offset: cut.length),
-    );
-  }
 
   @override
   void didUpdateWidget(ZGameFooter oldWidget) {
@@ -248,7 +228,7 @@ class _ZGameFooterState extends State<ZGameFooter> {
                       startLetter: _messageMode ? null : state.nextStartLetter,
                       linkPosition: state.linkPosition,
                       enabled: _typingAllowed,
-                      hintText: _messageMode ? 'پیام خودت رو بنویس…' : null,
+                      hintText: _messageMode ? zMessageHint : null,
                       hintWord: _messageMode ? null : state.hintWord,
                       isOpponentThinking: thinking && !_messageMode,
                       opponentLabel: widget.opponentLabel ?? 'حریف',

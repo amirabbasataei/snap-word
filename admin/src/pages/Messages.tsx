@@ -94,7 +94,9 @@ export function Messages() {
       header: 'حریف',
       className: 'hidden sm:table-cell',
       cell: (m) =>
-        m.opponent_id ? (
+        m.room ? (
+          'اتاق گروهی'
+        ) : m.opponent_id ? (
           <Link to={`/users/${m.opponent_id}`} className="hover:text-blue">{m.opponent_name || 'بدون نام'}</Link>
         ) : (
           <span className="text-muted">—</span>
@@ -106,7 +108,7 @@ export function Messages() {
       className: 'hidden lg:table-cell',
       cell: (m) =>
         m.match_id ? (
-          <Link to={`/matches/${m.match_id}`} className="text-xs hover:text-blue" aria-label={`مسابقهٔ پیام ${formatJalaliDateTime(m.at)}`}>
+          <Link to={`/${m.room ? 'rooms' : 'matches'}/${m.match_id}`} className="text-xs hover:text-blue" aria-label={`مسابقهٔ پیام ${formatJalaliDateTime(m.at)}`}>
             مشاهده
           </Link>
         ) : (
@@ -120,7 +122,7 @@ export function Messages() {
       <div>
         <h1 className="text-xl font-semibold text-text">پیام‌های بازیکنان</h1>
         <p className="text-xs text-muted">
-          هر پیامی که بازیکنی در یک مسابقهٔ رودررو فرستاده، چه تیکهٔ آماده و چه متن آزادِ اشتراک ویژه. پیام‌هایی که سرور رد کرده (بدون اشتراک یا پشت‌سرهم) ذخیره نمی‌شوند.
+          هر پیامی که بازیکنی در یک مسابقهٔ رودررو فرستاده، چه تیکهٔ آماده و چه متن آزادِ اشتراک ویژه، و متن‌های آزادِ بازی‌های اتاق گروهی (تیکهٔ آمادهٔ اتاق‌ها ذخیره نمی‌شود). پیام‌هایی که سرور رد کرده (بدون اشتراک یا پشت‌سرهم) ذخیره نمی‌شوند.
         </p>
       </div>
 

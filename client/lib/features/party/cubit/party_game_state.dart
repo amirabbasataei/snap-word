@@ -84,6 +84,9 @@ class PartyGameState extends Equatable {
   /// The local player's last rejected word (`code` = the reason).
   final PartySignal? rejection;
   final PartySignal? taunt;
+
+  /// The last [taunt] of each player, by player id.
+  final Map<String, PartyTaunt> taunts;
   final PartySignal? tauntRejection;
 
   /// A socket `error` (`code`, `text` = the Persian message).
@@ -118,6 +121,7 @@ class PartyGameState extends Equatable {
     this.rematchOpen = false,
     this.rejection,
     this.taunt,
+    this.taunts = const {},
     this.tauntRejection,
     this.error,
     this.seq = 0,
@@ -156,6 +160,7 @@ class PartyGameState extends Equatable {
       notice: notice,
       deltas: deltas,
       flight: flight,
+      taunts: taunts,
     );
   }
 
@@ -185,6 +190,7 @@ class PartyGameState extends Equatable {
     bool? rematchOpen,
     PartySignal? Function()? rejection,
     PartySignal? taunt,
+    Map<String, PartyTaunt>? taunts,
     PartySignal? tauntRejection,
     PartySignal? error,
     int? seq,
@@ -217,6 +223,7 @@ class PartyGameState extends Equatable {
     rematchOpen: rematchOpen ?? this.rematchOpen,
     rejection: rejection == null ? this.rejection : rejection(),
     taunt: taunt ?? this.taunt,
+    taunts: taunts ?? this.taunts,
     tauntRejection: tauntRejection ?? this.tauntRejection,
     error: error ?? this.error,
     seq: seq ?? this.seq,
@@ -249,6 +256,7 @@ class PartyGameState extends Equatable {
     rematchOpen,
     rejection,
     taunt,
+    taunts,
     tauntRejection,
     error,
     seq,
@@ -420,6 +428,7 @@ PartyGameState reducePartyGame(PartyGameState s, PartyServerEvent event) {
           playerId: event.playerId,
           text: event.text,
         ),
+        taunts: {...s.taunts, event.playerId: PartyTaunt(seq, event.text)},
         seq: seq,
       );
 

@@ -14,6 +14,8 @@ Widget _game(PartyTableState state, {String draft = ''}) => PartyGameView(
   onSubmit: (_) {},
   onChoose: (_) {},
   onTaunt: () {},
+  premium: true,
+  onMessage: (_) => true,
 );
 
 void main() {

@@ -39,6 +39,9 @@ class PartyTable extends StatefulWidget {
   /// input); false centres the table in its space.
   final bool restOnBottom;
 
+  /// Drawn over everything, in the table's coordinates.
+  final Widget Function(PartyTableLayout layout)? overlay;
+
   const PartyTable({
     super.key,
     required this.seats,
@@ -50,6 +53,7 @@ class PartyTable extends StatefulWidget {
     this.flight,
     this.flightTo,
     this.restOnBottom = true,
+    this.overlay,
   });
 
   /// Tables shorter than this use the smaller chain.
@@ -199,6 +203,8 @@ class _PartyTableState extends State<PartyTable>
               to: layout.seats[flightTo].disc,
             ),
           ),
+        if (widget.overlay case final overlay?)
+          Positioned.fill(child: overlay(layout)),
       ],
     );
   }

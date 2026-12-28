@@ -114,6 +114,26 @@ func TestPlayerMessagesStoreAndAdminList(t *testing.T) {
 	if rows, _ = list(repository.AdminMessageListParams{Query: msgUserB}); rows[0].OpponentID != "" {
 		t.Fatalf("a message without a match has no opponent: %+v", rows[0])
 	}
+	if rows[0].Room {
+		t.Fatalf("a message without a match is not a room's: %+v", rows[0])
+	}
+
+	// A message written in a group room's game: marked, without an opponent.
+	const room = "eeeeeeee-0000-4000-8000-0000000000f2"
+	if _, err := db.Exec(`INSERT INTO party_matches (id, mode, visibility, code, host_id, settings, entry_fee, status, started_at)
+		VALUES ($1, 'race', 'private', 'MSGAAA', $2, '{}', 20, 'active', now())`, room, msgUserA); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Insert(ctx, repository.PlayerMessage{MatchID: room, SenderID: msgUserA, Kind: repository.MessageKindCustom, Text: "سلام بچه‌ها"}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, total = list(repository.AdminMessageListParams{Query: room}); total != 1 || !rows[0].Room || rows[0].OpponentID != "" {
+		t.Fatalf("room message = %+v (%d)", rows, total)
+	}
+	if rows, _ = list(repository.AdminMessageListParams{Query: msgMatch}); rows[0].Room {
+		t.Fatalf("a 1v1 message is not a room's: %+v", rows[0])
+	}
+
 	if _, total = list(repository.AdminMessageListParams{From: time.Now().Add(time.Hour)}); total != 0 {
 		t.Fatalf("future range = %d", total)
 	}

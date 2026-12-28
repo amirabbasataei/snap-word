@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
-import 'package:wordchain/core/widgets/chunky_pressable.dart';
 import 'package:wordchain/core/widgets/motion.dart';
+import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_scaffold.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_shared.dart';
+import 'package:wordchain/features/game/view/widgets/z_message_controller.dart';
 import 'package:wordchain/features/game/view/widgets/z_persian_keyboard.dart';
+import 'package:wordchain/features/game/view/widgets/z_taunt_tray.dart';
 import 'package:wordchain/features/party/data/party_models.dart';
 import 'package:wordchain/features/party/view/widgets/party_chain.dart';
 import 'package:wordchain/features/party/view/widgets/party_choose_picker.dart';
@@ -18,6 +20,7 @@ import 'package:wordchain/features/party/view/widgets/party_parts.dart';
 import 'package:wordchain/features/party/view/widgets/party_rule_chips.dart';
 import 'package:wordchain/features/party/view/widgets/party_seat.dart';
 import 'package:wordchain/features/party/view/widgets/party_table.dart';
+import 'package:wordchain/features/party/view/widgets/party_taunts.dart';
 
 
 /// The game of a group room, driven only by [state]: header (leave, round,
@@ -35,6 +38,12 @@ class PartyGameView extends StatefulWidget {
   final ValueChanged<String> onChoose;
   final VoidCallback onTaunt;
 
+  /// Whether the player may write messages of their own (a subscriber perk).
+  final bool premium;
+
+  /// Sends one; false when it could not go out, which keeps the text.
+  final bool Function(String text) onMessage;
+
   /// How long a «انتخاب» pick lasts.
   final int chooseSeconds;
 
@@ -45,6 +54,8 @@ class PartyGameView extends StatefulWidget {
     required this.onSubmit,
     required this.onChoose,
     required this.onTaunt,
+    required this.premium,
+    required this.onMessage,
     this.initialDraft = '',
     this.chooseSeconds = GameConstants.partyChooseSec,
   });
@@ -57,16 +68,45 @@ class _PartyGameViewState extends State<PartyGameView> {
   late final _controller = TextEditingController(text: widget.initialDraft);
   final _focusNode = FocusNode();
 
+  /// Message mode, as in a 1v1 match: the same input card and keyboard write a
+  /// message, on anybody's turn (own controller, so a half-typed word is kept).
+  final _message = ZMessageController();
+  bool _messageMode = false;
+
+  @override
+  void didUpdateWidget(PartyGameView old) {
+    super.didUpdateWidget(old);
+    // My turn: the word is what matters now. The draft stays.
+    if (!old.state.isMyTurn && widget.state.isMyTurn) _messageMode = false;
+  }
+
   @override
   void dispose() {
     _controller.dispose();
+    _message.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
   bool get _canType => widget.state.isMyTurn && !widget.state.choosing;
 
+  void _toggleMessage() {
+    if (!widget.premium) {
+      ZToast.show(context, zMessageLockedTitle, message: zMessageLockedBody);
+      return;
+    }
+    setState(() => _messageMode = !_messageMode);
+    if (!homeReducedMotion(context)) _focusNode.requestFocus();
+  }
+
   void _submit() {
+    if (_messageMode) {
+      final text = _message.text.trim();
+      if (text.isEmpty || !widget.onMessage(text)) return;
+      _message.clear();
+      setState(() => _messageMode = false);
+      return;
+    }
     final word = _controller.text.trim();
     if (word.isEmpty || !_canType) return;
     widget.onSubmit(word);
@@ -104,7 +144,10 @@ class _PartyGameViewState extends State<PartyGameView> {
           Expanded(child: _table(state)),
         ],
       ),
-      footer: state.me.out ? _spectator(context) : _input(context, state),
+      footer:
+          state.me.out && !_messageMode
+              ? _spectator(context)
+              : _input(context, state),
     );
   }
 
@@ -124,6 +167,12 @@ class _PartyGameViewState extends State<PartyGameView> {
       clockwise: state.clockwise,
       flight: state.mode == PartyMode.race ? flight : null,
       flightTo: flightTo,
+      overlay:
+          (layout) => PartyTauntLayer(
+            layout: layout,
+            players: state.players,
+            taunts: state.taunts,
+          ),
       seatBuilder: (i, spot, m) {
         final p = state.players[i];
         final selectable = state.canChoose(p.id);
@@ -166,6 +215,8 @@ class _PartyGameViewState extends State<PartyGameView> {
 
   Widget _input(BuildContext context, PartyTableState state) {
     final compact = MediaQuery.sizeOf(context).height < 700;
+    final typing = _messageMode ? _message : _controller;
+    final enabled = _messageMode || _canType;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -175,32 +226,37 @@ class _PartyGameViewState extends State<PartyGameView> {
             children: [
               Expanded(
                 child: ZWordInput(
+                  // A fresh field per mode: it binds its controller once.
+                  key: ValueKey(_messageMode),
                   chunky: true,
                   customKeyboard: true,
-                  controller: _controller,
+                  controller: typing,
                   focusNode: _focusNode,
-                  startLetter: state.nextLetter,
-                  enabled: _canType,
+                  startLetter: _messageMode ? null : state.nextLetter,
+                  enabled: enabled,
                   hintText:
-                      state.isMyTurn && state.choosing
+                      _messageMode
+                          ? zMessageHint
+                          : state.isMyTurn && state.choosing
                           ? PartyCopy.chooseTitle
                           : null,
-                  isOpponentThinking: !state.isMyTurn,
+                  isOpponentThinking: !state.isMyTurn && !_messageMode,
                   opponentLabel: state.player(state.currentId)?.name ?? '',
                   onSubmit: (_) => _submit(),
                 ),
               ),
               const SizedBox(width: 8),
-              _TauntButton(onTap: widget.onTaunt),
+              ZChatButtons(
+                premium: widget.premium,
+                messageMode: _messageMode,
+                onMessage: _toggleMessage,
+                onTaunt: widget.onTaunt,
+              ),
             ],
           ),
         ),
         SizedBox(height: compact ? 8 : 14),
-        ZPersianKeyboard(
-          controller: _controller,
-          enabled: _canType,
-          onSend: _submit,
-        ),
+        ZPersianKeyboard(controller: typing, enabled: enabled, onSend: _submit),
       ],
     );
   }
@@ -239,6 +295,12 @@ class _PartyGameViewState extends State<PartyGameView> {
                     icon: (c) => PartyIcons.bubble(c, size: 20),
                     onTap: widget.onTaunt,
                   ),
+                ),
+                const SizedBox(width: 10),
+                ZMessageButton(
+                  premium: widget.premium,
+                  active: false,
+                  onTap: _toggleMessage,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -317,33 +379,6 @@ class _Header extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _TauntButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _TauntButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final z = context.z;
-    return ChunkyPressable(
-      depth: ZGame.depthSm + 1,
-      onTap: onTap,
-      semanticLabel: PartyCopy.taunt,
-      builder:
-          (context, depth, _) => ChunkyBox(
-            fill: z.surface,
-            depth: depth,
-            radius: ZGame.gameInputRadius,
-            highlight: false,
-            width: 58,
-            height: ZGame.gameInputHeight,
-            alignment: Alignment.center,
-            child: PartyIcons.bubble(z.ink),
-          ),
     );
   }
 }

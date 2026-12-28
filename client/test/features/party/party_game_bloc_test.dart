@@ -498,6 +498,23 @@ void main() {
     expect(state.taunt!.code, 'hurry_up');
     expect(state.taunt!.text, 'زود!');
 
+    // Each player's last one is kept beside their seat, never the first again.
+    final first = state.taunts['b']!;
+    state = await says([
+      {'type': 'taunt', 'player_id': 'b', 'taunt': 'hurry_up', 'text': 'زود!'},
+      {
+        'type': 'taunt',
+        'player_id': 'me',
+        'taunt': '_custom',
+        'custom': true,
+        'text': 'سلام',
+      },
+    ]);
+    expect(state.taunts.keys, unorderedEquals(['b', 'me']));
+    expect(state.taunts['me']!.text, 'سلام');
+    expect(state.taunts['b']!.seq, greaterThan(first.seq));
+    expect(state.table!.taunts, state.taunts);
+
     state = await says([
       {'type': 'taunt_rejected', 'reason': 'rate_limited'},
     ]);
@@ -541,6 +558,12 @@ void main() {
     expect(room.channel.moves.last, {
       'type': 'send_taunt',
       'taunt': 'hurry_up',
+    });
+
+    await send(const PartyMessageSent('سلام بچه‌ها'));
+    expect(room.channel.moves.last, {
+      'type': 'send_message',
+      'text': 'سلام بچه‌ها',
     });
   });
 

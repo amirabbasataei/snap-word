@@ -7,10 +7,12 @@ import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/router/current_route.dart';
 import 'package:wordchain/core/services/audio_service.dart';
 import 'package:wordchain/core/services/perks_catalog_service.dart';
+import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/widgets/insufficient_coins_dialog.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
 import 'package:wordchain/features/game/view/widgets/z_taunt_tray.dart';
 import 'package:wordchain/features/party/audio/party_sounds.dart';
@@ -24,6 +26,7 @@ import 'package:wordchain/features/party/view/party_game_screen.dart';
 import 'package:wordchain/features/party/view/party_over_screen.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/party/view/widgets/party_frame.dart';
+import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
 
 /// `/party-game`: the running game of a room and its result.
@@ -41,6 +44,7 @@ class _PartyGamePageState extends State<PartyGamePage> {
   late final GoRouter _router = GoRouter.of(context);
   bool _listening = false;
   bool _done = false;
+  bool _premium = false;
 
   @override
   void initState() {
@@ -54,6 +58,7 @@ class _PartyGamePageState extends State<PartyGamePage> {
       myId: auth is AuthAuthenticated ? auth.userId : '',
     )..add(const PartyGameOpened());
     Sfx.music(MusicTrack.game);
+    unawaited(_loadPremium());
   }
 
   @override
@@ -126,7 +131,7 @@ class _PartyGamePageState extends State<PartyGamePage> {
     }
   }
 
-  /// What is said once: a rejected word, a taunt, a socket error.
+  /// What is said once: a rejected word or taunt, a socket error.
   void _onSignal(
     BuildContext context,
     PartyGameState before,
@@ -139,20 +144,11 @@ class _PartyGamePageState extends State<PartyGamePage> {
         kind: ZToastKind.error,
       );
     }
-    if (state.taunt case final t? when t != before.taunt) {
-      if (t.playerId != state.myId) {
-        final name = state.player(t.playerId)?.name ?? '';
-        ZToast.show(
-          context,
-          t.text,
-          message: '${PartyCopy.tauntedBy} $name',
-          duration: const Duration(seconds: 3),
-        );
-      }
-    }
-    if (state.tauntRejection != null &&
-        state.tauntRejection != before.tauntRejection) {
-      ZToast.show(context, PartyCopy.tauntTooSoon);
+    if (state.tauntRejection case final r? when r != before.tauntRejection) {
+      ZToast.show(
+        context,
+        r.code == 'rate_limited' ? tauntRuleText() : errorMessageFor(r.code),
+      );
     }
     if (state.error case final e? when e != before.error) {
       if (e.code == 'insufficient_coins') {
@@ -212,6 +208,27 @@ class _PartyGamePageState extends State<PartyGamePage> {
             onClose: () => Navigator.of(dialogContext).pop(),
           ),
     );
+  }
+
+  /// A message written without a connection would be lost without a word.
+  bool _message(String text) {
+    if (_bloc.state.link != PartyLink.open) {
+      ZToast.show(context, PartyCopy.notConnected);
+      return false;
+    }
+    _bloc.add(PartyMessageSent(text));
+    return true;
+  }
+
+  /// The seat says what the player was when they sat down; they may have
+  /// subscribed since. The server decides either way.
+  Future<void> _loadPremium() async {
+    try {
+      final perks = await getIt<ProfileRepository>().fetchPerks();
+      if (mounted) setState(() => _premium = perks.isPremium);
+    } on ProfileException {
+      // The seat's word stands.
+    }
   }
 
   void _again() {
@@ -276,6 +293,9 @@ class _PartyGamePageState extends State<PartyGamePage> {
                 onSubmit: _submit,
                 onChoose: (id) => _bloc.add(PartyNextChosen(id)),
                 onTaunt: _taunt,
+                premium:
+                    _premium || (state.player(state.myId)?.premium ?? false),
+                onMessage: _message,
               ),
             );
           },

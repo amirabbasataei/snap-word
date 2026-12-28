@@ -83,6 +83,17 @@ class PartyFlight extends Equatable {
   List<Object?> get props => [seq, word, toId];
 }
 
+/// A taunt or a message a player sent; [seq] tells two alike apart.
+class PartyTaunt extends Equatable {
+  final int seq;
+  final String text;
+
+  const PartyTaunt(this.seq, this.text);
+
+  @override
+  List<Object?> get props => [seq, text];
+}
+
 class PartyTableState extends Equatable {
   final PartyMode mode;
 
@@ -113,6 +124,9 @@ class PartyTableState extends Equatable {
   final Map<String, int> deltas;
   final PartyFlight? flight;
 
+  /// The last taunt or message of each player.
+  final Map<String, PartyTaunt> taunts;
+
   const PartyTableState({
     required this.mode,
     required this.players,
@@ -130,6 +144,7 @@ class PartyTableState extends Equatable {
     this.notice,
     this.deltas = const {},
     this.flight,
+    this.taunts = const {},
   });
 
   PartyPlayer get me => players.first;
@@ -165,6 +180,7 @@ class PartyTableState extends Equatable {
     notice,
     deltas,
     flight,
+    taunts,
   ];
 }
 

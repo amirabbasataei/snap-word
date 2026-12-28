@@ -28,6 +28,8 @@ export interface PlayerMessage {
   sender_banned: boolean
   opponent_id: string
   opponent_name: string
+  /** Written in a group room's game: match_id is that game, with no single opponent. */
+  room: boolean
 }
 
 export interface MessagePage {

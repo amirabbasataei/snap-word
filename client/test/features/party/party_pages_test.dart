@@ -1,10 +1,14 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wordchain/core/router/current_route.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_exit_confirm.dart';
+import 'package:wordchain/features/game/view/widgets/z_persian_keyboard.dart';
+import 'package:wordchain/features/game/view/widgets/z_taunt_tray.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
 import 'package:wordchain/features/party/view/party_game_screen.dart';
 import 'package:wordchain/features/party/view/party_invite_dialog.dart';
@@ -13,6 +17,7 @@ import 'package:wordchain/features/party/view/party_over_screen.dart';
 import 'package:wordchain/features/party/view/party_waiting_screen.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/party/view/widgets/party_room_card.dart';
+import 'package:wordchain/features/party/view/widgets/party_taunts.dart';
 
 import '../../helpers/z_test_app.dart';
 import 'party_data_support.dart';
@@ -338,8 +343,9 @@ void main() {
     Future<PartyPages> playing(
       WidgetTester tester, {
       String mode = 'race',
+      bool premium = false,
     }) async {
-      final p = PartyPages();
+      final p = PartyPages()..profile.premium = premium;
       p.server.routes[mineRoute] = Reply.data({
         'room': refJson('r1', status: 'active'),
       });
@@ -406,6 +412,132 @@ void main() {
       expect(channel.moves, [
         {'type': 'leave'},
       ]);
+      await p.close(tester);
+    });
+
+    Map<String, dynamic> says(String playerId, String text) => {
+      'type': 'taunt',
+      'player_id': playerId,
+      'taunt': 'hurry_up',
+      'text': text,
+    };
+
+    testWidgets('a taunt shows by its sender for a while, not as a toast', (
+      tester,
+    ) async {
+      final p = await playing(tester);
+      await p.says(tester, says('a', 'زود باش!'));
+
+      expect(find.byType(ZToastCard), findsNothing);
+      final bubble = tester.getRect(find.text('زود باش!'));
+      final seats = {
+        for (final id in ['me', 'a', 'b'])
+          id: tester.getRect(find.byKey(ValueKey(id))),
+      };
+      double away(String id) => (seats[id]!.center - bubble.center).distance;
+      expect(away('a'), lessThan(away('b')));
+      expect(away('a'), lessThan(away('me')));
+
+      // Mine is shown too, and each goes after its own time.
+      await p.says(tester, says('me', 'سلام'));
+      expect(find.text('سلام'), findsOneWidget);
+      await tester.pump(
+        PartyTauntLayer.visibleFor - const Duration(seconds: 1),
+      );
+      expect(find.text('زود باش!'), findsNothing);
+      expect(find.text('سلام'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('سلام'), findsNothing);
+
+      // The same words again are said again.
+      await p.says(tester, says('a', 'زود باش!'));
+      expect(find.text('زود باش!'), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('writing a message is for subscribers', (tester) async {
+      final p = await playing(tester);
+      await tester.tap(find.byType(ZMessageButton));
+      await settle(tester);
+      expect(find.text(zMessageLockedTitle), findsOneWidget);
+      expect(find.text(zMessageHint), findsNothing);
+      await p.close(tester);
+    });
+
+    testWidgets('a subscriber writes on anybody’s turn; my turn takes the '
+        'field back', (tester) async {
+      final p = await playing(tester, premium: true);
+      final channel = p.room.channel;
+      Future<void> type(String letter) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(ZPersianKeyboard),
+            matching: find.text(letter),
+          ),
+        );
+        await tester.pump();
+      }
+
+      Future<void> send() async {
+        await tester.tap(find.bySemanticsLabel('بفرست'));
+        await settle(tester);
+      }
+
+      await p.says(tester, turn('b'));
+      await tester.tap(find.byType(ZMessageButton));
+      await settle(tester);
+      expect(find.text(zMessageHint), findsOneWidget);
+      await type('س');
+      await type('ل');
+      await send();
+      expect(channel.moves, [
+        {'type': 'send_message', 'text': 'سل'},
+      ]);
+      expect(find.text(zMessageHint), findsNothing);
+
+      // A half-written message waits while I play my word.
+      await tester.tap(find.byType(ZMessageButton));
+      await settle(tester);
+      await type('م');
+      await p.says(tester, turn('me'));
+      expect(find.text('م'), findsNWidgets(1)); // only the key
+      await tester.tap(find.byType(ZMessageButton));
+      await settle(tester);
+
+      // Without a connection it is kept too.
+      channel.serverCloses();
+      await settle(tester);
+      await send();
+      expect(find.text(PartyCopy.notConnected), findsOneWidget);
+      expect(channel.moves, hasLength(1));
+      await p.close(tester);
+    });
+
+    testWidgets('an eliminated subscriber can write too', (tester) async {
+      final p = await playing(tester, mode: 'elimination', premium: true);
+      await p.says(tester, playerOut('me', 'timeout'));
+      await tester.tap(find.byType(ZMessageButton));
+      await settle(tester);
+      expect(find.byType(ZPersianKeyboard), findsOneWidget);
+
+      await tester.tap(find.byType(ZMessageButton));
+      await settle(tester);
+      expect(find.text(PartyCopy.spectating), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('a message the server turns down says why', (tester) async {
+      final p = await playing(tester);
+      await p.says(tester, {
+        'type': 'taunt_rejected',
+        'reason': 'rate_limited',
+      });
+      expect(find.text(tauntRuleText()), findsOneWidget);
+      await p.says(tester, {
+        'type': 'taunt_rejected',
+        'reason': 'premium_required',
+      });
+      expect(find.text(errorMessageFor('premium_required')), findsOneWidget);
       await p.close(tester);
     });
 

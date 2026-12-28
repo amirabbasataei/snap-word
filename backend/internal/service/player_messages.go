@@ -36,6 +36,12 @@ func (s *MessageService) RecordPlayerMessage(ctx context.Context, matchID, sende
 	return nil
 }
 
+// RecordRoomMessage stores a message a subscriber wrote in a group room's game.
+// Preset taunts of a room are not stored.
+func (s *MessageService) RecordRoomMessage(ctx context.Context, matchID, senderID, text string) error {
+	return s.RecordPlayerMessage(ctx, matchID, senderID, repository.MessageKindCustom, "", text)
+}
+
 const (
 	AdminMessagesDefaultPageSize = 25
 	AdminMessagesMaxPageSize     = 100
@@ -76,6 +82,7 @@ type AdminMessageItem struct {
 	SenderBanned bool      `json:"sender_banned"`
 	OpponentID   string    `json:"opponent_id"`
 	OpponentName string    `json:"opponent_name"`
+	Room         bool      `json:"room"` // match_id is a group room's game
 }
 
 // AdminMessagePage is a page of the messages table.
@@ -131,7 +138,7 @@ func (s *AdminMessageService) List(ctx context.Context, q MessageListQuery) (*Ad
 		items = append(items, AdminMessageItem{
 			ID: r.ID, At: r.CreatedAt, Kind: r.Kind, TauntID: r.TauntID, Text: r.Text, MatchID: r.MatchID,
 			SenderID: r.SenderID, SenderName: r.SenderName, SenderBanned: r.SenderBanned,
-			OpponentID: r.OpponentID, OpponentName: r.OpponentName,
+			OpponentID: r.OpponentID, OpponentName: r.OpponentName, Room: r.Room,
 		})
 	}
 	return &AdminMessagePage{Items: items, Total: total, Page: q.Page, PageSize: q.PageSize}, nil

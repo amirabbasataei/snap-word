@@ -46,6 +46,7 @@ abstract final class PartyFakes {
     List<PartyRule> rules = PartyFakes.rules,
     int minLetters = 0,
     PartyFlight? flight,
+    Map<String, PartyTaunt> taunts = const {},
   }) => PartyTableState(
     mode: mode,
     players: players(seats, out: out),
@@ -63,7 +64,21 @@ abstract final class PartyFakes {
     deltas: deltas,
     minLetters: minLetters,
     flight: flight,
+    taunts: taunts,
   );
+
+  /// A preset taunt, and a written message of the greatest length.
+  static const taunts = {
+    'p0': PartyTaunt(1, 'زود باش!'),
+    'p1': PartyTaunt(
+      2,
+      'بچه‌ها این دور رو من می‌برم، از الان گفته باشم که بعد نگید نگ',
+    ),
+    'p2': PartyTaunt(3, 'داری فکر می‌کنی یا خوابیدی؟'),
+    'p3': PartyTaunt(4, 'این که خیلی راحت بود 😎'),
+    'p4': PartyTaunt(5, 'دمت گرم! 🙌'),
+    'p5': PartyTaunt(6, 'لاک‌پشت از تو تندتره 🐢'),
+  };
 
   /// Friends for the invite picker: online, playing and offline, one of them
   /// already seated in [waiting]'s room.

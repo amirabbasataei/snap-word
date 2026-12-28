@@ -298,6 +298,10 @@ class PartySocket {
       _send({'type': 'choose_next', 'player_id': playerId});
   bool sendTaunt(String tauntId) =>
       _send({'type': 'send_taunt', 'taunt': tauntId});
+
+  /// A subscriber's own words; the server turns it down for anybody else.
+  bool sendMessage(String text) =>
+      _send({'type': 'send_message', 'text': text});
   bool rematch() => _send({'type': 'rematch'});
 
   /// Leaves the room for good. With no connection the server frees the seat

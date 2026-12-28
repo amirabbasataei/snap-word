@@ -127,6 +127,24 @@ func (l tauntList) TauntText(_ context.Context, id string) (string, bool) {
 	return text, ok
 }
 
+type fakeMessages struct {
+	mu   sync.Mutex
+	kept []string // match | sender | text
+}
+
+func (f *fakeMessages) RecordRoomMessage(_ context.Context, matchID, senderID, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.kept = append(f.kept, matchID+"|"+senderID+"|"+text)
+	return nil
+}
+
+func (f *fakeMessages) all() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.kept)
+}
+
 type fakeStreak struct {
 	mu  sync.Mutex
 	ids []string
@@ -269,26 +287,28 @@ type live struct {
 	peers map[string]*peer
 	order []string // who all() reads from, in dial order
 
-	streak  *fakeStreak
-	playing *fakePlaying
-	duel    *fakeDuel
-	misses  *fakeMisses
-	ledger  *fakeLedger
-	enabled atomic.Bool  // the kill switch
-	lists   atomic.Int32 // public-list announcements
+	streak   *fakeStreak
+	playing  *fakePlaying
+	duel     *fakeDuel
+	misses   *fakeMisses
+	messages *fakeMessages
+	ledger   *fakeLedger
+	enabled  atomic.Bool  // the kill switch
+	lists    atomic.Int32 // public-list announcements
 }
 
 func newLive(t *testing.T) *live {
 	t.Helper()
 	l := &live{
-		t:       t,
-		clock:   &stepClock{now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)},
-		peers:   map[string]*peer{},
-		streak:  &fakeStreak{},
-		playing: &fakePlaying{now: map[string]bool{}},
-		duel:    &fakeDuel{ids: map[string]bool{}},
-		misses:  &fakeMisses{},
-		ledger:  &fakeLedger{short: map[string]bool{}},
+		t:        t,
+		clock:    &stepClock{now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)},
+		peers:    map[string]*peer{},
+		streak:   &fakeStreak{},
+		playing:  &fakePlaying{now: map[string]bool{}},
+		duel:     &fakeDuel{ids: map[string]bool{}},
+		misses:   &fakeMisses{},
+		messages: &fakeMessages{},
+		ledger:   &fakeLedger{short: map[string]bool{}},
 	}
 	l.enabled.Store(true)
 	l.hub = NewHub(Deps{
@@ -299,6 +319,7 @@ func newLive(t *testing.T) *live {
 		Usernames:  seatNames{},
 		Perks:      seatPerks{"b": {Premium: true, AvatarID: "lion"}},
 		Taunts:     tauntList{"hurry_up": "زود باش!"},
+		Messages:   l.messages,
 		Streak:     l.streak,
 		WordMisses: l.misses,
 		Playing:    l.playing,
@@ -1065,6 +1086,48 @@ func TestPartyTaunts(t *testing.T) {
 	l.clock.Advance(5 * time.Second)
 	l.send("a", `{"type":"send_taunt","taunt":"hurry_up"}`)
 	l.all("taunt")
+}
+
+// Only a subscriber («b» here) may write; the text is cleaned, stored once and
+// shares the taunts' cooldown.
+func TestPartyMessages(t *testing.T) {
+	l := newLive(t)
+	l.table(3)
+	l.send("b", `{"type":"send_message","text":"سلام"}`) // no game yet
+	for _, m := range l.sync("b") {
+		if m.Type == "taunt" {
+			t.Fatal("message before the game")
+		}
+	}
+	l.send("a", `{"type":"start"}`)
+	l.all("game_start")
+
+	l.send("a", `{"type":"send_message","text":"سلام"}`)
+	if m := l.peers["a"].next("taunt_rejected"); m.Reason != "premium_required" {
+		t.Fatalf("free player: %+v", m)
+	}
+	l.send("b", `{"type":"send_message","text":"   "}`)
+	l.send("b", `{"type":"send_message","text":"`+strings.Repeat("ب", config.CustomMessageMaxRunes+1)+`"}`)
+	l.send("b", `{"type":"send_message","text":"  سلام \n  بچه‌ها "}`)
+	m := l.all("taunt")
+	if m.PlayerID != "b" || m.Text != "سلام بچه‌ها" || m.Taunt != config.CustomTauntID || !m.Custom {
+		t.Fatalf("message: %+v", m)
+	}
+	l.send("b", `{"type":"send_taunt","taunt":"hurry_up"}`)
+	if m := l.peers["b"].next("taunt_rejected"); m.Reason != "rate_limited" {
+		t.Fatalf("cooldown: %+v", m)
+	}
+	l.clock.Advance(5 * time.Second)
+	l.send("b", `{"type":"send_taunt","taunt":"hurry_up"}`)
+	if m := l.all("taunt"); m.Custom {
+		t.Fatalf("a preset taunt is not custom: %+v", m)
+	}
+	l.sync("b") // the message was stored before the taunt was read
+
+	kept := l.messages.all()
+	if len(kept) != 1 || !strings.HasSuffix(kept[0], "|b|سلام بچه‌ها") || strings.HasPrefix(kept[0], "|") {
+		t.Fatalf("stored: %q", kept)
+	}
 }
 
 // ── The hub ───────────────────────────────────────────────────────────────

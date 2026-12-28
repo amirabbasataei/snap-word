@@ -99,6 +99,31 @@ class PartySeatSpot {
   });
 }
 
+/// The room of a seat's name card (the card itself may be narrower).
+Rect partyCardRect(PartySeatSpot spot, PartySeatMetrics m) {
+  final r = spot.rect;
+  return switch (spot.shape) {
+    PartySeatShape.cardBelow => Rect.fromLTRB(
+      r.left,
+      r.bottom - m.cardHeight,
+      r.right,
+      r.bottom,
+    ),
+    PartySeatShape.cardAbove => Rect.fromLTRB(
+      r.left,
+      r.top,
+      r.right,
+      r.top + m.cardHeight,
+    ),
+    PartySeatShape.cardBeside => Rect.fromLTWH(
+      spot.cardSide < 0 ? r.left : r.right - m.sideCardWidth,
+      spot.disc.dy - m.cardHeight / 2,
+      m.sideCardWidth,
+      m.cardHeight,
+    ),
+  };
+}
+
 /// How much room the middle of the table has to have.
 typedef PartyNeed = Size;
 

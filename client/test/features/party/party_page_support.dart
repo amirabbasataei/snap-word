@@ -20,6 +20,7 @@ import 'package:wordchain/features/party/party_routes.dart';
 import 'package:wordchain/features/party/view/party_game_page.dart';
 import 'package:wordchain/features/party/view/party_tab_page.dart';
 import 'package:wordchain/features/party/view/party_waiting_page.dart';
+import 'package:wordchain/features/profile/data/profile_repository.dart';
 
 import '../../helpers/game_fakes.dart';
 import 'party_data_support.dart';
@@ -84,6 +85,13 @@ class PageShare extends Fake implements ShareService {
   Future<void> shareRoomCode(String code) async => codes.add(code);
 }
 
+class PageProfile extends Fake implements ProfileRepository {
+  bool premium = false;
+
+  @override
+  Future<PremiumPerks> fetchPerks() async => PremiumPerks(isPremium: premium);
+}
+
 /// The three group room pages in a router of their own, over [FakeServer] and
 /// [FakeRoomSocket].
 class PartyPages {
@@ -101,6 +109,7 @@ class PartyPages {
   final userSocket = PageUserSocket();
   final friends = PageFriends();
   final share = PageShare();
+  final profile = PageProfile();
   final bus = TabRefreshBus();
   late final GoRouter router;
   late final PartyRoomKeeper keeper;
@@ -114,6 +123,7 @@ class PartyPages {
       ..registerSingleton<UserSocketService>(userSocket)
       ..registerSingleton<FriendsRepository>(friends)
       ..registerSingleton<ShareService>(share)
+      ..registerSingleton<ProfileRepository>(profile)
       ..registerSingleton<AdService>(_Ads())
       ..registerSingleton<TabRefreshBus>(bus);
   }
