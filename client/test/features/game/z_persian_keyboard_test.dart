@@ -23,6 +23,7 @@ void main() {
     VoidCallback? onSend,
     double width = 393,
     double height = 852,
+    bool spaceKey = false,
   }) async {
     tester.view
       ..physicalSize = Size(width, height)
@@ -38,6 +39,7 @@ void main() {
             child: ZPersianKeyboard(
               controller: c,
               enabled: enabled,
+              spaceKey: spaceKey,
               onSend: onSend ?? () {},
             ),
           ),
@@ -171,7 +173,8 @@ void main() {
       expect(send.right, greaterThan(all.right - 8));
       expect(back.right, closeTo(send.right, 2));
       expect(back.bottom, lessThanOrEqualTo(send.top));
-      expect(back.width, closeTo(letter.width, 1));
+      // (The outer keys also own the tray's 2.5dp side margin.)
+      expect(back.width, closeTo(letter.width, 3));
       expect(send.width, greaterThan(back.width * 2));
       // «آ» lives on the bottom row, next to send; the half-space is the
       // widest key there (the space it freed went to it).
@@ -198,6 +201,19 @@ void main() {
       await tester.tap(find.bySemanticsLabel('پاک کردن'));
       await tester.pump();
       expect(c.text, 'می‌ر');
+    });
+
+    testWidgets('message mode: the half-space key types a space', (
+      tester,
+    ) async {
+      await pump(tester, spaceKey: true);
+      expect(find.bySemanticsLabel('نیم‌فاصله'), findsNothing);
+      // Ignored first and doubled, like the half-space.
+      for (final key in ['فاصله', 'ب', 'فاصله', 'فاصله', 'ر']) {
+        await tester.tap(find.bySemanticsLabel(key));
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(c.text, 'ب ر');
     });
 
     testWidgets('holding backspace keeps deleting', (tester) async {
@@ -229,6 +245,62 @@ void main() {
       await g.up();
       await tester.pump();
       expect(tester.takeException(), isNull);
+    });
+
+    for (final size in const [Size(320, 568), Size(360, 640), Size(412, 915)]) {
+      testWidgets('${size.width.toInt()}×${size.height.toInt()}: every point '
+          'of the letter rows types a letter', (tester) async {
+        await pump(tester, width: size.width, height: size.height);
+        Rect r(String label) => tester.getRect(find.bySemanticsLabel(label));
+        Future<String> hit(double x, double y) async {
+          c.clear();
+          final g = await tester.startGesture(Offset(x, y));
+          await g.up();
+          return c.text;
+        }
+
+        // Down a column, from just under the tray's edge to the bottom row.
+        final x = r('ل').center.dx;
+        final top = tester.getRect(find.byType(ZPersianKeyboard)).top + 3;
+        for (var y = top + .5; y < r('آ').top; y++) {
+          expect(await hit(x, y), isNotEmpty, reason: 'dead at y=$y');
+        }
+        // Across a row, from one edge of the screen to the other.
+        final y = r('ل').center.dy;
+        for (var x = .5; x < size.width; x++) {
+          expect(await hit(x, y), isNotEmpty, reason: 'dead at x=$x');
+        }
+      });
+    }
+
+    testWidgets('a touched letter shows above the finger, inside the screen', (
+      tester,
+    ) async {
+      await pump(tester);
+      // The outermost keys are the ones that could stick out.
+      for (final ch in ['ج', 'ض', 'ل', 'ظ', 'آ']) {
+        final key = tester.getRect(find.bySemanticsLabel(ch));
+        expect(find.text(ch), findsOneWidget);
+        final g = await tester.startGesture(key.center);
+        await tester.pump();
+        expect(find.text(ch), findsNWidgets(2), reason: ch);
+        final bubble = tester.getRect(find.text(ch).last);
+        expect(bubble.bottom, lessThan(key.center.dy - 20));
+        expect(bubble.left, greaterThan(0));
+        expect(bubble.right, lessThan(393));
+        await g.up();
+        await tester.pump();
+        expect(find.text(ch), findsNWidgets(2), reason: 'a quick tap is seen');
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text(ch), findsOneWidget);
+      }
+      // Only letters have one.
+      final g = await tester.startGesture(
+        tester.getCenter(find.bySemanticsLabel('نیم‌فاصله')),
+      );
+      await tester.pump();
+      expect(find.text('نیم‌فاصله'), findsOneWidget);
+      await g.up();
     });
 
     testWidgets('send fires on release, once', (tester) async {

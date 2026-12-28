@@ -554,11 +554,15 @@ void main() {
       await settle(tester);
       expect(find.text(zMessageHint), findsOneWidget);
       await type('س');
+      await type('فاصله');
       await type('ل');
       await send();
       expect(channel.moves, [
-        {'type': 'send_message', 'text': 'سل'},
+        {'type': 'send_message', 'text': 'س ل'},
       ]);
+      // Back to words: the key is the half-space again.
+      expect(find.text('فاصله'), findsNothing);
+      expect(find.text('نیم‌فاصله'), findsOneWidget);
       expect(find.text(zMessageHint), findsNothing);
 
       // A half-written message waits while I play my word.

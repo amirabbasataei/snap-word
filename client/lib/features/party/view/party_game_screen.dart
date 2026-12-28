@@ -256,7 +256,12 @@ class _PartyGameViewState extends State<PartyGameView> {
           ),
         ),
         SizedBox(height: compact ? 8 : 14),
-        ZPersianKeyboard(controller: typing, enabled: enabled, onSend: _submit),
+        ZPersianKeyboard(
+          controller: typing,
+          enabled: enabled,
+          spaceKey: _messageMode,
+          onSend: _submit,
+        ),
       ],
     );
   }

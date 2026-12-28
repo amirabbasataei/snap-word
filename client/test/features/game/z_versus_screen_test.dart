@@ -432,6 +432,9 @@ void main() {
       // Same field, now a message field: no start-letter hint, no dialog.
       expect(find.text('پیام خودت رو بنویس…'), findsOneWidget);
       expect(find.byType(ZTauntTray), findsNothing);
+      // The half-space key is a space key while a message is written.
+      expect(find.bySemanticsLabel('فاصله'), findsOneWidget);
+      expect(find.bySemanticsLabel('نیم‌فاصله'), findsNothing);
       await tester.enterText(find.byType(TextField), '  سلام رفیق  ');
       await tester.pump();
       await tester.tap(find.bySemanticsLabel('بفرست'));
@@ -439,6 +442,7 @@ void main() {
       expect((bloc.events.single as MessageSent).text, 'سلام رفیق');
       // Back to the word field.
       expect(find.text('پیام خودت رو بنویس…'), findsNothing);
+      expect(find.bySemanticsLabel('نیم‌فاصله'), findsOneWidget);
     });
 
     testWidgets('premium: message mode works on the opponent\'s turn', (

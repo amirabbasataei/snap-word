@@ -29,7 +29,7 @@ const _latest = ReleaseNotes(
 const _current = ReleaseNotes(
   buildNumber: 8,
   versionName: '1.0.3',
-  changelog: 'دوستا رو با نقطهٔ سبز می‌بینی',
+  changelog: 'دوستان رو با نقطهٔ سبز می‌بینی',
 );
 
 void main() {
@@ -245,7 +245,7 @@ void main() {
       router.go('/home');
       await tester.pumpAndSettle();
       expect(find.text('آپدیت شد!'), findsOneWidget);
-      expect(find.text('دوستا رو با نقطهٔ سبز می‌بینی'), findsOneWidget);
+      expect(find.text('دوستان رو با نقطهٔ سبز می‌بینی'), findsOneWidget);
 
       await tester.tap(find.text('باشه'));
       await tester.pumpAndSettle();

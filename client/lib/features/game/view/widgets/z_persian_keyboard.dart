@@ -1,13 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:wordchain/core/services/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
-import 'package:wordchain/core/widgets/chunky.dart';
+import 'package:wordchain/core/widgets/chunky.dart' show svgHex;
 
 /// Layout and editing rules of the in-game Persian keyboard.
 ///
@@ -21,6 +21,10 @@ import 'package:wordchain/core/widgets/chunky.dart';
 abstract final class ZKeyboardLayout {
   /// ZWNJ (U+200C) — legal *inside* a word, e.g. «می‌روم».
   static const zwnj = '‌';
+
+  /// Takes the half-space's place while a message is written (a word never
+  /// contains one).
+  static const space = ' ';
 
   static const rows = <List<String>>[
     ['ج', 'ح', 'خ', 'ه', 'ع', 'غ', 'ف', 'ق', 'ث', 'ص', 'ض'],
@@ -45,17 +49,18 @@ abstract final class ZKeyboardLayout {
 /// Pure text-editing operations behind the keys, so they can be unit-tested
 /// and shared with anything else that drives a [TextEditingController].
 abstract final class ZKeyboardEditing {
-  /// Types [s] at the caret (replacing a selection). A half-space is ignored
-  /// at the start of the word and right after another half-space — neither
-  /// can ever be part of a valid word.
+  /// Types [s] at the caret (replacing a selection). A half-space or a space is
+  /// ignored at the start and right after another one — neither can ever be
+  /// part of a valid word, and the server drops them from a message.
   static void insert(TextEditingController c, String s) {
     final text = c.text;
     final sel = c.selection;
     final start = sel.isValid ? sel.start : text.length;
     final end = sel.isValid ? sel.end : text.length;
-    if (s == ZKeyboardLayout.zwnj) {
+    const gaps = [ZKeyboardLayout.zwnj, ZKeyboardLayout.space];
+    if (gaps.contains(s)) {
       final before = text.substring(0, start);
-      if (before.isEmpty || before.endsWith(ZKeyboardLayout.zwnj)) return;
+      if (before.isEmpty || gaps.any(before.endsWith)) return;
     }
     c.value = TextEditingValue(
       text: text.replaceRange(start, end, s),
@@ -94,15 +99,19 @@ abstract final class ZKeyboardEditing {
 }
 
 /// The game's own keyboard: Persian letters, the hamza forms, the half-space,
-/// a backspace and a send key — no digits, no space bar, no punctuation. The
+/// a backspace and a send key — no digits, no punctuation, and a space bar only
+/// in place of the half-space while a message is written ([spaceKey]). The
 /// system keyboard is never shown while it is up (the word field is
 /// `TextInputType.none`), so it always has the same height and the chain above
 /// it never jumps when the turn passes to the opponent (the keys just dim).
 ///
-/// Looks like the rest of the game: chunky keys with a solid depth edge, the
-/// hamza forms tinted indigo, the half-space on `wash`, backspace tinted
-/// coral and send in solid teal; every colour comes from [ZColors] /
-/// [ZScene], so light and dark are the same widget.
+/// Built for fast thumbs first: flat keys with a thin outline (only send keeps
+/// the game's solid depth edge), and **no dead strips**: every point of a row,
+/// the gaps and the tray's side margins included, belongs to a key. A touched
+/// key darkens, and a letter also shows in a bubble above the finger. The hamza
+/// forms are tinted indigo, the half-space is on `wash`, backspace tinted coral
+/// and send solid teal; every colour comes from [ZColors] / [ZScene], so light
+/// and dark are the same widget.
 class ZPersianKeyboard extends StatelessWidget {
   /// The word field this keyboard types into.
   final TextEditingController controller;
@@ -112,20 +121,36 @@ class ZPersianKeyboard extends StatelessWidget {
 
   final VoidCallback onSend;
 
+  /// True turns the half-space key into a space key (writing a message).
+  final bool spaceKey;
+
   const ZPersianKeyboard({
     super.key,
     required this.controller,
     required this.enabled,
     required this.onSend,
+    this.spaceKey = false,
   });
 
   /// Key face height by screen height (the 4 rows are what the chain pays for).
   static double keyHeightFor(double screenHeight) =>
-      screenHeight < 600 ? 36.0 : (screenHeight < 700 ? 40.0 : 44.0);
+      screenHeight < 600 ? 40.0 : (screenHeight < 700 ? 44.0 : 48.0);
 
-  static const _gap = 4.0;
+  /// Visible gap between two faces; half of it belongs to each key's hit area.
+  static const _gap = 3.0;
+  static const _rowGap = 6.0;
+
+  /// Tray margin beside the outer keys and above the first row. Both belong to
+  /// the hit area of the keys next to them.
+  static const _edge = 2.5;
+  static const _top = 8.0;
+
+  /// Room under the last row, on top of the system inset: rounded screens cut
+  /// the corners of the outer keys (send, «ئ») otherwise.
+  static const _bottom = 14.0;
+
+  /// Depth edge of the send key.
   static const _depth = 3.0;
-  static const _rowGap = 4.0;
 
   @override
   Widget build(BuildContext context) {
@@ -134,12 +159,13 @@ class ZPersianKeyboard extends StatelessWidget {
     final media = MediaQuery.of(context);
     // Short phones (iPhone SE class) get lower keys so the chain keeps room.
     final keyHeight = ZPersianKeyboard.keyHeightFor(media.size.height);
+    final gapLabel = spaceKey ? 'فاصله' : 'نیم‌فاصله';
 
-    Widget letter(String ch, {bool hamza = false}) => _Key(
+    _KeySpec letter(String ch, {bool hamza = false}) => _KeySpec(
       flex: 2,
-      height: keyHeight,
       label: ch,
-      fill: hamza ? z.tintIndigo : z.surface,
+      preview: ch,
+      fill: hamza ? z.tintIndigo : zs.tile,
       onPress: () => ZKeyboardEditing.insert(controller, ch),
       child: _KeyText(ch),
     );
@@ -156,12 +182,7 @@ class ZPersianKeyboard extends StatelessWidget {
             border: Border(top: BorderSide(color: zs.outline, width: 3)),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          padding: EdgeInsetsDirectional.only(
-            start: 6 - _gap / 2,
-            end: 6 - _gap / 2,
-            top: 8,
-            bottom: 6 + media.padding.bottom,
-          ),
+          padding: EdgeInsets.only(bottom: _bottom + media.padding.bottom),
           child: AbsorbPointer(
             absorbing: !enabled,
             child: AnimatedOpacity(
@@ -173,13 +194,13 @@ class ZPersianKeyboard extends StatelessWidget {
                   for (var i = 0; i < ZKeyboardLayout.rows.length; i++)
                     _KeyRow(
                       height: keyHeight,
-                      children: [
+                      top: i == 0 ? _top : 0,
+                      keys: [
                         // Backspace sits above send, under the right thumb
                         // (where Gboard has it).
                         if (i == 2)
-                          _Key(
+                          _KeySpec(
                             flex: 2,
-                            height: keyHeight,
                             label: 'پاک کردن',
                             fill: z.tintCoral,
                             repeat: true,
@@ -197,14 +218,12 @@ class ZPersianKeyboard extends StatelessWidget {
                     ),
                   _KeyRow(
                     height: keyHeight,
-                    children: [
-                      _Key(
+                    keys: [
+                      _KeySpec(
                         flex: 5,
-                        height: keyHeight,
                         label: 'بفرست',
                         fill: z.teal,
                         deep: z.tealDeep,
-                        highlight: true,
                         commitOnRelease: true,
                         sound: Sound.keySend,
                         onPress: onSend,
@@ -216,15 +235,16 @@ class ZPersianKeyboard extends StatelessWidget {
                       ),
                       for (final ch in ZKeyboardLayout.bottomRight)
                         letter(ch, hamza: true),
-                      _Key(
+                      _KeySpec(
                         flex: 7,
-                        height: keyHeight,
-                        label: 'نیم‌فاصله',
+                        label: gapLabel,
                         fill: z.wash,
                         onPress:
                             () => ZKeyboardEditing.insert(
                               controller,
-                              ZKeyboardLayout.zwnj,
+                              spaceKey
+                                  ? ZKeyboardLayout.space
+                                  : ZKeyboardLayout.zwnj,
                             ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -232,13 +252,13 @@ class ZPersianKeyboard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _Svg(
-                                _halfSpaceSvg(svgHex(z.ink)),
+                                _spaceSvg(svgHex(z.ink), half: !spaceKey),
                                 width: 22,
                                 height: 9,
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'نیم‌فاصله',
+                                gapLabel,
                                 maxLines: 1,
                                 style: TextStyle(
                                   color: z.ink,
@@ -271,9 +291,9 @@ String _backspaceSvg(String ink) =>
 String _sendSvg(String ink) =>
     '<svg viewBox="0 0 24 24" fill="none" stroke="$ink" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 
-/// The «space» bracket with a short tick: a *half* space.
-String _halfSpaceSvg(String ink) =>
-    '<svg viewBox="0 0 22 9" fill="none" stroke="$ink" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 1v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V1"/><path d="M11 1v3"/></svg>';
+/// The «space» bracket; [half] adds a short tick: a *half* space.
+String _spaceSvg(String ink, {required bool half}) =>
+    '<svg viewBox="0 0 22 9" fill="none" stroke="$ink" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 1v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V1"/>${half ? '<path d="M11 1v3"/>' : ''}</svg>';
 
 class _Svg extends StatelessWidget {
   final String data;
@@ -294,65 +314,116 @@ class _KeyText extends StatelessWidget {
   const _KeyText(this.text);
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    maxLines: 1,
-    style: TextStyle(
-      color: context.z.ink,
-      fontWeight: FontWeight.w800,
-      fontSize: 22,
-      height: 1.1,
-    ),
-  );
-}
-
-/// One row: keys share the width by [_Key.flex] (letter = 2, so a row is 22).
-class _KeyRow extends StatelessWidget {
-  final double height;
-  final List<Widget> children;
-
-  const _KeyRow({required this.height, required this.children});
-
-  @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: ZPersianKeyboard._rowGap),
-    child: SizedBox(
-      height: height + ZPersianKeyboard._depth + ZGame.outline,
-      child: Row(children: children),
+    // Keeps the wide letters (ص ض س ش) off the outline on narrow phones.
+    padding: const EdgeInsets.symmetric(horizontal: 3),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        maxLines: 1,
+        style: TextStyle(
+          color: context.z.ink,
+          fontWeight: FontWeight.w800,
+          fontSize: 22,
+          height: 1.1,
+        ),
+      ),
     ),
   );
 }
 
-/// A chunky key. Commits on pointer *down* (like a real keyboard — typing
-/// quickly never waits for a lift), except [commitOnRelease] keys (send: a
-/// slipped thumb should be able to slide off). [repeat] keeps firing while
-/// held (backspace). The hit area spans half the gap on each side, so there
-/// are no dead strips between keys.
-class _Key extends StatefulWidget {
+/// What one key looks like and does; [_KeyRow] gives it its place.
+class _KeySpec {
   final int flex;
-  final double height;
   final String label;
   final Color fill;
+
+  /// Set → the key keeps the game's solid depth edge in this colour (send).
   final Color? deep;
-  final bool highlight;
+
+  /// Set → shown in a bubble above the finger while the key is touched.
+  final String? preview;
+
+  /// Keeps firing while held (backspace).
   final bool repeat;
+
+  /// Fires when the finger lifts instead of when it lands (send).
   final bool commitOnRelease;
   final Sound sound;
   final VoidCallback onPress;
   final Widget child;
 
-  const _Key({
+  const _KeySpec({
     required this.flex,
-    required this.height,
     required this.label,
     required this.fill,
     required this.onPress,
     required this.child,
     this.deep,
-    this.highlight = false,
+    this.preview,
     this.repeat = false,
     this.commitOnRelease = false,
     this.sound = Sound.key,
+  });
+}
+
+/// One row: keys share the width by [_KeySpec.flex] (letter = 2, so a row is
+/// 22). The hit areas tile the row with nothing between them: each key owns
+/// half the gap on every side, the outer keys also the tray's side margin, and
+/// [top] is extra touchable room above the faces.
+class _KeyRow extends StatelessWidget {
+  final double height;
+  final double top;
+  final List<_KeySpec> keys;
+
+  const _KeyRow({required this.height, required this.keys, this.top = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    const edge = ZPersianKeyboard._edge;
+    const gap = ZPersianKeyboard._gap / 2;
+    const rowGap = ZPersianKeyboard._rowGap / 2;
+    final flex = keys.fold(0, (sum, k) => sum + k.flex);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final unit = (box.maxWidth - 2 * edge) / flex;
+        return Row(
+          children: [
+            for (final (i, key) in keys.indexed)
+              _Key(
+                spec: key,
+                faceWidth: unit * key.flex - 2 * gap,
+                faceHeight: height,
+                margin: EdgeInsetsDirectional.only(
+                  start: gap + (i == 0 ? edge : 0),
+                  end: gap + (i == keys.length - 1 ? edge : 0),
+                  top: rowGap + top,
+                  bottom: rowGap,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A key. Commits on pointer *down* (like a real keyboard — typing quickly
+/// never waits for a lift), except [_KeySpec.commitOnRelease] keys.
+class _Key extends StatefulWidget {
+  final _KeySpec spec;
+  final double faceWidth;
+  final double faceHeight;
+
+  /// Touchable room around the face.
+  final EdgeInsetsDirectional margin;
+
+  const _Key({
+    required this.spec,
+    required this.faceWidth,
+    required this.faceHeight,
+    required this.margin,
   });
 
   @override
@@ -360,34 +431,39 @@ class _Key extends StatefulWidget {
 }
 
 class _KeyState extends State<_Key> {
+  /// How long a key stays lit after the finger lifts: a quick tap is over in a
+  /// frame or two, too short to see which letter it was.
+  static const _linger = Duration(milliseconds: 90);
+
   bool _pressed = false;
-  Timer? _timer;
+  Timer? _repeatTimer;
+  Timer? _lingerTimer;
 
   void _fire() {
+    final spec = widget.spec;
     HapticFeedback.selectionClick();
     // Each letter has its own slight pitch, steady from press to press.
     Sfx.play(
-      widget.sound,
+      spec.sound,
       rate:
-          widget.sound == Sound.key
-              ? KeyPitch.rateFor(widget.label.hashCode)
-              : 1.0,
+          spec.sound == Sound.key ? KeyPitch.rateFor(spec.label.hashCode) : 1.0,
     );
-    widget.onPress();
+    spec.onPress();
   }
 
   // A pointer event can outlive the key: the turn timer or the game ending
   // swaps the screen while a finger is still down. Every entry point checks.
   void _down(PointerDownEvent _) {
     if (!mounted) return;
+    _lingerTimer?.cancel();
     setState(() => _pressed = true);
-    if (widget.commitOnRelease) return;
+    if (widget.spec.commitOnRelease) return;
     _fire();
-    if (widget.repeat) {
-      _timer?.cancel();
-      _timer = Timer(const Duration(milliseconds: 380), () {
+    if (widget.spec.repeat) {
+      _repeatTimer?.cancel();
+      _repeatTimer = Timer(const Duration(milliseconds: 380), () {
         if (!mounted) return;
-        _timer = Timer.periodic(
+        _repeatTimer = Timer.periodic(
           const Duration(milliseconds: 70),
           (_) => _fire(),
         );
@@ -398,58 +474,133 @@ class _KeyState extends State<_Key> {
   void _up(PointerUpEvent _) {
     if (!mounted) return;
     _release();
-    if (widget.commitOnRelease) _fire();
+    if (widget.spec.commitOnRelease) _fire();
   }
 
   void _release() {
-    _timer?.cancel();
-    _timer = null;
-    if (_pressed && mounted) setState(() => _pressed = false);
+    _repeatTimer?.cancel();
+    _repeatTimer = null;
+    if (!_pressed || !mounted) return;
+    _lingerTimer?.cancel();
+    _lingerTimer = Timer(_linger, () {
+      if (mounted) setState(() => _pressed = false);
+    });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _repeatTimer?.cancel();
+    _lingerTimer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Pressed: the depth edge is gone and the face sinks by that much.
-    final sink = _pressed ? ZPersianKeyboard._depth : 0.0;
-    return Expanded(
-      flex: widget.flex,
-      child: Semantics(
-        button: true,
-        label: widget.label,
-        excludeSemantics: true,
-        onTap: widget.onPress,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: _down,
-          onPointerUp: _up,
-          onPointerCancel: (_) => _release(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: ZPersianKeyboard._gap / 2,
-            ),
-            child: Transform.translate(
-              offset: Offset(0, sink),
-              child: ChunkyBox(
-                fill: widget.fill,
-                deep: widget.deep,
-                depth: _pressed ? 0 : ZPersianKeyboard._depth,
-                radius: 11,
-                borderWidth: 2.5,
-                highlight: widget.highlight,
-                height: widget.height,
-                alignment: Alignment.center,
-                child: widget.child,
-              ),
-            ),
-          ),
+    final spec = widget.spec;
+    final preview = spec.preview;
+    return Semantics(
+      button: true,
+      label: spec.label,
+      excludeSemantics: true,
+      onTap: spec.onPress,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _down,
+        onPointerUp: _up,
+        onPointerCancel: (_) => _release(),
+        child: Stack(
+          // The bubble stands above the key, over the row before it.
+          clipBehavior: Clip.none,
+          children: [
+            Padding(padding: widget.margin, child: _face(context)),
+            if (_pressed && preview != null) _bubble(preview),
+          ],
         ),
       ),
     );
   }
+
+  Widget _face(BuildContext context) {
+    final z = context.z;
+    final outline = context.zs.outline;
+    final spec = widget.spec;
+    final deep = spec.deep;
+    final depth = deep == null ? 0.0 : ZPersianKeyboard._depth;
+    return SizedBox(
+      width: widget.faceWidth,
+      height: widget.faceHeight,
+      child: Padding(
+        // A key with a depth edge sinks onto it when pressed.
+        padding: EdgeInsets.only(
+          top: _pressed ? depth : 0,
+          bottom: _pressed ? 0 : depth,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color:
+                _pressed
+                    ? Color.alphaBlend(z.ink.withValues(alpha: .2), spec.fill)
+                    : spec.fill,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: outline),
+            boxShadow: [
+              if (deep != null && !_pressed) ...[
+                BoxShadow(color: outline, offset: Offset(0, depth)),
+                BoxShadow(color: deep, offset: Offset(0, depth - 1)),
+              ],
+            ],
+          ),
+          child: Center(child: spec.child),
+        ),
+      ),
+    );
+  }
+
+  Widget _bubble(String text) {
+    final margin = widget.margin;
+    final width = math.max(widget.faceWidth + 14, 44.0);
+    final overhang = (width - widget.faceWidth) / 2;
+    // Centred on the face, but never past the edge of the screen.
+    final start =
+        margin.start > margin.end
+            ? math.max(2.0, margin.start - overhang)
+            : null;
+    final end =
+        margin.end > margin.start ? math.max(2.0, margin.end - overhang) : null;
+    return PositionedDirectional(
+      start: start ?? (end == null ? margin.start - overhang : null),
+      end: end,
+      bottom: margin.bottom + widget.faceHeight + 4,
+      width: width,
+      height: 50,
+      child: IgnorePointer(child: _KeyBubble(text)),
+    );
+  }
+}
+
+/// The touched letter, large, where the finger does not cover it.
+class _KeyBubble extends StatelessWidget {
+  final String text;
+
+  const _KeyBubble(this.text);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.z.inkSurface,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Center(
+      child: Text(
+        text,
+        maxLines: 1,
+        style: TextStyle(
+          color: context.z.onInkSurface,
+          fontWeight: FontWeight.w800,
+          fontSize: 30,
+          height: 1.1,
+        ),
+      ),
+    ),
+  );
 }

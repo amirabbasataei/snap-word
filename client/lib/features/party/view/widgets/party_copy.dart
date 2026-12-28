@@ -148,7 +148,7 @@ abstract final class PartyCopy {
   static const shareCode = 'فرستادن کد';
   static const publicRoom = 'اتاق عمومی';
   static const publicHint = 'هرکی بخواد می‌تونه بیاد';
-  static const invite = 'دعوت دوستا';
+  static const invite = 'دعوت دوستان';
   static const start = 'شروع';
   static const waitingForHost = 'منتظریم میزبان شروع کنه…';
   static String needPlayers =

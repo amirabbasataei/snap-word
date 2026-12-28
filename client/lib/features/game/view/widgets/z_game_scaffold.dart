@@ -267,6 +267,7 @@ class _ZGameFooterState extends State<ZGameFooter> {
         ZPersianKeyboard(
           controller: _activeController,
           enabled: _typingAllowed,
+          spaceKey: _messageMode,
           onSend: _submit,
         ),
       ],
