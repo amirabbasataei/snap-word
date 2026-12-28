@@ -65,7 +65,6 @@ type LeaderboardService struct {
 	friendRepo *repository.FriendshipRepository
 	lbRepo     *repository.LeaderboardRepository
 	ratingRepo *repository.RatingRepository
-	notifSvc   *NotificationService
 }
 
 func NewLeaderboardService(
@@ -74,7 +73,6 @@ func NewLeaderboardService(
 	friendRepo *repository.FriendshipRepository,
 	lbRepo *repository.LeaderboardRepository,
 	ratingRepo *repository.RatingRepository,
-	notifSvc *NotificationService,
 ) *LeaderboardService {
 	return &LeaderboardService{
 		rdb:        rdb,
@@ -82,7 +80,6 @@ func NewLeaderboardService(
 		friendRepo: friendRepo,
 		lbRepo:     lbRepo,
 		ratingRepo: ratingRepo,
-		notifSvc:   notifSvc,
 	}
 }
 
@@ -447,6 +444,7 @@ func WeeklyPrizeWinners(board []LeaderboardEntry, n int) []LeaderboardEntry {
 
 // RunWeeklyReset is called by the scheduler on Saturday 00:00 Iran time (end of Friday).
 // It rewards the top 3 eligible players, records the rewards, and clears the week.
+// The winners hear of it in the midday push (NotificationService.SendDailyPush).
 func (s *LeaderboardService) RunWeeklyReset(ctx context.Context, weekStart time.Time) {
 	slog.Info("leaderboard: weekly reset starting", "weekStart", weekStart)
 
@@ -473,12 +471,6 @@ func (s *LeaderboardService) RunWeeklyReset(ctx context.Context, weekStart time.
 		if _, err := s.userRepo.CreateInboxReward(ctx, entry.UserID, repository.RewardWeeklyRank,
 			weekStart.Format("2006-01-02"), strconv.Itoa(entry.Rank), coins); err != nil {
 			slog.Error("weekly reset: CreateInboxReward failed", "userID", entry.UserID, "error", err)
-		}
-		if err := s.notifSvc.SendToUser(ctx, entry.UserID,
-			"جایزه جدول هفته",
-			fmt.Sprintf("نفر %s شدی و %s سکه گرفتی! از صندوق جایزه‌ها بردارش.", faNum(entry.Rank), faNum(coins)),
-		); err != nil {
-			slog.Warn("weekly reset: notification failed", "userID", entry.UserID, "error", err)
 		}
 		slog.Info("weekly reset: rewarded", "userID", entry.UserID, "rank", entry.Rank, "coins", coins)
 	}

@@ -70,9 +70,9 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 		s.leaderboardSvc.RunWeeklyReset(ctx, config.IranDate(now))
 	}
 
-	// Daily challenge reminder: Iran midnight every day
-	if now.Hour() == 0 && now.Minute() == 0 {
-		s.sendDailyChallengeReminder(ctx, now)
+	// The day's one broadcast push (prizes + challenge reminder): midday, never at night
+	if inDailyPushWindow(now) {
+		s.sendDailyPush(ctx, now)
 	}
 
 	// Streak at-risk notification: 20:00 Iran time daily (with per-user deduplication)
@@ -88,7 +88,7 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 	// Ensure today's and tomorrow's Daily Challenge rows exist, every 5 minutes.
 	// Checking (not just running once at midnight) makes this self-healing if the
 	// scheduler was down when a day rolled over, and provisioning tomorrow's ahead
-	// of time means it's already there when the midnight reminder above fires.
+	// of time means it's already there when the day starts.
 	if now.Minute()%5 == 0 {
 		s.ensureDailyChallenges(ctx, now)
 		s.payoutYesterday(ctx, now)
@@ -157,29 +157,43 @@ func (s *Scheduler) ensureDailyChallenges(ctx context.Context, now time.Time) {
 	}
 }
 
-// sendDailyChallengeReminder broadcasts the daily challenge push to all registered devices.
-// A Redis key prevents duplicate sends within a 25-hour window.
-func (s *Scheduler) sendDailyChallengeReminder(ctx context.Context, now time.Time) {
-	dateStr := now.Format("2006-01-02")
+// inDailyPushWindow reports whether now (Iran time) is at or shortly after the
+// daily push time.
+func inDailyPushWindow(now time.Time) bool {
+	at := time.Date(now.Year(), now.Month(), now.Day(), config.DailyPushHour, config.DailyPushMinute, 0, 0, now.Location())
+	return !now.Before(at) && now.Before(at.Add(config.DailyPushWindow))
+}
+
+// sendDailyPush sends the midday push, once per Iran day: a Redis key stops the
+// later ticks of the window. Delivery runs off the ticker goroutine.
+func (s *Scheduler) sendDailyPush(ctx context.Context, now time.Time) {
+	today := config.IranDate(now)
+	dateStr := today.Format("2006-01-02")
 	dedupKey := fmt.Sprintf("notif:daily_challenge:%s", dateStr)
 
 	set, err := s.rdb.SetNX(ctx, dedupKey, 1, 25*time.Hour).Result()
 	if err != nil {
-		slog.Error("scheduler: daily challenge dedup check failed", "error", err)
+		slog.Error("scheduler: daily push dedup check failed", "error", err)
 		return
 	}
 	if !set {
 		return // Already sent today.
 	}
 
-	if err := s.notifSvc.SendToAll(ctx,
-		"چالش روزانه زنجیر",
-		"چالش امروز آماده‌ست!",
-	); err != nil {
-		slog.Error("scheduler: daily challenge notification failed", "error", err)
-		return
-	}
-	slog.Info("scheduler: daily challenge notifications sent", "date", dateStr)
+	go func() {
+		sendCtx, cancel := context.WithTimeout(ctx, config.NotifPushTimeout)
+		defer cancel()
+		res, err := s.notifSvc.SendDailyPush(sendCtx, today)
+		if err != nil {
+			slog.Error("scheduler: daily push failed", "error", err)
+			// Nothing went out: let the next tick of the window try again.
+			if err := s.rdb.Del(ctx, dedupKey).Err(); err != nil {
+				slog.Warn("scheduler: daily push flag not cleared", "error", err)
+			}
+			return
+		}
+		slog.Info("scheduler: daily push sent", "date", dateStr, "devices", res.Devices, "sent", res.Sent, "failed", res.Failed)
+	}()
 }
 
 // checkStreakAtRisk sends a streak-at-risk push to each eligible user.

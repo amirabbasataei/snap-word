@@ -50,7 +50,6 @@ type DailyService struct {
 	dailyRepo *repository.DailyRepository
 	statsRepo *repository.StatsRepository
 	userRepo  *repository.UserRepository
-	notifSvc  *NotificationService
 	epoch     time.Time
 }
 
@@ -58,7 +57,6 @@ func NewDailyService(
 	dailyRepo *repository.DailyRepository,
 	statsRepo *repository.StatsRepository,
 	userRepo *repository.UserRepository,
-	notifSvc *NotificationService,
 	cfg *config.Config,
 ) (*DailyService, error) {
 	epoch, err := time.Parse("2006-01-02", cfg.GameEpochDate)
@@ -69,7 +67,6 @@ func NewDailyService(
 		dailyRepo: dailyRepo,
 		statsRepo: statsRepo,
 		userRepo:  userRepo,
-		notifSvc:  notifSvc,
 		epoch:     epoch,
 	}, nil
 }
@@ -275,24 +272,13 @@ func DailyVariantFromRef(ref string) int {
 	return n
 }
 
-// dailyVariantTitle names a harder variant in push text («حرف دوم»); empty for
-// the classic one.
-func dailyVariantTitle(variant int) string {
-	switch variant {
-	case 2:
-		return "حرف دوم"
-	case 3:
-		return "حرف سوم"
-	}
-	return ""
-}
-
 // RunDailyPayout pays the prizes for a finished challenge day (called after
 // Iran midnight), separately for every variant: each finisher of a variant
 // gets its completion prize, the top 3 of each variant an extra rank prize.
 // Ranks come from the free attempt only — a paid retry can not buy a better
 // one. All are claimable inbox messages, idempotent per (user, kind, ref), so
-// re-running is safe.
+// re-running is safe. No push goes out here: it is night, the midday push
+// (NotificationService.SendDailyPush) tells the winners.
 func (s *DailyService) RunDailyPayout(ctx context.Context, date time.Time) error {
 	var firstErr error
 	players := 0
@@ -317,32 +303,22 @@ func (s *DailyService) payoutVariant(ctx context.Context, date time.Time, varian
 	}
 	ref := DailyRewardRef(date, variant)
 	rankCoins := map[int]int{1: config.CoinDailyRank1, 2: config.CoinDailyRank2, 3: config.CoinDailyRank3}
-	doneTitle, rankTitle := "چالش روزانه تموم شد", "جایزه چالش روزانه"
-	if t := dailyVariantTitle(variant); t != "" {
-		doneTitle, rankTitle = doneTitle+"، "+t, rankTitle+"، "+t
-	}
 
 	var firstErr error
-	award := func(userID, kind, detail string, coins int, title, body string) {
-		created, err := s.userRepo.CreateInboxReward(ctx, userID, kind, ref, detail, coins)
+	award := func(userID, kind, detail string, coins int) {
+		_, err := s.userRepo.CreateInboxReward(ctx, userID, kind, ref, detail, coins)
 		if err != nil {
 			slog.Error("daily payout: CreateInboxReward failed", "userID", userID, "kind", kind, "variant", variant, "error", err)
 			if firstErr == nil {
 				firstErr = err
 			}
-			return
-		}
-		if created {
-			_ = s.notifSvc.SendToUser(ctx, userID, title, body)
 		}
 	}
 
 	for _, row := range rows {
-		award(row.UserID, repository.RewardDailyDone, "", config.CoinDailyComplete, doneTitle,
-			fmt.Sprintf("%s سکه گرفتی، از صندوق جایزه‌ها بردارش.", faNum(config.CoinDailyComplete)))
+		award(row.UserID, repository.RewardDailyDone, "", config.CoinDailyComplete)
 		if coins, ok := rankCoins[row.Rank]; ok {
-			award(row.UserID, repository.RewardDailyRank, strconv.Itoa(row.Rank), coins, rankTitle,
-				fmt.Sprintf("در چالش دیروز نفر %s شدی و %s سکه گرفتی! از صندوق جایزه‌ها بردارش.", faNum(row.Rank), faNum(coins)))
+			award(row.UserID, repository.RewardDailyRank, strconv.Itoa(row.Rank), coins)
 		}
 	}
 	return len(rows), firstErr

@@ -239,27 +239,14 @@ func (s *ChallengeService) GetPendingChallenges(ctx context.Context, userID stri
 	return s.challengeRepo.GetPendingChallenges(ctx, userID)
 }
 
-// ExpireOldChallenges marks overdue challenges as expired and notifies challengers.
-// Called by the scheduler every 5 minutes.
+// ExpireOldChallenges marks overdue challenges as expired. Called by the
+// scheduler every 5 minutes. The challenger is not pushed: it would ring
+// exactly 24 h after the invitation, at night too, and there is nothing to do.
 func (s *ChallengeService) ExpireOldChallenges(ctx context.Context) {
 	expired, err := s.challengeRepo.ExpireOldChallenges(ctx)
 	if err != nil {
 		slog.Error("ExpireOldChallenges: query failed", "error", err)
 		return
-	}
-	for _, ch := range expired {
-		challenged, _ := s.userRepo.GetUserByID(ctx, ch.ChallengedID)
-		challengedName := ch.ChallengedID
-		if challenged != nil {
-			challengedName = challenged.Username
-		}
-		if err := s.notifSvc.SendToUser(ctx, ch.ChallengerID,
-			"چالش منقضی شد",
-			fmt.Sprintf("چالشت برای %s منقضی شد.", challengedName),
-		); err != nil {
-			slog.Warn("ExpireOldChallenges: notification failed",
-				"challengerID", ch.ChallengerID, "error", err)
-		}
 	}
 	if len(expired) > 0 {
 		slog.Info("scheduler: expired friend challenges", "count", len(expired))

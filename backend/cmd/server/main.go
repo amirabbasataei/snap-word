@@ -84,7 +84,7 @@ func main() {
 	notifSvc := service.NewNotificationService(cfg, notifRepo)
 	streakSvc := service.NewStreakService(statsRepo, userRepo, notifSvc)
 	ratingRepo := repository.NewRatingRepository(db)
-	leaderboardSvc := service.NewLeaderboardService(rdb, userRepo, friendRepo, lbRepo, ratingRepo, notifSvc)
+	leaderboardSvc := service.NewLeaderboardService(rdb, userRepo, friendRepo, lbRepo, ratingRepo)
 	ratingSvc := service.NewRatingService(ratingRepo, leaderboardSvc)
 
 	kavenegarClient := service.NewKavenegarClient(cfg)
@@ -152,7 +152,7 @@ func main() {
 	})
 	friendSvc.SetNotifier(userHub)
 	challengeSvc.SetNotifier(userHub)
-	dailySvc, err := service.NewDailyService(dailyRepo, statsRepo, userRepo, notifSvc, cfg)
+	dailySvc, err := service.NewDailyService(dailyRepo, statsRepo, userRepo, cfg)
 	if err != nil {
 		slog.Error("daily service init failed", "error", err)
 		os.Exit(1)

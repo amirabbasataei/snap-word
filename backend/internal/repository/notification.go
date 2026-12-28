@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 )
@@ -86,23 +87,51 @@ func (r *NotificationRepository) GetTokensForUser(ctx context.Context, userID st
 	return tokens, rows.Err()
 }
 
-// GetAllTokens returns every registered device token across all users.
-// Used by the scheduler to send broadcast notifications.
-func (r *NotificationRepository) GetAllTokens(ctx context.Context) ([]DeviceToken, error) {
-	const q = `SELECT user_id, token, platform FROM device_tokens`
-	rows, err := r.db.QueryContext(ctx, q)
+// DailyPushTarget is one registered device and what the midday push can tell
+// its player.
+type DailyPushTarget struct {
+	UserID      string
+	Token       string
+	PrizeCoins  int    // unclaimed coins of the prizes paid at the last midnight
+	WeeklyRank  string // place on the weekly board that ended last night, "" = none
+	PlayedToday bool   // has already played today's Daily Challenge (any variant)
+}
+
+// GetDailyPushTargets returns every registered device for the midday push of
+// the Iran day `today`. Prizes are matched by their ref (yesterday's challenge,
+// a week that ended at today's midnight), and claimed ones are left out: that
+// player already knows.
+func (r *NotificationRepository) GetDailyPushTargets(ctx context.Context, today time.Time) ([]DailyPushTarget, error) {
+	const q = `
+		SELECT t.user_id, t.token,
+		       COALESCE(p.coins, 0), COALESCE(p.weekly_rank, ''),
+		       EXISTS (SELECT 1 FROM daily_challenge_attempts a
+		               WHERE a.user_id = t.user_id AND a.challenge_date = $1)
+		FROM device_tokens t
+		LEFT JOIN (
+			SELECT user_id, SUM(coins) AS coins,
+			       MAX(detail) FILTER (WHERE kind = $4) AS weekly_rank
+			FROM inbox_rewards
+			WHERE claimed_at IS NULL
+			  AND ((kind IN ($2, $3) AND split_part(ref, '/', 1) = $5)
+			    OR (kind = $4 AND ref = $6))
+			GROUP BY user_id
+		) p ON p.user_id = t.user_id`
+	const day = "2006-01-02"
+	rows, err := r.db.QueryContext(ctx, q, today, RewardDailyDone, RewardDailyRank, RewardWeeklyRank,
+		today.AddDate(0, 0, -1).Format(day), today.Format(day))
 	if err != nil {
-		return nil, fmt.Errorf("GetAllTokens: %w", err)
+		return nil, fmt.Errorf("GetDailyPushTargets: %w", err)
 	}
 	defer rows.Close()
 
-	var result []DeviceToken
+	var result []DailyPushTarget
 	for rows.Next() {
-		var dt DeviceToken
-		if err := rows.Scan(&dt.UserID, &dt.Token, &dt.Platform); err != nil {
-			return nil, fmt.Errorf("GetAllTokens scan: %w", err)
+		var t DailyPushTarget
+		if err := rows.Scan(&t.UserID, &t.Token, &t.PrizeCoins, &t.WeeklyRank, &t.PlayedToday); err != nil {
+			return nil, fmt.Errorf("GetDailyPushTargets scan: %w", err)
 		}
-		result = append(result, dt)
+		result = append(result, t)
 	}
 	return result, rows.Err()
 }

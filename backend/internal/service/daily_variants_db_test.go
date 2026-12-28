@@ -74,7 +74,7 @@ func TestDailyVariantsAreSeparateDailies(t *testing.T) {
 	dailyRepo := repository.NewDailyRepository(db)
 	game := service.NewGameService(repository.NewMatchRepository(db), repository.NewStatsRepository(db), nil, dailyRepo)
 	daily, err := service.NewDailyService(dailyRepo, repository.NewStatsRepository(db), repository.NewUserRepository(db),
-		service.NewNotificationService(&config.Config{}, repository.NewNotificationRepository(db)), &config.Config{GameEpochDate: "2025-01-01"})
+		&config.Config{GameEpochDate: "2025-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}

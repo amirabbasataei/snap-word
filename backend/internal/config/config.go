@@ -242,6 +242,17 @@ const (
 	CoinShield    = 20 // not in the original spec's price list; priced above Extra Time
 )
 
+// The one broadcast push of the day, in Iran time: yesterday's prizes and the
+// Daily Challenge reminder in a single message per player. The challenge, the
+// prizes and the weekly reset still happen at midnight; only the news waits,
+// so nobody's phone rings at night. A server that was down at that minute
+// still sends within DailyPushWindow, later than that the day is skipped.
+const (
+	DailyPushHour   = 12
+	DailyPushMinute = 30
+	DailyPushWindow = time.Hour
+)
+
 // Anti-abuse signal on the admin user page (Phase 25 S4; read-only, no
 // auto-ban): a player is flagged when MORE than half of their rated games in the
 // last SameOpponentWindowDays days were against one opponent, once they have at

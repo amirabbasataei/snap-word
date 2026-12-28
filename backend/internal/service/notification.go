@@ -97,25 +97,6 @@ func (s *NotificationService) SendToUserRoute(ctx context.Context, userID, title
 	return nil
 }
 
-// SendToAll sends a notification to every registered device token.
-// Used by the scheduler for broadcast events like the daily challenge reminder.
-func (s *NotificationService) SendToAll(ctx context.Context, title, body string) error {
-	if !s.configured() {
-		slog.Info("notification.SendToAll (FCM not configured)", "title", title)
-		return nil
-	}
-	allTokens, err := s.notifRepo.GetAllTokens(ctx)
-	if err != nil {
-		return fmt.Errorf("SendToAll: %w", err)
-	}
-	for _, dt := range allTokens {
-		if err := s.sendToToken(ctx, dt.Token, title, body); err != nil {
-			slog.Warn("notification: SendToAll failed for token", "userID", dt.UserID, "error", err)
-		}
-	}
-	return nil
-}
-
 // Configured reports whether FCM credentials are loaded (sends are no-ops otherwise).
 func (s *NotificationService) Configured() bool { return s.configured() }
 
@@ -126,14 +107,10 @@ func (s *NotificationService) configured() bool {
 // errTokenGone means FCM no longer knows the token (app uninstalled, token rotated).
 var errTokenGone = errors.New("fcm token unregistered")
 
-func (s *NotificationService) sendToToken(ctx context.Context, token, title, body string) error {
-	return s.sendMessage(ctx, token, title, body, nil)
-}
-
 func (s *NotificationService) sendMessage(ctx context.Context, token, title, body string, data map[string]string) error {
 	accessToken, err := s.getAccessToken(ctx)
 	if err != nil {
-		return fmt.Errorf("sendToToken: get access token: %w", err)
+		return fmt.Errorf("sendMessage: get access token: %w", err)
 	}
 
 	type fcmNotification struct {
@@ -157,20 +134,20 @@ func (s *NotificationService) sendMessage(ctx context.Context, token, title, bod
 
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("sendToToken marshal: %w", err)
+		return fmt.Errorf("sendMessage marshal: %w", err)
 	}
 
 	apiURL := fmt.Sprintf("https://fcm.googleapis.com/v1/projects/%s/messages:send", s.cfg.FCMProjectID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(raw))
 	if err != nil {
-		return fmt.Errorf("sendToToken new request: %w", err)
+		return fmt.Errorf("sendMessage new request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("sendToToken http: %w", err)
+		return fmt.Errorf("sendMessage http: %w", err)
 	}
 	defer resp.Body.Close()
 

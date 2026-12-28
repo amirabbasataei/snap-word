@@ -63,8 +63,7 @@ func newBoardEnv(t *testing.T) (*service.LeaderboardService, *redis.Client, *sql
 		t.Fatal(err)
 	}
 	svc := service.NewLeaderboardService(rdb, repository.NewUserRepository(db), repository.NewFriendshipRepository(db),
-		repository.NewLeaderboardRepository(db), repository.NewRatingRepository(db),
-		service.NewNotificationService(&config.Config{}, repository.NewNotificationRepository(db)))
+		repository.NewLeaderboardRepository(db), repository.NewRatingRepository(db))
 	return svc, rdb, db
 }
 

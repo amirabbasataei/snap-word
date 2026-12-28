@@ -62,8 +62,7 @@ func TestDailyRankingUsesFreeAttemptOnly(t *testing.T) {
 
 	// Payout: bob/cara/alice take the three rank prizes; the 900-point retry buys nothing.
 	userRepo := repository.NewUserRepository(db)
-	notif := service.NewNotificationService(&config.Config{}, repository.NewNotificationRepository(db))
-	daily, err := service.NewDailyService(dailyRepo, repository.NewStatsRepository(db), userRepo, notif,
+	daily, err := service.NewDailyService(dailyRepo, repository.NewStatsRepository(db), userRepo,
 		&config.Config{GameEpochDate: "2025-01-01"})
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +113,7 @@ func TestDailyInfoKeepsPersonalBestButFreeRank(t *testing.T) {
 		}
 	}
 	daily, err := service.NewDailyService(dailyRepo, repository.NewStatsRepository(db), repository.NewUserRepository(db),
-		service.NewNotificationService(&config.Config{}, repository.NewNotificationRepository(db)), &config.Config{GameEpochDate: "2025-01-01"})
+		&config.Config{GameEpochDate: "2025-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
