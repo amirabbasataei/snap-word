@@ -30,6 +30,7 @@ class PartyRoomCard extends StatelessWidget {
         semanticLabel:
             'اتاق ${PartyCopy.mode(room.mode)}، '
             '${PartyCopy.seatsOf(room.taken, room.seats)} نفر، '
+            '${room.bots > 0 ? '${PartyCopy.bots(room.bots)}، ' : ''}'
             'ورودی ${room.fee == 0 ? PartyCopy.free : room.fee}، '
             '${PartyCopy.join}',
         builder:
@@ -77,6 +78,23 @@ class PartyRoomCard extends StatelessWidget {
                                       z.ink60,
                                     ),
                                   ),
+                                  if (room.bots > 0) ...[
+                                    const SizedBox(width: 8),
+                                    PartyIcons.robot(z.ink60, size: 14),
+                                    const SizedBox(width: 3),
+                                    Flexible(
+                                      child: Text(
+                                        PartyCopy.bots(room.bots),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: partyText(
+                                          12,
+                                          FontWeight.w800,
+                                          z.ink60,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ],
@@ -88,7 +106,11 @@ class PartyRoomCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        _SeatPips(taken: room.taken, seats: room.seats),
+                        _SeatPips(
+                          taken: room.taken,
+                          bots: room.bots,
+                          seats: room.seats,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           PartyCopy.seatsOf(room.taken, room.seats),
@@ -145,9 +167,14 @@ class PartyRoomCard extends StatelessWidget {
 
 class _SeatPips extends StatelessWidget {
   final int taken;
+  final int bots;
   final int seats;
 
-  const _SeatPips({required this.taken, required this.seats});
+  const _SeatPips({
+    required this.taken,
+    required this.bots,
+    required this.seats,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +189,12 @@ class _SeatPips extends StatelessWidget {
             margin: const EdgeInsetsDirectional.only(end: 2),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: i < taken ? z.indigo : z.wash,
+              color:
+                  i < taken
+                      ? z.indigo
+                      : i < taken + bots
+                      ? z.amber
+                      : z.wash,
               border: Border.all(color: context.zs.outline, width: 1.5),
             ),
           ),

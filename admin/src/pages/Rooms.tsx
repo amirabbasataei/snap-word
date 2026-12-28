@@ -17,7 +17,7 @@ import {
 import { useRoomsStatus } from '@/lib/settings'
 import { formatDuration } from './matches/parts'
 import {
-  LiveStatusBadge, MATCH_STATUS_LABEL, MatchStatusBadge, MODE_LABEL, RoomPlayerLine, VISIBILITY_LABEL, VisibilityBadge,
+  LiveStatusBadge, MATCH_STATUS_LABEL, MatchStatusBadge, MODE_LABEL, RoomBotLine, RoomPlayerLine, VISIBILITY_LABEL, VisibilityBadge,
 } from './rooms/parts'
 
 const MODES: { value: RoomMode | 'all'; label: string }[] = [
@@ -112,6 +112,7 @@ function LiveSection() {
           {r.status !== 'waiting' && r.alive < r.players && (
             <span className="text-xs text-muted"> · {formatNumber(r.players - r.alive)} بیرون</span>
           )}
+          {r.bots > 0 && <span className="text-xs text-muted"> · {formatNumber(r.bots)} ربات</span>}
         </span>
       ),
     },
@@ -231,6 +232,9 @@ function MatchesSection() {
             <li key={p.user_id}>
               <RoomPlayerLine p={p} status={m.status} winner={m.status === 'finished' && p.place === 1} />
             </li>
+          ))}
+          {m.bots.map((b) => (
+            <li key={b.id}><RoomBotLine b={b} status={m.status} /></li>
           ))}
         </ul>
       ),

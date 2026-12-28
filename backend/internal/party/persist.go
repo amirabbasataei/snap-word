@@ -33,6 +33,7 @@ type savedMember struct {
 	Username string `json:"username"`
 	AvatarID string `json:"avatar_id,omitempty"`
 	Premium  bool   `json:"premium,omitempty"`
+	Bot      string `json:"bot,omitempty"` // a bot's level
 }
 
 // save makes the store match the room: written while it waits, else deleted.
@@ -56,7 +57,7 @@ func (r *Room) save() {
 		HostID: r.hostID, CreatedAt: r.createdAt, ClosesAt: r.idleAt, FullAt: r.fullAt,
 	}
 	for _, m := range r.seatedInOrder() {
-		s.Members = append(s.Members, savedMember{ID: m.ID, Username: m.Username, AvatarID: m.AvatarID, Premium: m.Premium})
+		s.Members = append(s.Members, savedMember{ID: m.ID, Username: m.Username, AvatarID: m.AvatarID, Premium: m.Premium, Bot: m.bot})
 	}
 	data, err := json.Marshal(s)
 	if err == nil {
@@ -122,22 +123,24 @@ func (h *Hub) revive(data []byte) bool {
 			if _, elsewhere := h.members[m.ID]; elsewhere || len(r.members) >= s.Settings.Seats {
 				continue
 			}
-			h.members[m.ID] = r.id
+			if m.Bot == "" {
+				h.members[m.ID] = r.id
+			}
 			r.joinSeq++
 			r.members = append(r.members, &member{
 				Profile: Profile{ID: m.ID, Username: m.Username, AvatarID: m.AvatarID, Premium: m.Premium},
-				seated:  true, entered: true, order: r.joinSeq,
+				bot:     m.Bot, seated: true, entered: true, order: r.joinSeq,
 			})
 		}
-		if len(r.members) > 0 {
+		if r.hasHumans() {
 			h.rooms[r.id], h.codes[r.code] = r, r.id
 		}
 	}
 	h.mu.Unlock()
-	if len(r.members) == 0 {
+	if !r.hasHumans() {
 		return false
 	}
-	for _, m := range r.members {
+	for _, m := range r.seatedHumans() {
 		r.startGrace(m)
 	}
 	r.startIdle(left)

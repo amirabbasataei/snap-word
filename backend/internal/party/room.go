@@ -53,6 +53,7 @@ type Profile struct {
 // are told when somebody comes); everywhere else they are out.
 type member struct {
 	Profile
+	bot      string // a bot's level, "" for a person
 	client   *client
 	seated   bool // has a seat in the waiting room or in the running game
 	entered  bool // has opened the room's socket at least once
@@ -89,10 +90,12 @@ type Room struct {
 	turnTimer Timer
 	tickTimer Timer
 	armedFor  time.Time
+	botTurn   int // the turn of the game armBot has dealt with
+	botTimer  Timer
 	idleSeq   int
 	idleTimer Timer
 	idleAt    time.Time // when idleTimer fires
-	fullAt    time.Time // since when a waiting room has no free seat; zero = it has
+	fullAt    time.Time // since when people fill a waiting room; zero = they do not
 	countSeq  int
 	countdown Timer
 	countAt   time.Time
@@ -152,7 +155,7 @@ func (r *Room) seatedInOrder() []*member {
 
 func (r *Room) allSeatedConnected() bool {
 	for _, m := range r.members {
-		if m.seated && m.client == nil {
+		if m.seated && !m.isBot() && m.client == nil {
 			return false
 		}
 	}
@@ -167,7 +170,7 @@ func (r *Room) actingHost() string {
 	if host != nil && host.seated && !host.away {
 		return host.ID
 	}
-	seated := r.seatedInOrder()
+	seated := r.seatedHumans()
 	for _, m := range seated {
 		if !m.away {
 			return m.ID
@@ -210,10 +213,16 @@ func (r *Room) seatError(userID string) error {
 	if r.status != StatusWaiting {
 		return ErrRoomStarted
 	}
-	if len(r.seatedInOrder()) >= r.settings.Seats && r.overdue() == nil {
+	if !r.seatToHave() {
 		return ErrRoomFull
 	}
 	return nil
+}
+
+// seatToHave reports whether a newcomer finds a seat: a free one, a bot's, or
+// one whose player has been away for too long.
+func (r *Room) seatToHave() bool {
+	return len(r.seatedHumans()) < r.settings.Seats || r.overdue() != nil
 }
 
 // canSeat is seatError for the hub.
@@ -254,7 +263,11 @@ func (r *Room) takeSeat(p Profile) error {
 	if m != nil && (m.seated || r.status == StatusActive) {
 		return nil
 	}
-	if len(r.seatedInOrder()) >= r.settings.Seats {
+	if len(r.seatedInOrder()) < r.settings.Seats {
+		// a free one
+	} else if bot := r.spareBot(); bot != nil {
+		r.remove(bot)
+	} else {
 		lost := r.overdue()
 		r.notify(NoticeSeatTaken, nil, lost)
 		r.remove(lost)
@@ -280,7 +293,7 @@ func (r *Room) takeSeat(p Profile) error {
 // announceSeat tells the others in the room that m sat down.
 func (r *Room) announceSeat(m *member) {
 	var others []*member
-	for _, o := range r.seatedInOrder() {
+	for _, o := range r.seatedHumans() {
 		if o != m {
 			others = append(others, o)
 		}
@@ -294,7 +307,7 @@ func (r *Room) notify(kind NoticeKind, by *member, to ...*member) {
 	if send == nil || len(to) == 0 {
 		return
 	}
-	n := Notice{Kind: kind, RoomID: r.id, Taken: len(r.seatedInOrder()), Seats: r.settings.Seats}
+	n := Notice{Kind: kind, RoomID: r.id, Taken: len(r.seatedHumans()), Seats: r.settings.Seats}
 	if by != nil {
 		n.ByID, n.ByName = by.ID, by.Username
 	}
@@ -327,10 +340,10 @@ func (r *Room) remove(m *member) {
 	}
 	if r.hostID == m.ID {
 		r.hostID = ""
-		if seated := r.seatedInOrder(); len(seated) > 0 {
+		if seated := r.seatedHumans(); len(seated) > 0 {
 			r.hostID = seated[0].ID
-		} else if len(r.members) > 0 {
-			r.hostID = r.members[0].ID
+		} else if i := slices.IndexFunc(r.members, func(m *member) bool { return !m.isBot() }); i >= 0 {
+			r.hostID = r.members[i].ID
 		}
 	}
 }
@@ -348,7 +361,7 @@ func (r *Room) depart(m *member) {
 			r.apply(events)
 		}
 	case StatusFinished:
-		if len(r.members) == 0 {
+		if !r.hasHumans() {
 			r.shut("")
 		}
 	}
@@ -356,11 +369,12 @@ func (r *Room) depart(m *member) {
 
 // seatsChanged follows every change to a waiting room.
 func (r *Room) seatsChanged() {
-	if len(r.seatedInOrder()) == 0 {
+	humans := len(r.seatedHumans())
+	if humans == 0 {
 		r.shut(closedHostGone)
 		return
 	}
-	if len(r.seatedInOrder()) < r.settings.Seats {
+	if humans < r.settings.Seats {
 		r.fullAt = time.Time{}
 	} else if r.fullAt.IsZero() {
 		r.fullAt = r.hub.deps.Timing.Now()
@@ -499,6 +513,14 @@ func (r *Room) handle(c *client, raw []byte) {
 		if err := r.rematch(m); err != nil {
 			r.sendTo(m, outMsg{Type: msgError, Code: err.Error()})
 		}
+	case "add_bots":
+		if err := r.addBots(m, msg.Level); err != nil {
+			r.sendTo(m, outMsg{Type: msgError, Code: err.Error()})
+		}
+	case "remove_bot":
+		if err := r.removeBot(m, msg.PlayerID); err != nil {
+			r.sendTo(m, outMsg{Type: msgError, Code: err.Error()})
+		}
 	case "submit_word":
 		r.submit(m, msg.Word)
 	case "choose_next":
@@ -634,7 +656,7 @@ func (r *Room) hostStart(m *member) error {
 	var away []*member
 	for _, m := range seated {
 		switch {
-		case m.client != nil:
+		case m.isBot() || m.client != nil:
 		case m.away:
 			away = append(away, m)
 		default:
@@ -663,10 +685,11 @@ func (r *Room) hostStart(m *member) error {
 	return nil
 }
 
-// updateCountdown runs the auto start of a full, fully connected room.
+// updateCountdown runs the auto start of a room full of connected people. With a
+// bot in it the host starts: somebody real may still take that seat.
 func (r *Room) updateCountdown() {
 	ready := r.status == StatusWaiting &&
-		len(r.seatedInOrder()) == r.settings.Seats && r.allSeatedConnected()
+		len(r.seatedHumans()) == r.settings.Seats && r.allSeatedConnected()
 	if !ready {
 		r.stopCountdown()
 		return
@@ -704,7 +727,7 @@ func (r *Room) begin() {
 
 	// A seated player may have gone into a 1v1 match meanwhile.
 	if duel := r.hub.deps.Duel; duel != nil {
-		for _, m := range r.seatedInOrder() {
+		for _, m := range r.seatedHumans() {
 			if duel.InDuel(m.ID) {
 				r.sendTo(m, outMsg{Type: msgError, Code: ErrAlreadyInRoom.Error()})
 				r.remove(m)
@@ -716,23 +739,27 @@ func (r *Room) begin() {
 		game    *Game
 		events  []Event
 		ids     []string
+		bots    []string
 		roster  map[string]Profile
 		matchID string
 	)
 	for { // again without whoever turns out to be unable to pay
 		seated := r.seatedInOrder()
-		if len(seated) < config.PartyMinSeats {
+		if len(seated) < config.PartyMinSeats || len(r.seatedHumans()) == 0 {
 			r.seatsChanged()
 			return
 		}
-		ids = make([]string, len(seated))
+		ids, bots = make([]string, len(seated)), nil
 		roster = make(map[string]Profile, len(seated))
 		for i, m := range seated {
 			ids[i] = m.ID
 			roster[m.ID] = m.Profile
+			if m.isBot() {
+				bots = append(bots, m.ID)
+			}
 		}
 		var err error
-		game, events, err = NewGame(r.settings, ids, r.hub.deps.Timing.Now, r.hub.deps.Rng)
+		game, events, err = NewGame(r.settings, ids, r.hub.deps.Timing.Now, r.hub.deps.Rng, bots...)
 		if err != nil {
 			slog.Error("party: start failed", "room", r.id, "error", err)
 			return
@@ -763,13 +790,15 @@ func (r *Room) begin() {
 	r.status, r.game, r.roster, r.matchID = StatusActive, game, roster, matchID
 	r.tauntCount, r.tauntLast = map[string]int{}, map[string]time.Time{}
 	r.rejectedAt = time.Time{}
+	r.botTurn = 0
 	r.stopIdle()
-	for _, id := range ids {
-		r.setPlaying(id, true)
+	for _, m := range r.seatedHumans() {
+		r.setPlaying(m.ID, true)
 	}
 	r.save() // a running game is not kept: its fees go back after a restart
-	slog.Info("party: game started", "room", r.id, "players", len(ids), "mode", r.settings.Mode)
+	slog.Info("party: game started", "room", r.id, "players", len(ids), "bots", len(bots), "mode", r.settings.Mode)
 
+	r.armBot()
 	r.armTurn() // before anyone can react to the messages
 	r.broadcast(outMsg{Type: msgGameStart, State: r.snapshot()})
 	for _, e := range events {
@@ -795,6 +824,7 @@ func (r *Room) apply(events []Event) {
 	if r.game.Over() {
 		r.finishGame()
 	}
+	r.armBot()
 	r.armTurn()
 	for _, e := range events {
 		r.emit(e)
@@ -802,7 +832,7 @@ func (r *Room) apply(events []Event) {
 	for _, m := range gone {
 		r.remove(m)
 	}
-	if r.status == StatusFinished && len(r.members) == 0 {
+	if r.status == StatusFinished && !r.hasHumans() {
 		r.shut("")
 	}
 }
@@ -813,7 +843,9 @@ func (r *Room) finishGame() {
 	r.status = StatusFinished
 	ids := make([]string, 0, len(r.roster))
 	for _, p := range r.game.Players() {
-		ids = append(ids, p.ID) // everyone who started, whoever left included
+		if !p.Bot { // every person who started, whoever left included
+			ids = append(ids, p.ID)
+		}
 	}
 	r.settle()
 	for _, m := range r.members {
@@ -850,7 +882,7 @@ func (r *Room) rematch(m *member) error {
 	if !r.hub.enabled() {
 		return ErrRoomsDisabled
 	}
-	if r.status == StatusWaiting && len(r.seatedInOrder()) >= r.settings.Seats {
+	if r.status == StatusWaiting && len(r.seatedHumans()) >= r.settings.Seats {
 		return ErrRoomFull
 	}
 	if duel := r.hub.deps.Duel; duel != nil && duel.InDuel(m.ID) {
@@ -862,6 +894,15 @@ func (r *Room) rematch(m *member) error {
 	if r.status == StatusFinished {
 		r.status, r.game, r.roster = StatusWaiting, nil, nil
 		r.startIdle(config.PartyWaitTimeoutMin * time.Minute)
+		for _, b := range r.members { // the bots play again
+			if b.isBot() {
+				r.joinSeq++
+				b.seated, b.order = true, r.joinSeq
+			}
+		}
+	}
+	if len(r.seatedInOrder()) >= r.settings.Seats { // it filled up with newcomers
+		r.remove(r.spareBot())
 	}
 	r.joinSeq++
 	m.seated, m.order = true, r.joinSeq
@@ -968,6 +1009,7 @@ func (r *Room) shut(reason string) {
 	}
 	r.status = statusClosed
 	r.stopTurn()
+	r.armBot()
 	r.stopIdle()
 	r.stopCountdown()
 	r.save()
@@ -1024,7 +1066,9 @@ func (r *Room) invitation(from *member) Invitation {
 		Mode: r.settings.Mode, Fee: r.settings.Fee,
 	}
 	for _, other := range r.members {
-		inv.Members = append(inv.Members, other.ID)
+		if !other.isBot() {
+			inv.Members = append(inv.Members, other.ID)
+		}
 	}
 	return inv
 }
@@ -1035,7 +1079,7 @@ func (r *Room) InvitationFrom(userID string) (Invitation, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	m := r.find(userID)
-	if m == nil || r.status != StatusWaiting || (len(r.seatedInOrder()) >= r.settings.Seats && r.overdue() == nil) {
+	if m == nil || r.status != StatusWaiting || !r.seatToHave() {
 		return Invitation{}, false
 	}
 	return r.invitation(m), true
@@ -1139,10 +1183,10 @@ func (r *Room) snapshot() *roomState {
 		for i, m := range r.seatedInOrder() {
 			s.Players = append(s.Players, seatState{
 				PlayerID: m.ID, Username: m.Username, AvatarID: m.AvatarID, Premium: m.Premium,
-				Seat: i, Connected: m.client != nil,
+				Seat: i, Connected: m.isBot() || m.client != nil, Bot: m.bot,
 			})
 		}
-		s.Pot = r.settings.Fee * len(s.Players)
+		s.Pot = r.potNow()
 		if r.countdown != nil {
 			s.StartInMs = max(r.countAt.Sub(now).Milliseconds(), 0)
 		}
@@ -1152,10 +1196,14 @@ func (r *Room) snapshot() *roomState {
 	for _, p := range r.game.Players() {
 		profile := r.roster[p.ID]
 		m := r.find(p.ID)
+		bot := ""
+		if p.Bot && m != nil {
+			bot = m.bot
+		}
 		s.Players = append(s.Players, seatState{
 			PlayerID: p.ID, Username: profile.Username, AvatarID: profile.AvatarID, Premium: profile.Premium,
-			Seat: p.Seat, Connected: m != nil && m.client != nil,
-			Count: r.raceCount(p.Count), Out: p.Out,
+			Seat: p.Seat, Connected: m != nil && (m.isBot() || m.client != nil),
+			Count: r.raceCount(p.Count), Out: p.Out, Bot: bot,
 		})
 	}
 	s.Pot = r.game.Pot()
@@ -1183,6 +1231,12 @@ func (r *Room) snapshot() *roomState {
 	}
 	s.Game = ts
 	return s
+}
+
+// potNow is the pot if the waiting room started as it is.
+func (r *Room) potNow() int {
+	humans := len(r.seatedHumans())
+	return humans * feeFor(r.settings.Fee, humans, len(r.seatedInOrder())-humans)
 }
 
 func settingsStateOf(s Settings) settingsState {

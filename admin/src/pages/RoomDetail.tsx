@@ -7,10 +7,10 @@ import { type Column, DataTable } from '@/components/ui/DataTable'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { ApiError, messageOf } from '@/lib/errors'
 import { formatJalaliDateTime, formatNumber, formatSignedNumber } from '@/lib/fa'
-import { useRoomMatch, type RoomMatchDetail, type RoomPlayer } from '@/lib/rooms'
+import { useRoomMatch, type RoomBot, type RoomMatchDetail, type RoomPlayer } from '@/lib/rooms'
 import { formatDuration } from './matches/parts'
 import { NotFound } from './NotFound'
-import { MODE_LABEL, MatchStatusBadge, OUT_LABEL, RULE_LABEL, VisibilityBadge, placeText } from './rooms/parts'
+import { BOT_LEVEL_LABEL, MODE_LABEL, MatchStatusBadge, OUT_LABEL, RULE_LABEL, VisibilityBadge, placeText } from './rooms/parts'
 
 export function RoomDetail() {
   const { id = '' } = useParams()
@@ -70,6 +70,7 @@ function Loaded({ match: m }: { match: RoomMatchDetail }) {
   const running = m.status === 'active'
   const race = m.mode === 'race'
   const rules = Object.entries(m.settings.rules ?? {})
+  const winningBot = m.status === 'finished' ? m.bots.find((b) => b.place === 1) : undefined
   const names = new Map(m.players.map((p) => [p.user_id, p.username]))
 
   const columns: Column<RoomPlayer>[] = [
@@ -102,6 +103,25 @@ function Loaded({ match: m }: { match: RoomMatchDetail }) {
     },
   ]
 
+  const botColumns: Column<RoomBot>[] = [
+    {
+      key: 'place',
+      header: 'رتبه',
+      cell: (b) => (b.place != null ? <b>{placeText(b, m.status)}</b> : <span className="text-muted">{placeText(b, m.status)}</span>),
+    },
+    { key: 'bot', header: 'ربات', cell: (b) => b.name },
+    { key: 'level', header: 'سطح', cell: (b) => <Badge>{BOT_LEVEL_LABEL[b.level] ?? b.level}</Badge> },
+    { key: 'seat', header: 'صندلی', className: 'hidden sm:table-cell', cell: (b) => formatNumber(b.seat + 1) },
+    {
+      key: 'out',
+      header: 'خروج',
+      cell: (b) => (b.out_reason !== '' ? <Badge tone="orange">{OUT_LABEL[b.out_reason] ?? b.out_reason}</Badge> : '—'),
+    },
+    ...(race
+      ? [{ key: 'count', header: 'باقی‌مانده تا صفر', className: 'hidden md:table-cell', cell: (b: RoomBot) => (b.final_count != null ? formatNumber(b.final_count) : '—') }]
+      : []),
+  ]
+
   return (
     <div className="space-y-6">
       <BackLink />
@@ -127,6 +147,16 @@ function Loaded({ match: m }: { match: RoomMatchDetail }) {
         <DataTable columns={columns} rows={m.players} rowKey={(p) => p.user_id} emptyText="بازیکنی ثبت نشده است." />
       </Card>
 
+      {m.bots.length > 0 && (
+        <Card>
+          <CardHeader title="ربات‌ها" />
+          <p className="border-b border-border px-4 py-3 text-xs text-muted">
+            میزبان جاهای خالی را با ربات پر کرده است. ربات ورودی نمی‌دهد و جایزه نمی‌گیرد؛ جایزه بین بهترین بازیکنان تقسیم می‌شود.
+          </p>
+          <DataTable columns={botColumns} rows={m.bots} rowKey={(b) => b.id} emptyText="رباتی ثبت نشده است." />
+        </Card>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="مشخصات" />
@@ -136,7 +166,7 @@ function Loaded({ match: m }: { match: RoomMatchDetail }) {
               <Fact label="پایان">{m.ended_at ? formatJalaliDateTime(m.ended_at) : '—'}</Fact>
               <Fact label="مدت">{formatDuration(m.duration_sec)}</Fact>
               <Fact label="میزبان"><UserLink id={m.host_id} name={m.host_name} /></Fact>
-              <Fact label="برنده">{m.winner_id !== '' ? <UserLink id={m.winner_id} name={m.winner_name} /> : '—'}</Fact>
+              <Fact label="برنده">{m.winner_id !== '' ? <UserLink id={m.winner_id} name={m.winner_name} /> : (winningBot?.name ?? '—')}</Fact>
               <Fact label="ورودی هر نفر">{m.entry_fee > 0 ? `${formatNumber(m.entry_fee)} سکه` : 'رایگان'}</Fact>
               <Fact label="مجموع ورودی‌ها">{formatNumber(m.pot)} سکه</Fact>
               <Fact label={abandoned ? 'برگردانده‌شده' : 'پرداخت‌شده'}>{running ? '—' : `${formatNumber(m.paid_out)} سکه`}</Fact>

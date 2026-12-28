@@ -40,6 +40,19 @@ export interface RoomPlayer {
   paid_at: string | null
 }
 
+export type BotLevel = 'easy' | 'medium' | 'hard'
+
+/** A bot the host seated: no account and no coins, but it takes a place. */
+export interface RoomBot {
+  id: string
+  name: string
+  level: BotLevel
+  seat: number
+  place: number | null
+  final_count: number | null
+  out_reason: OutReason | ''
+}
+
 export interface RoomMatchItem {
   id: string
   mode: RoomMode
@@ -48,17 +61,18 @@ export interface RoomMatchItem {
   entry_fee: number
   host_id: string
   host_name: string
-  /** Empty = no winner (abandoned or still running). */
+  /** Empty = no winner: abandoned, still running, or a bot came first. */
   winner_id: string
   winner_name: string
   started_at: string
   ended_at: string | null
   duration_sec: number | null
   chain_length: number
-  /** Fee × the players who started. */
+  /** Fee × the people who started; bots pay nothing. */
   pot: number
   paid_out: number
   players: RoomPlayer[]
+  bots: RoomBot[]
 }
 
 export interface RoomMatchPage {
@@ -98,9 +112,11 @@ export interface LiveRoom {
   mode: RoomMode
   status: RoomLiveStatus
   host_name: string
-  /** Seated while waiting; who started once a game exists. */
+  /** People seated while waiting; people who started once a game exists. */
   players: number
-  /** Still in the game. */
+  /** Bots beside them. */
+  bots: number
+  /** People still in the game. */
   alive: number
   connected: number
   seats: number

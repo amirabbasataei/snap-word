@@ -16,6 +16,14 @@ type SeatedPlayer struct {
 	Seat   int
 }
 
+// SeatedBot is one bot of a game that is starting.
+type SeatedBot struct {
+	ID    string
+	Name  string
+	Level string
+	Seat  int
+}
+
 // MatchStart is a game that is about to start.
 type MatchStart struct {
 	Mode       Mode
@@ -25,7 +33,8 @@ type MatchStart struct {
 	Settings   json.RawMessage
 	Fee        int
 	StartedAt  time.Time
-	Players    []SeatedPlayer
+	Players    []SeatedPlayer // the people; they pay Fee each
+	Bots       []SeatedBot
 }
 
 // PlayerResult is how one player finished.
@@ -37,13 +46,22 @@ type PlayerResult struct {
 	Payout int
 }
 
+// BotResult is how one bot finished.
+type BotResult struct {
+	SeatedBot
+	Place int
+	Count *int // race only
+	Out   OutReason
+}
+
 // MatchResult is a finished game.
 type MatchResult struct {
 	MatchID  string
-	WinnerID string
+	WinnerID string // "" when a bot won
 	Chain    json.RawMessage
 	EndedAt  time.Time
 	Players  []PlayerResult
+	Bots     []BotResult
 }
 
 // CannotPayError names the players who do not have the entry fee.
@@ -95,14 +113,26 @@ func (r *Room) record(game *Game) (string, error) {
 	}
 	start := MatchStart{
 		Mode: r.settings.Mode, Visibility: r.visibility, Code: r.code, HostID: r.actingHost(),
-		Settings: settings, Fee: r.settings.Fee, StartedAt: r.hub.deps.Timing.Now(),
+		Settings: settings, Fee: game.Fee(), StartedAt: r.hub.deps.Timing.Now(),
 	}
 	for _, p := range game.Players() {
+		if p.Bot {
+			start.Bots = append(start.Bots, r.seatedBot(p.ID, p.Seat))
+			continue
+		}
 		start.Players = append(start.Players, SeatedPlayer{UserID: p.ID, Seat: p.Seat})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), ledgerTimeout)
 	defer cancel()
 	return ledger.StartMatch(ctx, start)
+}
+
+func (r *Room) seatedBot(id string, seat int) SeatedBot {
+	b := SeatedBot{ID: id, Seat: seat}
+	if m := r.find(id); m != nil {
+		b.Name, b.Level = m.Username, m.bot
+	}
+	return b
 }
 
 // settle pays the finished game. Called with r.mu held, before game_over goes
@@ -118,6 +148,12 @@ func (r *Room) settle() {
 	}
 	result := MatchResult{MatchID: r.matchID, Chain: chain, EndedAt: r.hub.deps.Timing.Now()}
 	for i, s := range r.game.Standings() {
+		if r.game.players[s.Seat].Bot {
+			result.Bots = append(result.Bots, BotResult{
+				SeatedBot: r.seatedBot(s.PlayerID, s.Seat), Place: s.Place, Count: r.raceCount(s.Count), Out: s.Out,
+			})
+			continue
+		}
 		if i == 0 {
 			result.WinnerID = s.PlayerID
 		}

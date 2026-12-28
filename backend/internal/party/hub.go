@@ -49,6 +49,9 @@ func NewHub(deps Deps) *Hub {
 	if deps.Rng == nil {
 		deps.Rng = globalShuffler{}
 	}
+	if deps.Float == nil {
+		deps.Float = mathrand.Float64
+	}
 	return &Hub{
 		deps:    deps,
 		rooms:   map[string]*Room{},
@@ -211,7 +214,8 @@ func (h *Hub) QuickJoin(ctx context.Context, userID string, maxFee int) (*Room, 
 type Summary struct {
 	RoomID   string          `json:"room_id"`
 	Mode     Mode            `json:"mode"`
-	Taken    int             `json:"taken"`
+	Taken    int             `json:"taken"`          // by people
+	Bots     int             `json:"bots,omitempty"` // seats a newcomer can take from a bot
 	Seats    int             `json:"seats"`
 	Fee      int             `json:"fee"`
 	TurnSec  int             `json:"turn_sec"`
@@ -256,7 +260,7 @@ func (h *Hub) PublicRooms() []Summary {
 func (r *Room) summary() (Summary, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	seated := r.seatedInOrder()
+	seated := r.seatedHumans()
 	taken := len(seated)
 	if r.visibility != VisibilityPublic || r.status != StatusWaiting || taken == 0 {
 		return Summary{}, false
@@ -269,7 +273,7 @@ func (r *Room) summary() (Summary, bool) {
 	}
 	s := settingsStateOf(r.settings)
 	out := Summary{
-		RoomID: r.id, Mode: s.Mode, Taken: taken, Seats: s.Seats, Fee: s.Fee,
+		RoomID: r.id, Mode: s.Mode, Taken: taken, Bots: len(r.seatedInOrder()) - len(seated), Seats: s.Seats, Fee: s.Fee,
 		TurnSec: s.TurnSec, DropMs: s.DropMs, FloorSec: s.FloorSec, Target: s.Target,
 		Rules: s.Rules, created: r.createdAt,
 		quiet: !slices.ContainsFunc(seated, func(m *member) bool { return !m.away }),

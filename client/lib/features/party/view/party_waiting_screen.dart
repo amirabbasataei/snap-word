@@ -26,6 +26,10 @@ class PartyWaitingView extends StatelessWidget {
   final VoidCallback onInvite;
   final VoidCallback onStart;
 
+  /// Fills the free seats with bots; null when the server has none.
+  final VoidCallback? onAddBots;
+  final ValueChanged<String>? onRemoveBot;
+
   const PartyWaitingView({
     super.key,
     required this.state,
@@ -34,6 +38,8 @@ class PartyWaitingView extends StatelessWidget {
     required this.onShareCode,
     required this.onInvite,
     required this.onStart,
+    this.onAddBots,
+    this.onRemoveBot,
   });
 
   @override
@@ -75,7 +81,7 @@ class PartyWaitingView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: _Summary(settings: settings),
+                  child: _Summary(settings: settings, fee: state.feeNow),
                 ),
                 const SizedBox(height: 6),
                 Padding(
@@ -114,6 +120,10 @@ class PartyWaitingView extends StatelessWidget {
         metrics: m,
         isMe: i == 0,
         host: p.id == state.hostId,
+        onRemove:
+            p.bot && state.isHost && onRemoveBot != null
+                ? () => onRemoveBot!(p.id)
+                : null,
       );
     },
     centre: (_, _) => _centre(context),
@@ -204,7 +214,20 @@ class PartyWaitingView extends StatelessWidget {
         else if (!state.isHost)
           caption(PartyCopy.waitingForHost)
         else if (!state.canStart)
-          caption(PartyCopy.needPlayers),
+          caption(PartyCopy.needPlayers)
+        else if (state.settings.fee > 0 && state.feeNow == 0)
+          caption(PartyCopy.aloneWithBots)
+        else if (state.bots > 0 && onRemoveBot != null)
+          caption(PartyCopy.botsHint),
+        if (state.isHost && state.hasFreeSeat && onAddBots != null) ...[
+          PartyButton(
+            label: PartyCopy.addBots,
+            icon: (c) => PartyIcons.robot(c),
+            height: 46,
+            onTap: onAddBots,
+          ),
+          const SizedBox(height: 6),
+        ],
         if (state.isHost)
           Row(
             children: [
@@ -213,10 +236,7 @@ class PartyWaitingView extends StatelessWidget {
                   label: PartyCopy.invite,
                   icon: (c) => PartyIcons.invite(c),
                   height: 54,
-                  onTap:
-                      state.players.length < state.settings.seats
-                          ? onInvite
-                          : null,
+                  onTap: state.hasRoom ? onInvite : null,
                 ),
               ),
               const SizedBox(width: 10),
@@ -236,11 +256,12 @@ class PartyWaitingView extends StatelessWidget {
   }
 }
 
-/// Mode · turn time · fee.
+/// Mode · turn time · what it costs to start now.
 class _Summary extends StatelessWidget {
   final PartySettings settings;
+  final int fee;
 
-  const _Summary({required this.settings});
+  const _Summary({required this.settings, required this.fee});
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +301,7 @@ class _Summary extends StatelessWidget {
               PartyCopy.seconds(settings.turnSeconds),
             ),
             const SizedBox(width: 6),
-            PartyFeePill(fee: settings.fee),
+            PartyFeePill(fee: fee),
           ],
         ),
       ),

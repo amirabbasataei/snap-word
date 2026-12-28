@@ -138,6 +138,7 @@ type Player struct {
 	Seat  int // turn order going clockwise, from 0
 	Count int // race: the number still to go
 	Out   OutReason
+	Bot   bool // plays for the server: pays no fee and wins no prize
 
 	silent int // turns in a row that ended without any submission
 }
@@ -211,6 +212,7 @@ type Game struct {
 	current int       // seat
 	dir     int       // +1 clockwise, -1 the other way
 
+	turn       int // counts every turn and every pick
 	round      int
 	roundSize  int // players still in when this round started
 	roundTurns int // turns finished in this round
@@ -229,8 +231,9 @@ type Game struct {
 }
 
 // NewGame shuffles the players (given in join order) into their seats and
-// starts the first turn. The pot is the fee times the players given here.
-func NewGame(s Settings, playerIDs []string, now Clock, rng Shuffler) (*Game, []Event, error) {
+// starts the first turn. bots names the ones that are bots; at least one player
+// must not be.
+func NewGame(s Settings, playerIDs []string, now Clock, rng Shuffler, bots ...string) (*Game, []Event, error) {
 	if err := s.Validate(); err != nil {
 		return nil, nil, err
 	}
@@ -243,6 +246,9 @@ func NewGame(s Settings, playerIDs []string, now Clock, rng Shuffler) (*Game, []
 			return nil, nil, ErrPlayers
 		}
 		seen[id] = true
+	}
+	if !slices.ContainsFunc(playerIDs, func(id string) bool { return !slices.Contains(bots, id) }) {
+		return nil, nil, ErrPlayers
 	}
 
 	order := slices.Clone(playerIDs)
@@ -258,7 +264,7 @@ func NewGame(s Settings, playerIDs []string, now Clock, rng Shuffler) (*Game, []
 		used:      map[string]bool{},
 	}
 	for seat, id := range order {
-		p := &Player{ID: id, Seat: seat}
+		p := &Player{ID: id, Seat: seat, Bot: slices.Contains(bots, id)}
 		if s.Mode == ModeRace {
 			p.Count = s.Target
 		}
@@ -380,6 +386,9 @@ func (g *Game) Current() string {
 // Deadline is when Expire next has something to do; zero once the game is over.
 func (g *Game) Deadline() time.Time { return g.deadline }
 
+// Turn numbers the current turn (or pick): a new one has a new number.
+func (g *Game) Turn() int { return g.turn }
+
 // Round counts from 1.
 func (g *Game) Round() int { return g.round }
 
@@ -412,8 +421,23 @@ func (g *Game) TurnDuration() time.Duration {
 	return time.Duration(max(ms, g.settings.FloorSec*1000)) * time.Millisecond
 }
 
-// Pot is the fee times the players who started.
-func (g *Game) Pot() int { return g.settings.Fee * len(g.players) }
+// Fee is what each human paid to start.
+func (g *Game) Fee() int {
+	humans := g.humans(func(*Player) bool { return true })
+	return feeFor(g.settings.Fee, humans, len(g.players)-humans)
+}
+
+// Pot is what the humans who started paid together.
+func (g *Game) Pot() int { return g.Fee() * g.humans(func(*Player) bool { return true }) }
+
+// feeFor is the entry fee of a game: somebody alone with bots plays for nothing,
+// there is nobody to win from.
+func feeFor(fee, humans, bots int) int {
+	if humans == 1 && bots > 0 {
+		return 0
+	}
+	return fee
+}
 
 // Standings is the result, best first; nil until the game is over.
 func (g *Game) Standings() []Standing { return slices.Clone(g.standings) }
@@ -482,6 +506,17 @@ func (g *Game) alive() int {
 	return n
 }
 
+// humans counts the players who are not bots and for whom which holds.
+func (g *Game) humans(which func(*Player) bool) int {
+	n := 0
+	for _, p := range g.players {
+		if !p.Bot && which(p) {
+			n++
+		}
+	}
+	return n
+}
+
 // seatAfter is the seat of the n-th player still in after seat from, going the
 // current way. With two players in, seatAfter(x, 2) is x again.
 func (g *Game) seatAfter(from, n int) int {
@@ -541,6 +576,7 @@ func (g *Game) afterWord(p *Player, word string) {
 		// With two players there is nothing to choose.
 		if g.alive() > 2 {
 			g.phase = phaseChoose
+			g.turn++
 			window := config.PartyChooseSec * time.Second
 			g.deadline = g.now().Add(window)
 			g.emit(Event{Type: EventChooseWindow, PlayerID: p.ID, Duration: window})
@@ -573,6 +609,7 @@ func (g *Game) passTo(seat, minLetters int) {
 }
 
 func (g *Game) startTurn(seat, minLetters int) {
+	g.turn++
 	g.current = seat
 	g.minLetters = minLetters
 	g.submitted = false
@@ -599,15 +636,15 @@ func (g *Game) timeOut(p *Player) {
 		p.silent++
 	}
 	g.emit(Event{Type: EventTimeout, PlayerID: p.ID, Penalty: config.PartyTimeoutPenalty, Count: p.Count})
-	if p.silent >= config.PartyAFKTurns {
+	if !p.Bot && p.silent >= config.PartyAFKTurns {
 		g.remove(p, OutAFK)
 		return
 	}
 	g.passTo(g.seatAfter(g.current, 1), 0)
 }
 
-// remove takes p out, ends the game if one player is left, and otherwise moves
-// the turn on if it (or the open pick) can no longer continue.
+// remove takes p out, ends the game if one player or only bots are left, and
+// otherwise moves the turn on if it (or the open pick) can no longer continue.
 func (g *Game) remove(p *Player, reason OutReason) {
 	p.Out = reason
 	g.outOrder = append(g.outOrder, p)
@@ -616,11 +653,27 @@ func (g *Game) remove(p *Player, reason OutReason) {
 	switch {
 	case g.alive() == 1:
 		g.finish(g.players[g.seatAfter(p.Seat, 1)])
+	case g.humans((*Player).in) == 0:
+		g.finish(g.bestLeft(p))
 	case p.Seat == g.current:
 		g.passTo(g.seatAfter(p.Seat, 1), 0)
 	case g.phase == phaseChoose && g.alive() == 2:
 		g.passTo(g.seatAfter(g.current, 1), 0)
 	}
+}
+
+// bestLeft is who wins when the last human, gone, leaves only bots: in a race the
+// one with the least to go, else the one whose turn would be next.
+func (g *Game) bestLeft(gone *Player) *Player {
+	best := g.players[g.seatAfter(gone.Seat, 1)]
+	if g.settings.Mode == ModeRace {
+		for _, p := range g.players {
+			if p.in() && p.Count < best.Count {
+				best = p
+			}
+		}
+	}
+	return best
 }
 
 func (g *Game) finish(winner *Player) {
@@ -632,12 +685,12 @@ func (g *Game) finish(winner *Player) {
 }
 
 // rank orders the players and pays the pot. Elimination places are the reverse
-// order of going out, with whoever left below everyone who did not. A race
-// ranks those still in by what is left (equal numbers share a place) and leaves
-// out whoever left. So a player who left never takes the 2nd prize.
+// order of going out, with whoever left below everyone who did not; bots still in
+// when the last human went out come right after the winner. A race ranks those
+// still in by what is left (equal numbers share a place) and leaves out whoever
+// left.
 func (g *Game) rank(winner *Player) []Standing {
 	var standings []Standing
-	var seconds []int // indexes into standings that share the 2nd prize
 	add := func(p *Player, place int) {
 		standings = append(standings, Standing{
 			PlayerID: p.ID, Seat: p.Seat, Place: place, Count: p.Count, Out: p.Out,
@@ -646,15 +699,17 @@ func (g *Game) rank(winner *Player) []Standing {
 	add(winner, 1)
 
 	if g.settings.Mode == ModeElimination {
+		for _, p := range g.players {
+			if p.in() && p != winner {
+				add(p, len(standings)+1)
+			}
+		}
 		for _, leavers := range []bool{false, true} {
 			for i := len(g.outOrder) - 1; i >= 0; i-- {
 				if p := g.outOrder[i]; (p.Out != OutTimeout) == leavers {
 					add(p, len(standings)+1)
 				}
 			}
-		}
-		if len(standings) > 1 && standings[1].Out == OutTimeout {
-			seconds = []int{1}
 		}
 	} else {
 		var stillIn, gone []*Player
@@ -675,19 +730,51 @@ func (g *Game) rank(winner *Player) []Standing {
 				place = i + 2
 			}
 			add(p, place)
-			if place == 2 {
-				seconds = append(seconds, len(standings)-1)
-			}
 		}
 		for _, p := range gone {
 			add(p, 0)
 		}
 	}
 
+	g.pay(standings)
+	return standings
+}
+
+// pay gives the pot to the humans: the best placed one takes the 1st prize and
+// the next place the 2nd, whatever the bots did. Humans who tie for best, behind
+// a bot, share the whole pot. A player who left takes nothing.
+func (g *Game) pay(standings []Standing) {
+	var places [][]int // indexes into standings, one group per place
+	last := 0
+	for i, s := range standings {
+		if g.players[s.Seat].Bot || s.Place == 0 || (s.Out != "" && s.Out != OutTimeout) {
+			continue
+		}
+		if s.Place != last {
+			places = append(places, nil)
+			last = s.Place
+		}
+		places[len(places)-1] = append(places[len(places)-1], i)
+	}
+	if len(places) == 0 {
+		return // every human left
+	}
+	if best := places[0]; len(best) > 1 {
+		for i, at := range best {
+			standings[at].Payout = g.Pot() / len(best)
+			if i == 0 {
+				standings[at].Payout += g.Pot() % len(best)
+			}
+		}
+		return
+	}
+	var seconds []int
+	if len(places) > 1 {
+		seconds = places[1]
+	}
 	first, shares := SplitPot(g.Pot(), len(seconds))
-	standings[0].Payout = first
+	standings[places[0][0]].Payout = first
 	for i, at := range seconds {
 		standings[at].Payout = shares[i]
 	}
-	return standings
 }

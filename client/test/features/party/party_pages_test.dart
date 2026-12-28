@@ -168,6 +168,72 @@ void main() {
       await p.close(tester);
     });
 
+    testWidgets('the host fills the free seats with bots and takes one out', (
+      tester,
+    ) async {
+      final p = await waiting(tester);
+      await tester.tap(find.text(PartyCopy.addBots));
+      await settle(tester);
+      expect(find.text(PartyCopy.botLevelTitle), findsOneWidget);
+      await tester.tap(find.text('سخت'));
+      await tester.pump();
+      await tester.tap(find.text(PartyCopy.botLevelStart));
+      await settle(tester);
+      expect(p.room.channel.moves, [
+        {'type': 'add_bots', 'level': 'hard'},
+      ]);
+
+      final filled = [...threeSeats(), botJson(1, seat: 3)];
+      await p.says(
+        tester,
+        roomState(snapshotJson(hostId: 'me', players: filled)),
+      );
+      expect(find.text(PartyCopy.addBots), findsNothing);
+      expect(find.text(PartyCopy.botsHint), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel(PartyCopy.removeBot('نام bot:1')));
+      await settle(tester);
+      expect(p.room.channel.moves.last, {
+        'type': 'remove_bot',
+        'player_id': 'bot:1',
+      });
+
+      // A bot's seat can still go to a friend.
+      await tester.tap(find.text(PartyCopy.invite));
+      await settle(tester);
+      expect(find.byType(PartyInviteDialog), findsOneWidget);
+      expect(find.text(PartyCopy.freeSeats(1)), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('a guest has no say in the bots', (tester) async {
+      final p = await waiting(tester, hostId: 'a');
+      expect(find.text(PartyCopy.addBots), findsNothing);
+      await p.says(
+        tester,
+        roomState(snapshotJson(players: [...threeSeats(), botJson(1, seat: 3)])),
+      );
+      expect(
+        find.bySemanticsLabel(PartyCopy.removeBot('نام bot:1')),
+        findsNothing,
+      );
+      await p.close(tester);
+    });
+
+    testWidgets('a server without bots: none are offered', (tester) async {
+      final p = PartyPages();
+      p.server.routes[configRoute] = Reply.data(configJson(bots: false));
+      p.server.routes[quickJoinRoute] = Reply.data(refJson('r1'));
+      await p.open(tester);
+      await tester.tap(find.text(PartyCopy.quickJoin));
+      await settle(tester);
+      p.room.channel.open();
+      await p.says(tester, roomState(snapshotJson(hostId: 'me')));
+      expect(find.text(PartyCopy.start), findsOneWidget);
+      expect(find.text(PartyCopy.addBots), findsNothing);
+      await p.close(tester);
+    });
+
     testWidgets('invites a friend, whatever their 1v1 invitation says', (
       tester,
     ) async {

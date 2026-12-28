@@ -65,6 +65,11 @@ void main() {
       expect(config.target.step, 10);
       expect(config.defaultSettings, const PartySettings());
       expect(server.repo.lastConfig, config);
+      expect(config.botLevels, ['easy', 'medium', 'hard']);
+
+      // A server from before the bots.
+      server.routes[configRoute] = Reply.data(configJson(bots: false));
+      expect((await server.repo.config()).botLevels, isEmpty);
     });
 
     test('a list row', () async {
@@ -397,6 +402,35 @@ void main() {
       expect(view.isHost, isFalse);
       expect(view.code, 'K7PM2Q');
       expect(view.startsIn, isNull);
+    });
+
+    test('bots: marked, not counted as people, added and removed', () async {
+      final state = await says(
+        roomState(
+          snapshotJson(
+            hostId: 'me',
+            players: [
+              seatJson('me'),
+              botJson(1, seat: 1),
+              botJson(2, seat: 2),
+            ],
+          ),
+        ),
+      );
+      final view = state.view!;
+      expect(view.players.map((p) => p.bot), [false, true, true]);
+      expect(view.bots, 2);
+      expect(view.canStart, isTrue);
+      expect(view.hasFreeSeat, isTrue);
+      expect(view.feeNow, 0, reason: 'alone with bots plays for nothing');
+
+      cubit.addBots('hard');
+      expect(room.channel.moves.last, {'type': 'add_bots', 'level': 'hard'});
+      cubit.removeBot('bot:1');
+      expect(room.channel.moves.last, {
+        'type': 'remove_bot',
+        'player_id': 'bot:1',
+      });
     });
 
     test('a public room shows no code', () async {

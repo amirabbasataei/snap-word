@@ -56,6 +56,10 @@ class PartyConfig extends Equatable {
   final int plusMinLetters;
   final int reconnectSeconds;
 
+  /// The levels of the bots a host can fill free seats with; empty on a server
+  /// that has none.
+  final List<String> botLevels;
+
   const PartyConfig({
     required this.enabled,
     required this.defaultMode,
@@ -76,6 +80,7 @@ class PartyConfig extends Equatable {
     required this.plusPenalty,
     required this.plusMinLetters,
     required this.reconnectSeconds,
+    this.botLevels = const [],
   });
 
   static final PartyConfig fallback = PartyConfig(
@@ -149,6 +154,7 @@ class PartyConfig extends Equatable {
       plusPenalty: j['plus_penalty'] as int,
       plusMinLetters: j['plus_min_letters'] as int,
       reconnectSeconds: j['reconnect_sec'] as int,
+      botLevels: (j['bot_levels'] as List?)?.cast<String>() ?? const [],
     );
   }
 
@@ -217,5 +223,6 @@ class PartyConfig extends Equatable {
     plusPenalty,
     plusMinLetters,
     reconnectSeconds,
+    botLevels,
   ];
 }

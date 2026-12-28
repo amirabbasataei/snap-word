@@ -248,6 +248,10 @@ class PartyRoomCubit extends Cubit<PartyRoomState> {
   /// Host only; the server answers an `error` when it cannot start yet.
   void start() => _socket.start();
 
+  /// Host only: fills the free seats, and takes one bot out again.
+  void addBots(String level) => _socket.addBots(level);
+  void removeBot(String botId) => _socket.removeBot(botId);
+
   void retry() => _socket.retry();
 
   void leave() {

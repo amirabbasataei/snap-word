@@ -79,7 +79,7 @@ A rule fires when an **accepted** word **ends** with the rule's letter.
 ### 1.5 Coins
 
 - The fee is charged to every seated player **when the game starts** (`CoinLedger.SpendCoins`, as 1v1 does). A player who can no longer pay at start is removed from the seat with `402 insufficient_coins` (`showInsufficientCoinsDialog`); the game starts without them if ≥ 3 remain, else the room returns to waiting.
-- **Pot = fee × players at start.** 1st gets 70 % (rounded down), 2nd the rest (`config.PartyPrizeSplit`). No eligible 2nd (everyone else left) → 1st takes the whole pot. Free rooms move no coins.
+- **Pot = fee × people at start** (bots pay nothing, § 1.8). 1st gets 70 % (rounded down), 2nd the rest (`config.PartyPrizeSplit`). No eligible 2nd (everyone else left) → 1st takes the whole pot. Free rooms move no coins.
 - Payout is credited directly (`AwardCoins`), once per match: guarded by `party_match_players.paid_at`, so a crash/replay never pays twice.
 - A room cancelled before start charges nothing.
 
@@ -87,7 +87,7 @@ A rule fires when an **accepted** word **ends** with the rule's letter.
 
 - **Public:** a list of open public rooms (mode, seats taken/total, fee, timer, rules as small letter chips) + «ورود سریع» (joins the fullest public room that still has a seat and whose fee the player can pay; none → offers to create one).
 - **Private:** joined by a 6-character code (same charset as referral codes: no 0/O/1/I) or an invitation. The creator can invite friends from the waiting room → user-socket `room_invite` + a push «{name} دعوتت کرده به اتاق». An invitation is shown as a toast with a ✓ action and on `/messages`.
-- **Start:** the host taps «شروع» once ≥ 3 players are seated; a full room starts by itself after a 3 s countdown. A game starts only while **every seated player is connected** (nobody is charged while away): the host's start answers `players_not_ready` and the countdown stops; an absent seat frees itself after the 30 s grace. A seated player who is in a 1v1 match at that moment loses the seat. If the host leaves before start, the earliest joiner becomes host. A waiting room stays open for **24 h after the last player sat down** (`config.PartyWaitTimeoutMin`; 10 min until 2026-12-18) and then closes (nothing was charged).
+- **Start:** the host taps «شروع» once ≥ 3 players are seated; a room full of people starts by itself after a 3 s countdown (one with a bot in it never does, § 1.8). A game starts only while **every seated player is connected** (nobody is charged while away): the host's start answers `players_not_ready` and the countdown stops; an absent seat frees itself after the 30 s grace. A seated player who is in a 1v1 match at that moment loses the seat. If the host leaves before start, the earliest joiner becomes host. A waiting room stays open for **24 h after the last player sat down** (`config.PartyWaitTimeoutMin`; 10 min until 2026-12-18) and then closes (nothing was charged).
 - **Players with the app closed (2026-12-18, server only):** whoever has been in the waiting room keeps the seat when the connection drops; after the 30 s grace they are «away» (`member.away`). Only «خروج» (the `leave` message) or the last seat leaving closes a room. An away host keeps the room, but the earliest player who is around hosts meanwhile. The host's start begins without the away ones when ≥ 3 are connected, else answers `players_not_ready` and pushes them. In a room full for 10 min (`PartyAwaySeatMin`) a newcomer takes the seat of the guest away the longest (≥ 10 min, never the host's). A seat held while away is given up when its player creates or joins another room. A seat whose socket never opened is still freed after 30 s.
 - **Going back in the app (2026-12-28, client):** the arrow and the system back close the waiting page and keep the seat; only ✕ (with a question) sends `leave`. `PartyRoomKeeper` keeps the room socket open, so the player still counts as connected and a full room can start; joins, the countdown and a closed room are toasts, and `game_start` opens the game from any screen. While `/game` is on screen the socket is closed, so the player is away: not charged, not started. Afterwards it asks `GET /rooms/mine` and reconnects, or says the seat is gone. The way back in is «برگرد به اتاقت» on the tab.
 - **Pushes (`party.Notice` → `PartyService.Announce`, route `/rooms`):** somebody sat down («الان ۲ نفر از ۴ نفرید» / «اتاق پر شد!»), the host wants to start, the game began without you, your seat was taken. Not sent to a player who has the room on screen (room socket **and** event socket open).
@@ -100,6 +100,15 @@ A rule fires when an **accepted** word **ends** with the rule's letter.
 ### 1.7 Chat
 
 Preset taunts (free, same catalogue) and, since 2026-12-28, messages a subscriber writes (≤ 60 letters), from seated players and eliminated players who stayed, only while a game runs. Both share the 1v1 cooldown and per-match cap. **Written messages are stored in `player_messages`** (the panel's messages page marks them «اتاق گروهی»); preset taunts of a room are not (fixed catalogue text, nothing to moderate). What a player says shows in a small bubble **beside their name on the table** for 4 s, never as a toast (`party_taunts.dart`; `partyTauntRect` picks the side that hides the least).
+
+### 1.8 Bots («پر کردن با ربات», 2026-12-28)
+
+- **Host only, while the room waits.** The button picks one level (آسان / متوسط / سخت) and fills every free seat; a tap on a bot (✕ on its disc) takes it out. Names are «ربات ۱» …, the disc is a robot face, and they are announced as bots everywhere (seat, table, result, room list, panel): never passed off as people.
+- **People come first.** A room with a bot in it does not start by itself: the host taps «شروع». A newcomer takes a bot's seat, so a room full of bots is still open, and the public list counts people and bots apart (`taken`, `bots`). ≥ 3 at the table incl. bots, ≥ 1 person.
+- **Play:** `config.PartyBotLevels`. A random delay per turn (easy 3–7 s, medium 2–5 s, hard 1.2–3 s, never past the turn's own clock), words from the dictionary that obey the chain, the demand of «جریمه» and no repeats, a pick 1–2.5 s after «انتخاب». Its only mistake is to let the clock run out (20 / 8 / 5 % of its turns, or no word left). Bots do not chat and are never AFK. When the last person is out of a game or gone, it ends at once (`Game.bestLeft`): nobody watches bots play each other. *An eliminated person who stayed does not keep it going.*
+- **Coins:** bots pay nothing and win nothing. The pot is the people's fees; the best placed person takes the first prize (70 %) and the next person the second, even when a bot came first; people who tie for best behind a bot share the whole pot. **One person alone with bots pays nothing** and there is no prize. The daily streak counts as in any room.
+- **Rematch:** the bots stay and give way to people as before. **Restart:** a waiting room comes back with its bots; a room with no person left closes.
+- **App versions:** the button shows only while `GET /rooms/config` sends `bot_levels`. An older app has no button but plays beside bots (it draws them as players named «ربات ۱»).
 
 ---
 
@@ -141,6 +150,8 @@ party_match_players(
   PRIMARY KEY (match_id, user_id))
 ```
 
+Migration 032 adds `party_matches.bots JSONB NOT NULL DEFAULT '[]'` = `[{id, name, level, seat, place, final_count, out_reason}]`. A bot has no `users` row, so it is never in `party_match_players`; when a bot wins, `winner_id` is NULL.
+
 A row is written when a game **starts** (waiting rooms stay in memory only) and finished when it ends.
 
 **REST (`/api/v1/rooms`)**
@@ -177,6 +188,8 @@ Client → Server:
   { "type": "send_taunt", "taunt": "…" }
   { "type": "send_message", "text": "…" }   ← subscribers only, 2026-12-28
   { "type": "rematch" }                        on the result screen
+  { "type": "add_bots", "level": "easy"|"medium"|"hard" }   host only, while waiting: fills every free seat (§ 1.8)
+  { "type": "remove_bot", "player_id": "bot:1" }              host only, while waiting
   { "type": "leave" }
   { "type": "ping" }
 
@@ -198,7 +211,7 @@ Server → Client:
 ```
 
 As built (P2 part A, details in `internal/party/messages.go`):
-- `state` = `room_id, code, status (waiting|active|finished), visibility, host_id, settings, players[{player_id, username, avatar_id, premium, seat, connected, count, out}], pot, start_in_ms, game{direction, current_player, round, turn_ms, deadline_ms, next_letter, min_letters, choosing, chain, places}`.
+- `state` = `room_id, code, status (waiting|active|finished), visibility, host_id, settings, players[{player_id, username, avatar_id, premium, seat, connected, count, out, bot?}], pot, start_in_ms, game{direction, current_player, round, turn_ms, deadline_ms, next_letter, min_letters, choosing, chain, places}`.
 - A race «جریمه» `rule_fired` also carries `penalty` and the target's new `count`; an elimination one `min_letters`. An absent `min_letters` is 0.
 - `word_rejected` never carries the text (it would be a free-text channel); rejections closer than 300 ms are told only to their sender.
 - `game_started`: a rematch began without this player. `host_gone`: a waiting room with nobody left in a seat.
@@ -344,7 +357,7 @@ Each phase ends with its tests passing and a short note appended to § 6 (Log). 
 - Free-text messages in rooms.
 - Outside spectators (joining a running game just to watch).
 - Rated rooms / a rooms leaderboard.
-- Bots to fill public rooms when there are few players.
+- Bots that join public rooms by themselves when there are few players (the host can seat them since 2026-12-28, § 1.8).
 
 ## 6. Log
 
@@ -378,3 +391,4 @@ Each phase ends with its tests passing and a short note appended to § 6 (Log). 
   - **Not done:** nothing tried against local Docker with real rooms (the checklist in the P5 hand-over message); no panel golden or screenshot. The backend must be rebuilt after the panel build (`cd backend && docker compose up -d --build app`). P6 not started.
 - 2026-12-28 — **Back no longer leaves the waiting room** (§ 1.6; owner's request, client only). New `party_room_keeper.dart` + `party_room_keeper_test.dart`; `PartyRoomCubit.close()` no longer drops the socket of a waiting room. A room socket that was given up is also retried whenever the event socket reconnects, i.e. when the app comes back (closes that item of 2026-12-18). All non-golden party tests pass; the `waiting_*` goldens need `--update-goldens` on the owner's machine (the header has a second button); not run on a device. Still open: who is away is not drawn on their seat, and ✕ with no connection does not reach the server (the seat stays held as «away»).
 - 2026-12-28 — **Taunts beside the sender's name, more of them, and written messages** (§ 1.7; owner's request). Server: `send_message` in `party.Room` (premium looked up at that moment), text cleaning moved to `internal/chat` (shared with `ws`), `Deps.Messages`, migration 031 (21 more taunts, for 1v1 too). Client: `PartyTauntLayer` over the table instead of the toast; ZChatButtons and message mode in `PartyGameView` as in 1v1, also for an eliminated player who stayed. Panel: `room` on message rows. Go tests (real Postgres), panel tests and the non-golden party tests pass; **server and panel on prod (confirmed 2026-12-28), not run on a device, table goldens not regenerated**. Still needs an app release: an old server ignores `send_message` without an answer; an old app shows a written message as its usual toast. On a 360×640 phone with six seats a 60-letter message can cover its sender's disc for those 4 s.
+- 2026-12-28 — **Bots fill the free seats** (§ 1.8; plan approved by the owner first). Server: `party/bot.go`, bots in `rules.go` / `room.go`, migration 032, `bot_levels` in the config, `add_bots` / `remove_bot`; `internal/ws` untouched. Client: the button and level dialog (`showAiLevelDialog` with its own title), robot seats, the room card's «N ربات», the result discs. Panel: bots in the live list, the match list and the match page. Terms and privacy 1.10. Full Go suite on real Postgres, the panel's typecheck / lint / 198 tests / build and the party Flutter tests pass; the 172 existing party pictures are pixel-identical before and after, and `flutter test` fails only in tests that failed before. **Not run on a device or against a real server, not deployed; needs an app release for the button.** The look was approved by the owner from pictures; no goldens added for the new states. Found on the way, not fixed: `TestPartyLeavingOnPurposeStillClosesTheRoom` is flaky (about 5 % under `-race`, also before this change): it looks at the hub right after the socket closes.

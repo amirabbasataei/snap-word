@@ -222,6 +222,8 @@ class _Pedestal extends StatelessWidget {
     final (discFill, onDisc) =
         mine
             ? (z.indigo, z.onIndigo)
+            : player.bot
+            ? (z.amber, z.onAmber)
             : switch (place) {
               1 => (z.coral, zs.onCoralSm),
               2 => (z.teal, z.onTeal),
@@ -251,7 +253,8 @@ class _Pedestal extends StatelessWidget {
             ZDiscAvatar(
               fill: discFill,
               onFill: onDisc,
-              letter: avatarInitial(player.name, fallback: '؟'),
+              letter:
+                  player.bot ? null : avatarInitial(player.name, fallback: '؟'),
               size: first ? 62 : 52,
               avatarId: player.avatarId,
             ),
@@ -346,9 +349,17 @@ class _Row extends StatelessWidget {
             ),
             ExcludeSemantics(
               child: ZDiscAvatar(
-                fill: mine ? z.indigo : z.wash,
+                fill:
+                    mine
+                        ? z.indigo
+                        : player.bot
+                        ? z.amber
+                        : z.wash,
                 onFill: mine ? z.onIndigo : z.ink,
-                letter: avatarInitial(player.name, fallback: '؟'),
+                letter:
+                    player.bot
+                        ? null
+                        : avatarInitial(player.name, fallback: '؟'),
                 size: 34,
                 highlight: false,
                 avatarId: player.avatarId,

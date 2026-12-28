@@ -89,6 +89,14 @@ abstract final class PartyIcons {
     2.6,
   );
 
+  static Widget robot(Color color, {double size = 18}) => _svg(
+    '<rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 8V4"/>'
+        '<path d="M9 13.5h.01M15 13.5h.01" stroke-width="3.4"/>',
+    color,
+    size,
+    2.6,
+  );
+
   static Widget cross(Color color, {double size = 14, double stroke = 4}) =>
       _svg('<path d="M6 6l12 12M18 6L6 18"/>', color, size, stroke);
 

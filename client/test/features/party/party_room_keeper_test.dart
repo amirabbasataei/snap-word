@@ -97,6 +97,16 @@ void main() {
     await p.close(tester);
   });
 
+  testWidgets('says nothing about bots', (tester) async {
+    final p = await keptAt(tester, '/home');
+    await p.says(
+      tester,
+      roomState(snapshotJson(players: [...threeSeats(), botJson(1, seat: 3)])),
+    );
+    expect(find.text(PartyCopy.joinedRoom('نام bot:1')), findsNothing);
+    await p.close(tester);
+  });
+
   testWidgets('says why the room closed, and lets go of it', (tester) async {
     final p = await keptAt(tester, '/home');
     await p.says(tester, {'type': 'room_closed', 'reason': 'wait_timeout'});

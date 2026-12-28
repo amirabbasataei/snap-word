@@ -540,7 +540,7 @@ PartyResult? _result(PartyGameState s, List<PartyStanding> places) {
   return PartyResult(
     mode: settings.mode,
     myId: s.myId,
-    fee: settings.fee,
+    fee: partyFeeNow(settings.fee, s.players.map((p) => p.player)),
     placings: [
       for (final p in places)
         PartyPlacing(

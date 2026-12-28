@@ -51,7 +51,9 @@ type PartyListQuery struct {
 	PageSize   int
 }
 
-// AdminPartyItem is one row of the party matches table. Pot is the fee times the players who started; PaidOut the prizes, or the fees given back.
+// AdminPartyItem is one row of the party matches table. Pot is the
+// fee times the players who started; PaidOut the prizes, or the fees given back.
+// Bots are apart from Players: they have no account and no coins.
 type AdminPartyItem struct {
 	ID          string                        `json:"id"`
 	Mode        string                        `json:"mode"`
@@ -69,6 +71,7 @@ type AdminPartyItem struct {
 	Pot         int                           `json:"pot"`
 	PaidOut     int                           `json:"paid_out"`
 	Players     []repository.AdminPartyPlayer `json:"players"`
+	Bots        []repository.PartyBot         `json:"bots"`
 }
 
 // AdminPartyPage is a page of the party matches table.
@@ -109,11 +112,14 @@ func partyItem(r repository.AdminPartyRow) AdminPartyItem {
 	it := AdminPartyItem{
 		ID: r.ID, Mode: r.Mode, Visibility: r.Visibility, Status: r.Status, EntryFee: r.EntryFee,
 		HostID: r.HostID, HostName: r.HostName, WinnerID: r.WinnerID, WinnerName: r.WinnerName,
-		StartedAt: r.StartedAt, EndedAt: r.EndedAt, ChainLength: r.ChainLength, Players: r.Players,
+		StartedAt: r.StartedAt, EndedAt: r.EndedAt, ChainLength: r.ChainLength, Players: r.Players, Bots: r.Bots,
 		Pot: r.EntryFee * len(r.Players),
 	}
 	if it.Players == nil {
 		it.Players = []repository.AdminPartyPlayer{}
+	}
+	if it.Bots == nil {
+		it.Bots = []repository.PartyBot{}
 	}
 	for _, p := range it.Players {
 		it.PaidOut += p.Payout
@@ -200,9 +206,12 @@ func (s *AdminPartyService) Detail(ctx context.Context, id string) (*AdminPartyD
 			Word     string `json:"word"`
 		}
 		if json.Unmarshal(row.Chain, &words) == nil {
-			names := make(map[string]string, len(d.Players))
+			names := make(map[string]string, len(d.Players)+len(d.Bots))
 			for _, p := range d.Players {
 				names[p.UserID] = p.Username
+			}
+			for _, b := range d.Bots {
+				names[b.ID] = b.Name
 			}
 			for _, w := range words {
 				d.Chain = append(d.Chain, AdminPartyWord{PlayerID: w.PlayerID, Username: names[w.PlayerID], Word: w.Word})
@@ -220,6 +229,7 @@ type AdminPartyLiveRoom struct {
 	Status     string    `json:"status"`
 	HostName   string    `json:"host_name"`
 	Players    int       `json:"players"`
+	Bots       int       `json:"bots"`
 	Alive      int       `json:"alive"`
 	Connected  int       `json:"connected"`
 	Seats      int       `json:"seats"`
@@ -253,7 +263,7 @@ func (s *AdminPartyService) Live() AdminPartyLive {
 	for _, r := range snap.List {
 		out.List = append(out.List, AdminPartyLiveRoom{
 			RoomID: r.RoomID, Visibility: string(r.Visibility), Mode: string(r.Mode), Status: string(r.Status),
-			HostName: r.HostName, Players: r.Players, Alive: r.Alive, Connected: r.Connected,
+			HostName: r.HostName, Players: r.Players, Bots: r.Bots, Alive: r.Alive, Connected: r.Connected,
 			Seats: r.Seats, Fee: r.Fee, Pot: r.Pot, Round: r.Round, CreatedAt: r.CreatedAt.UTC(),
 		})
 	}

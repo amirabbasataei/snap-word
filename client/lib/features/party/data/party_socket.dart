@@ -293,6 +293,11 @@ class PartySocket {
   }
 
   bool start() => _send({'type': 'start'});
+
+  /// Host only, while waiting: a bot of [level] in every free seat.
+  bool addBots(String level) => _send({'type': 'add_bots', 'level': level});
+  bool removeBot(String botId) =>
+      _send({'type': 'remove_bot', 'player_id': botId});
   bool submitWord(String word) => _send({'type': 'submit_word', 'word': word});
   bool chooseNext(String playerId) =>
       _send({'type': 'choose_next', 'player_id': playerId});

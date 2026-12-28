@@ -56,6 +56,7 @@ type AdminPartyRow struct {
 	EndedAt     *time.Time
 	ChainLength int
 	Players     []AdminPartyPlayer
+	Bots        []PartyBot
 	Settings    json.RawMessage // only filled by PartyMatchDetail
 	Chain       json.RawMessage // only filled by PartyMatchDetail
 }
@@ -66,7 +67,7 @@ SELECT m.id, m.mode, m.visibility, m.status, m.entry_fee,
        COALESCE(m.winner_id::text, ''), COALESCE(wu.username, ''),
        m.started_at, m.ended_at,
        CASE WHEN jsonb_typeof(m.chain) = 'array' THEN jsonb_array_length(m.chain) ELSE 0 END,
-       p.players,
+       p.players, m.bots,
        %s, %s
 FROM party_matches m
 LEFT JOIN users hu ON hu.id = m.host_id
@@ -83,12 +84,13 @@ JOIN LATERAL (
 
 func scanAdminParty(row interface{ Scan(...any) error }) (*AdminPartyRow, error) {
 	var (
-		m                     AdminPartyRow
-		ended                 sql.NullTime
-		players, settings, ch []byte
+		m             AdminPartyRow
+		ended         sql.NullTime
+		players, bots []byte
+		settings, ch  []byte
 	)
 	if err := row.Scan(&m.ID, &m.Mode, &m.Visibility, &m.Status, &m.EntryFee, &m.HostID, &m.HostName,
-		&m.WinnerID, &m.WinnerName, &m.StartedAt, &ended, &m.ChainLength, &players, &settings, &ch); err != nil {
+		&m.WinnerID, &m.WinnerName, &m.StartedAt, &ended, &m.ChainLength, &players, &bots, &settings, &ch); err != nil {
 		return nil, err
 	}
 	if ended.Valid {
@@ -96,6 +98,9 @@ func scanAdminParty(row interface{ Scan(...any) error }) (*AdminPartyRow, error)
 	}
 	if err := json.Unmarshal(players, &m.Players); err != nil {
 		return nil, fmt.Errorf("decode players: %w", err)
+	}
+	if err := json.Unmarshal(bots, &m.Bots); err != nil {
+		return nil, fmt.Errorf("decode bots: %w", err)
 	}
 	m.Settings, m.Chain = settings, ch
 	return &m, nil

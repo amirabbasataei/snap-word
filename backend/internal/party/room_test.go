@@ -295,6 +295,7 @@ type live struct {
 	ledger   *fakeLedger
 	enabled  atomic.Bool  // the kill switch
 	lists    atomic.Int32 // public-list announcements
+	dice     atomic.Int64 // what the bots roll, in thousandths
 }
 
 func newLive(t *testing.T) *live {
@@ -311,6 +312,7 @@ func newLive(t *testing.T) *live {
 		ledger:   &fakeLedger{short: map[string]bool{}},
 	}
 	l.enabled.Store(true)
+	l.dice.Store(500)
 	l.hub = NewHub(Deps{
 		Ledger:        l.ledger,
 		Enabled:       l.enabled.Load,
@@ -326,6 +328,7 @@ func newLive(t *testing.T) *live {
 		Duel:       l.duel,
 		Timing:     l.clock,
 		Rng:        keepOrder{},
+		Float:      func() float64 { return float64(l.dice.Load()) / 1000 },
 	})
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

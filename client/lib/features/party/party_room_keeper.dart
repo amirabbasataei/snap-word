@@ -157,7 +157,10 @@ class PartyRoomKeeper {
       return;
     }
     if (before == null) return;
-    final joined = room.players.where((p) => !before.contains(p.id)).lastOrNull;
+    final joined =
+        room.players
+            .where((p) => !p.bot && !before.contains(p.id))
+            .lastOrNull;
     if (joined == null) return;
     _say(
       PartyCopy.joinedRoom(joined.name),

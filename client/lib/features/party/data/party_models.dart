@@ -31,16 +31,20 @@ class PartyPlayer extends Equatable {
   /// Out of the game for good.
   final bool out;
 
+  /// Plays for the server: «ربات ۱». Pays nothing and wins no coins.
+  final bool bot;
+
   const PartyPlayer({
     required this.id,
     required this.name,
     this.avatarId,
     this.count = 0,
     this.out = false,
+    this.bot = false,
   });
 
   @override
-  List<Object?> get props => [id, name, avatarId, count, out];
+  List<Object?> get props => [id, name, avatarId, count, out, bot];
 }
 
 /// The thing that just happened, said under the chain.
@@ -297,7 +301,10 @@ class PartySettings extends Equatable {
 class PartyRoomSummary extends Equatable {
   final String id;
   final PartyMode mode;
+
+  /// Seats taken by people; [bots] hold others, and give them up.
   final int taken;
+  final int bots;
   final int seats;
   final int fee;
   final int turnSeconds;
@@ -307,6 +314,7 @@ class PartyRoomSummary extends Equatable {
     required this.id,
     required this.mode,
     required this.taken,
+    this.bots = 0,
     required this.seats,
     required this.fee,
     required this.turnSeconds,
@@ -314,7 +322,16 @@ class PartyRoomSummary extends Equatable {
   });
 
   @override
-  List<Object?> get props => [id, mode, taken, seats, fee, turnSeconds, rules];
+  List<Object?> get props => [
+    id,
+    mode,
+    taken,
+    bots,
+    seats,
+    fee,
+    turnSeconds,
+    rules,
+  ];
 }
 
 /// A room before its game starts.
@@ -341,9 +358,24 @@ class PartyWaitingState extends Equatable {
 
   bool get isHost => players.first.id == hostId;
   bool get canStart => players.length >= GameConstants.partyMinSeats;
+  int get bots => players.where((p) => p.bot).length;
+  bool get hasFreeSeat => players.length < settings.seats;
+
+  /// Somebody else can still come: a bot gives its seat to a person.
+  bool get hasRoom => players.length - bots < settings.seats;
+
+  /// Alone with bots the game is free, whatever the room's fee.
+  int get feeNow => partyFeeNow(settings.fee, players);
 
   @override
   List<Object?> get props => [settings, players, hostId, code, startsIn];
+}
+
+/// What each person pays when a room of [players] starts (`feeFor` on the
+/// server): nothing for somebody alone with bots.
+int partyFeeNow(int fee, Iterable<PartyPlayer> players) {
+  final bots = players.where((p) => p.bot).length;
+  return bots > 0 && players.length - bots == 1 ? 0 : fee;
 }
 
 class PartyPlacing extends Equatable {

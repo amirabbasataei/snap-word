@@ -32,7 +32,8 @@ const (
 type inMsg struct {
 	Type     string `json:"type"`
 	Word     string `json:"word"`
-	PlayerID string `json:"player_id"` // choose_next
+	PlayerID string `json:"player_id"` // choose_next, remove_bot
+	Level    string `json:"level"`     // add_bots
 	Taunt    string `json:"taunt"`     // send_taunt
 	Text     string `json:"text"`      // send_message
 }
@@ -104,6 +105,7 @@ type seatState struct {
 	Connected bool      `json:"connected"`
 	Count     *int      `json:"count,omitempty"` // race, during and after a game
 	Out       OutReason `json:"out,omitempty"`
+	Bot       string    `json:"bot,omitempty"` // a bot's level; absent for a person
 }
 
 // tableState is the running (or just finished) game.

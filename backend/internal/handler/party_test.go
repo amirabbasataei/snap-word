@@ -159,7 +159,7 @@ func TestPartyAPICreateJoinListAndInvite(t *testing.T) {
 	cfg := a.ok("GET", "/rooms/config", "", "")
 	rules := cfg["rules"].(map[string]any)
 	if cfg["enabled"] != true || cfg["default_fee"] != float64(20) ||
-		rules["reverse"].(map[string]any)["letter"] != "ق" {
+		rules["reverse"].(map[string]any)["letter"] != "ق" || len(cfg["bot_levels"].([]any)) != 3 {
 		t.Fatalf("config: %v", cfg)
 	}
 	if data := a.ok("GET", "/rooms/mine", "a", ""); data["room"] != nil {

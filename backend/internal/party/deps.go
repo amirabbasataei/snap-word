@@ -168,7 +168,7 @@ type RoomStore interface {
 }
 
 // Deps are what the rooms need from the rest of the server. Every field may be
-// left nil (the feature it feeds is then off); Timing and Rng have defaults.
+// left nil (the feature it feeds is then off); Timing, Rng and Float have defaults.
 type Deps struct {
 	Usernames  UsernameLookup
 	Perks      PerkLookup
@@ -192,5 +192,6 @@ type Deps struct {
 	Store RoomStore
 
 	Timing Timing
-	Rng    Shuffler // must be safe for use by several rooms at once
+	Rng    Shuffler       // must be safe for use by several rooms at once
+	Float  func() float64 // in [0,1), the bots' dice; safe for several rooms too
 }

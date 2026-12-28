@@ -60,22 +60,32 @@ const aiDefaultLevel = 'ai_medium';
 
 /// Asks which vs-AI level to play. Resolves to the chosen `opponentType`, or
 /// null when the player closes the dialog without starting.
-Future<String?> showAiLevelDialog(BuildContext context) => showZDialog<String>(
+Future<String?> showAiLevelDialog(
+  BuildContext context, {
+  String title = 'سطح حریف رو انتخاب کن',
+  String startLabel = 'شروع بازی',
+}) => showZDialog<String>(
   context,
   barrierLabel: 'بستن',
   builder:
       (dialogContext) => AiLevelDialog(
+        title: title,
+        startLabel: startLabel,
         onStart: (id) => Navigator.of(dialogContext).pop(id),
         onClose: () => Navigator.of(dialogContext).pop(),
       ),
 );
 
 class AiLevelDialog extends StatefulWidget {
+  final String title;
+  final String startLabel;
   final ValueChanged<String> onStart;
   final VoidCallback onClose;
 
   const AiLevelDialog({
     super.key,
+    this.title = 'سطح حریف رو انتخاب کن',
+    this.startLabel = 'شروع بازی',
     required this.onStart,
     required this.onClose,
   });
@@ -91,7 +101,7 @@ class _AiLevelDialogState extends State<AiLevelDialog> {
   Widget build(BuildContext context) {
     final z = context.z;
     return ZDialogCard(
-      semanticLabel: 'سطح حریف رو انتخاب کن',
+      semanticLabel: widget.title,
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -104,7 +114,7 @@ class _AiLevelDialogState extends State<AiLevelDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'سطح حریف رو انتخاب کن',
+                      widget.title,
                       style: ZTypography.screenTitle.copyWith(
                         fontSize: 20,
                         height: 1.25,
@@ -139,7 +149,7 @@ class _AiLevelDialogState extends State<AiLevelDialog> {
             const SizedBox(height: 12),
           ],
           ZDialogButton.primary(
-            label: 'شروع بازی',
+            label: widget.startLabel,
             accent: ZDialogAccent.indigo,
             height: 56,
             radius: 18,

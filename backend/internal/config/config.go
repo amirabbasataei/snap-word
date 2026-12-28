@@ -305,9 +305,11 @@ const (
 	PartyTimerUpdateMs     = 500     // how often timer_update is sent during a turn
 	PartyRejectGapMs       = 300     // rejected words closer than this are told only to their sender
 	PartyCodeLength        = 6
-	PartyInviteCooldownSec = 60 // the same host does not notify the same friend again within this
-	PartyInviteMaxUsers    = 20 // friends named in one invite request
-	PartyListThrottleSec   = 2  // at most one rooms_changed per this long
+	PartyInviteCooldownSec = 60   // the same host does not notify the same friend again within this
+	PartyInviteMaxUsers    = 20   // friends named in one invite request
+	PartyListThrottleSec   = 2    // at most one rooms_changed per this long
+	PartyBotChooseMinMs    = 1000 // «انتخاب»: a bot picks after this …
+	PartyBotChooseMaxMs    = 2500 // … to this long
 
 	// PartyCodeCharset is the referral codes' charset (no 0/O/1/I).
 	PartyCodeCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -338,6 +340,27 @@ var (
 		"plus":    {Letter: 'ف', On: false},
 	}
 )
+
+// PartyBotLevel is how well a bot plays in a group room. It costs a bot nothing
+// but time to have no word, so its only mistake is letting the timer run out.
+type PartyBotLevel struct {
+	MinDelayMs, MaxDelayMs int     // how long it thinks; a longer thought than the turn is a miss
+	MissRate               float64 // probability [0,1] of finding no word this turn
+	MinWordLength          int     // letters; ignored when nothing that long is left
+	ShortestOf             int     // it draws this many words and plays the shortest
+	TrapPref               float64 // probability [0,1] of preferring a word that ends in a trap letter
+	PicksTrailer           bool    // race «انتخاب»: gives the turn to whoever is furthest from winning
+}
+
+// PartyBotLevelNames are the levels in the order the app offers them.
+var PartyBotLevelNames = []string{"easy", "medium", "hard"}
+
+// PartyBotLevels is the tuning of each level.
+var PartyBotLevels = map[string]PartyBotLevel{
+	"easy":   {MinDelayMs: 3000, MaxDelayMs: 7000, MissRate: 0.20, MinWordLength: 2, ShortestOf: 3},
+	"medium": {MinDelayMs: 2000, MaxDelayMs: 5000, MissRate: 0.08, MinWordLength: 3, ShortestOf: 1, TrapPref: 0.2},
+	"hard":   {MinDelayMs: 1200, MaxDelayMs: 3000, MissRate: 0.05, MinWordLength: 4, ShortestOf: 1, TrapPref: 0.5, PicksTrailer: true},
+}
 
 // PartyRuleDefault is one letter rule's default in a new room.
 type PartyRuleDefault struct {

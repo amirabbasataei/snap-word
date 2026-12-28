@@ -13,6 +13,7 @@ import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
+import 'package:wordchain/features/home/view/widgets/home_level_dialog.dart';
 import 'package:wordchain/features/party/cubit/party_room_cubit.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
@@ -187,8 +188,19 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
     );
   }
 
+  Future<void> _addBots() async {
+    final level = await showAiLevelDialog(
+      context,
+      title: PartyCopy.botLevelTitle,
+      startLabel: PartyCopy.botLevelStart,
+    );
+    // The app's levels are the server's with a prefix (`ai_easy`).
+    if (level != null) _cubit.addBots(level.replaceFirst('ai_', ''));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bots = getIt<PartyRepository>().lastConfig.botLevels.isNotEmpty;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -237,6 +249,8 @@ class _PartyWaitingPageState extends State<PartyWaitingPage> {
                 onShareCode: () => _share(view.code ?? ''),
                 onInvite: _invite,
                 onStart: _cubit.start,
+                onAddBots: bots ? _addBots : null,
+                onRemoveBot: _cubit.removeBot,
               ),
             );
           },
@@ -304,7 +318,11 @@ class _InviteHostState extends State<_InviteHost> {
           friends: _friends,
           invited: {...state.invited, ..._sending},
           inRoom: {for (final p in players) p.id},
-          freeSeats: room == null ? 0 : room.settings.seats - players.length,
+          // A bot gives its seat to whoever comes.
+          freeSeats:
+              room == null
+                  ? 0
+                  : room.settings.seats - players.where((p) => !p.bot).length,
           onInvite: _send,
           onClose: widget.onClose,
           onRetry: _load,

@@ -1,3 +1,4 @@
+import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/party/data/party_models.dart';
 
@@ -156,9 +157,18 @@ abstract final class PartyFakes {
     int seats = 4,
     bool private = true,
     int? startsIn,
+    int bots = 0,
   }) => PartyWaitingState(
     settings: PartySettings(seats: seats, private: private),
-    players: players(joined),
+    players: [
+      ...players(joined),
+      for (var i = 1; i <= bots; i++)
+        PartyPlayer(
+          id: 'bot:$i',
+          name: 'ربات ${toPersianDigits(i)}',
+          bot: true,
+        ),
+    ],
     hostId: host ? 'p0' : 'p1',
     code: private ? 'K7PM2Q' : null,
     startsIn: startsIn,

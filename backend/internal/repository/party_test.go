@@ -193,7 +193,10 @@ func TestPartyAbandonedMatchesGiveTheFeesBack(t *testing.T) {
 
 func TestPartyMigrationGoesDownAndUp(t *testing.T) {
 	p := newPartyDB(t)
-	for _, file := range []string{"029_party.down.sql", "029_party.up.sql"} {
+	for _, file := range []string{
+		"032_party_bots.down.sql", "032_party_bots.up.sql",
+		"029_party.down.sql", "029_party.up.sql", "032_party_bots.up.sql",
+	} {
 		script, err := dbmigrations.FS.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -201,5 +204,49 @@ func TestPartyMigrationGoesDownAndUp(t *testing.T) {
 		if _, err := p.db.Exec(string(script)); err != nil {
 			t.Fatalf("%s: %v", file, err)
 		}
+	}
+}
+
+func TestPartyBotsAreKeptBesideThePlayers(t *testing.T) {
+	p := newPartyDB(t)
+	ctx := context.Background()
+	a, b := p.user("party_a", "PAAAAA", 100), p.user("party_b", "PBBBBB", 100)
+	bot := repository.PartyBot{ID: "bot:1", Name: "ربات ۱", Level: "easy", Seat: 2}
+	id, short, err := p.repo.StartMatch(ctx, repository.PartyMatch{
+		Mode: "race", Visibility: "public", Code: "ABCDEF", HostID: a, Settings: []byte(`{}`), EntryFee: 20,
+		StartedAt: time.Now(), Players: []repository.PartySeat{{UserID: a}, {UserID: b, Seat: 1}}, Bots: []repository.PartyBot{bot},
+	})
+	if err != nil || len(short) != 0 {
+		t.Fatalf("StartMatch: %v %v", short, err)
+	}
+	if got := p.coins(a, b); !slices.Equal(got, []int{80, 80}) {
+		t.Fatalf("coins after the start: %v", got)
+	}
+
+	first, second, third, zero := 1, 2, 3, 0
+	bot.Place, bot.FinalCount = &first, &zero
+	paid, err := p.repo.FinishMatch(ctx, repository.PartyResult{
+		MatchID: id, Chain: []byte(`[{"player_id":"bot:1","word":"سلام"}]`), EndedAt: time.Now(),
+		Players: []repository.PartyPlayerResult{
+			{UserID: a, Place: &second, FinalCount: &third, Payout: 28}, {UserID: b, Place: &third, FinalCount: &third, Payout: 12},
+		},
+		Bots: []repository.PartyBot{bot},
+	})
+	if err != nil || !paid {
+		t.Fatalf("FinishMatch: %v %v", paid, err)
+	}
+	if got := p.coins(a, b); !slices.Equal(got, []int{108, 92}) {
+		t.Fatalf("coins after the end: %v", got)
+	}
+
+	m, err := repository.NewAdminRepository(p.db).PartyMatchDetail(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.WinnerID != "" || len(m.Players) != 2 || len(m.Bots) != 1 {
+		t.Fatalf("detail: %+v", m)
+	}
+	if got := m.Bots[0]; got.Name != "ربات ۱" || got.Level != "easy" || got.Seat != 2 || got.Place == nil || *got.Place != 1 {
+		t.Fatalf("bot: %+v", got)
 	}
 }

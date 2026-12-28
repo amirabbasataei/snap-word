@@ -258,9 +258,10 @@ func TestPartyLedgerNamesWhoCannotPay(t *testing.T) {
 	start := party.MatchStart{
 		Mode: party.ModeRace, Visibility: party.VisibilityPublic, Fee: 20,
 		Players: []party.SeatedPlayer{{UserID: "a", Seat: 0}, {UserID: "b", Seat: 1}},
+		Bots:    []party.SeatedBot{{ID: "bot:1", Name: "ربات ۱", Level: "easy", Seat: 2}},
 	}
 	id, err := ledger.StartMatch(ctx, start)
-	if err != nil || id != "match-1" || len(store.started[0].Players) != 2 || store.started[0].EntryFee != 20 {
+	if err != nil || id != "match-1" || len(store.started[0].Players) != 2 || len(store.started[0].Bots) != 1 || store.started[0].EntryFee != 20 {
 		t.Fatalf("start: %q %v %+v", id, err, store.started)
 	}
 

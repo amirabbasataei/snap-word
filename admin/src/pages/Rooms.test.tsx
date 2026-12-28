@@ -20,7 +20,7 @@ const player = (id: string, username: string, seat: number, extra: Partial<RoomM
 const FINISHED: RoomMatchItem = {
   id: '70000000-0000-4000-8000-000000000001', mode: 'race', visibility: 'private', status: 'finished', entry_fee: 20,
   host_id: A, host_name: 'ali', winner_id: A, winner_name: 'ali',
-  started_at: '2026-12-10T10:00:00Z', ended_at: '2026-12-10T10:01:30Z', duration_sec: 90, chain_length: 2, pot: 60, paid_out: 48,
+  started_at: '2026-12-10T10:00:00Z', ended_at: '2026-12-10T10:01:30Z', duration_sec: 90, chain_length: 2, pot: 60, paid_out: 48, bots: [],
   players: [
     player(A, 'ali', 0, { place: 1, final_count: 0, payout: 36, paid_at: '2026-12-10T10:01:30Z' }),
     player(B, 'sara', 1, { place: 2, final_count: 4, payout: 12, paid_at: '2026-12-10T10:01:30Z' }),
@@ -40,10 +40,20 @@ const PAGE: RoomMatchPage = { items: [FINISHED, ABANDONED], total: 2, page: 1, p
 const LIVE: RoomsLive = {
   generated_at: '2026-12-14T10:00:00Z', rooms: 2, waiting: 1, active: 1, finished: 0, players: 5, connected: 4,
   list: [
-    { room_id: 'abc', visibility: 'public', mode: 'race', status: 'active', host_name: 'ali', players: 4, alive: 3, connected: 4,
+    { room_id: 'abc', visibility: 'public', mode: 'race', status: 'active', host_name: 'ali', players: 4, bots: 2, alive: 3, connected: 4,
       seats: 6, fee: 20, pot: 80, round: 3, created_at: '2026-12-14T09:00:00Z' },
-    { room_id: '', visibility: 'private', mode: 'elimination', status: 'waiting', host_name: 'sara', players: 2, alive: 2, connected: 2,
+    { room_id: '', visibility: 'private', mode: 'elimination', status: 'waiting', host_name: 'sara', players: 2, bots: 0, alive: 2, connected: 2,
       seats: 4, fee: 0, pot: 0, round: 0, created_at: '2026-12-14T09:30:00Z' },
+  ],
+}
+
+// A person and two bots: a bot came first, so there is no winner_id.
+const WITH_BOTS: RoomMatchItem = {
+  ...FINISHED, id: '70000000-0000-4000-8000-000000000003', entry_fee: 0, winner_id: '', winner_name: '', pot: 0, paid_out: 0,
+  players: [player(A, 'ali', 0, { place: 2, final_count: 5, fee_paid: 0 })],
+  bots: [
+    { id: 'bot:1', name: 'ربات ۱', level: 'hard', seat: 1, place: 1, final_count: 0, out_reason: '' },
+    { id: 'bot:2', name: 'ربات ۲', level: 'easy', seat: 2, place: 3, final_count: 9, out_reason: 'timeout' },
   ],
 }
 
@@ -111,6 +121,8 @@ describe('Rooms page — live rooms', () => {
     expect(within(live).getByText('در انتظار بازیکن', { selector: 'span' })).toBeInTheDocument()
     expect(within(live).getByText('رایگان')).toBeInTheDocument()
     expect(within(live).getByText('۳ از ۶')).toBeInTheDocument() // 3 still in of 6 seats
+    expect(within(live).getAllByText(/ربات/)).toHaveLength(1) // only the room that has bots
+    expect(within(live).getByText('· ۲ ربات')).toBeInTheDocument()
     expect(within(live).getByText('بازیکن در اتاق‌ها').nextSibling).toHaveTextContent('۵')
     expect(live.querySelectorAll('a')).toHaveLength(0) // nothing to click: no ids to follow
   })
@@ -173,6 +185,17 @@ describe('Rooms page — matches', () => {
     expect(await screen.findByRole('link', { name: 'reza' })).toBeInTheDocument()
   })
 
+  it('lists the bots beside the people, without a link, and marks a bot that won', async () => {
+    stub({ list: () => Response.json({ data: { ...PAGE, items: [WITH_BOTS], total: 1 } }) })
+    wrap(<Rooms />, '/rooms')
+    const bot = (await screen.findByText('ربات ۱')).closest('li')!
+    expect(bot).toHaveTextContent('سخت')
+    expect(bot).toHaveTextContent('برنده')
+    expect(bot.querySelector('a')).toBeNull()
+    expect(screen.getAllByText('برنده')).toHaveLength(1)
+    expect(screen.getByText('ربات ۲').closest('li')).toHaveTextContent('رتبهٔ ۳')
+  })
+
   it('says so when nothing was ever played, and when a filter matches nothing', async () => {
     stub({ list: () => Response.json({ data: { items: [], total: 0, page: 1, page_size: 25 } }) })
     const { unmount } = wrap(<Rooms />, '/rooms')
@@ -211,6 +234,28 @@ describe('RoomDetail page', () => {
     expect(screen.getByText('برعکس: ق')).toBeInTheDocument()
     expect(screen.getByText('پرش: ش')).toBeInTheDocument()
     expect(screen.queryByText(/رها شد \(سرور/)).not.toBeInTheDocument()
+  })
+
+  it('shows the bots in their own table and names a bot that won', async () => {
+    stub({ detail: () => Response.json({ data: { ...DETAIL, ...WITH_BOTS, chain: [{ player_id: 'bot:1', username: 'ربات ۱', word: 'کتاب' }] } }) })
+    open(WITH_BOTS.id)
+    const table = (await screen.findByRole('heading', { name: 'ربات‌ها' })).closest('section')!
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('رتبهٔ ۱')
+    expect(rows[0]).toHaveTextContent('سخت')
+    expect(rows[1]).toHaveTextContent('آسان')
+    expect(rows[1]).toHaveTextContent('وقتش تمام شد')
+    expect(table.querySelectorAll('a')).toHaveLength(0)
+    expect(screen.getByText('برنده').nextSibling).toHaveTextContent('ربات ۱')
+    expect(screen.getByRole('list', { name: 'زنجیر کلمه‌ها' })).toHaveTextContent('ربات ۱')
+  })
+
+  it('a match without bots has no bots table', async () => {
+    stub()
+    open(DETAIL.id)
+    expect(await screen.findByRole('heading', { name: 'بازیکنان' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ربات‌ها' })).not.toBeInTheDocument()
   })
 
   it('an abandoned match reads clearly: nobody ranked, fees given back', async () => {

@@ -41,6 +41,9 @@ func (l *PartyLedger) StartMatch(ctx context.Context, m party.MatchStart) (strin
 	for _, p := range m.Players {
 		match.Players = append(match.Players, repository.PartySeat{UserID: p.UserID, Seat: p.Seat})
 	}
+	for _, b := range m.Bots {
+		match.Bots = append(match.Bots, partyBot(b))
+	}
 	id, short, err := l.store.StartMatch(ctx, match)
 	if err != nil {
 		return "", fmt.Errorf("PartyLedger.StartMatch: %w", err)
@@ -51,18 +54,30 @@ func (l *PartyLedger) StartMatch(ctx context.Context, m party.MatchStart) (strin
 	return id, nil
 }
 
+func partyBot(b party.SeatedBot) repository.PartyBot {
+	return repository.PartyBot{ID: b.ID, Name: b.Name, Level: b.Level, Seat: b.Seat}
+}
+
+// placePtr is a place as the tables keep it: nil for a player with none.
+func placePtr(place int) *int {
+	if place == 0 {
+		return nil
+	}
+	return &place
+}
+
 // FinishMatch records the result and pays the prizes, once per match.
 func (l *PartyLedger) FinishMatch(ctx context.Context, r party.MatchResult) error {
 	result := repository.PartyResult{MatchID: r.MatchID, WinnerID: r.WinnerID, Chain: r.Chain, EndedAt: r.EndedAt}
 	for _, p := range r.Players {
-		row := repository.PartyPlayerResult{
-			UserID: p.UserID, FinalCount: p.Count, OutReason: string(p.Out), Payout: p.Payout,
-		}
-		if p.Place > 0 {
-			place := p.Place
-			row.Place = &place
-		}
-		result.Players = append(result.Players, row)
+		result.Players = append(result.Players, repository.PartyPlayerResult{
+			UserID: p.UserID, Place: placePtr(p.Place), FinalCount: p.Count, OutReason: string(p.Out), Payout: p.Payout,
+		})
+	}
+	for _, b := range r.Bots {
+		row := partyBot(b.SeatedBot)
+		row.Place, row.FinalCount, row.OutReason = placePtr(b.Place), b.Count, string(b.Out)
+		result.Bots = append(result.Bots, row)
 	}
 	paid, err := l.store.FinishMatch(ctx, result)
 	if err != nil {
@@ -206,6 +221,9 @@ type PartyConfig struct {
 	PlusPenalty  int                      `json:"plus_penalty"`
 	PlusLetters  int                      `json:"plus_min_letters"`
 	ReconnectSec int                      `json:"reconnect_sec"`
+	// BotLevels are the bots a host can fill free seats with. An app that finds
+	// none here (an older server) does not offer them.
+	BotLevels []string `json:"bot_levels"`
 }
 
 // Config is the rooms' tuning (config.Party*) and the kill switch.
@@ -229,6 +247,7 @@ func (s *PartyService) Config(ctx context.Context) PartyConfig {
 		PlusPenalty:  config.PartyPlusPenalty,
 		PlusLetters:  config.PartyPlusMinLetters,
 		ReconnectSec: config.PartyReconnectSec,
+		BotLevels:    config.PartyBotLevelNames,
 	}
 	for _, letter := range config.PartyRuleLetters {
 		cfg.RuleLetters = append(cfg.RuleLetters, string(letter))

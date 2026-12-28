@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,6 +16,18 @@ type PartySeat struct {
 	Seat   int
 }
 
+// PartyBot is one bot of a match, as party_matches.bots keeps it. The result is
+// filled in at the end.
+type PartyBot struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Level      string `json:"level"`
+	Seat       int    `json:"seat"`
+	Place      *int   `json:"place"` // nil = unranked, or not finished
+	FinalCount *int   `json:"final_count"`
+	OutReason  string `json:"out_reason"`
+}
+
 // PartyMatch is a group-room match as it starts.
 type PartyMatch struct {
 	Mode       string
@@ -25,6 +38,7 @@ type PartyMatch struct {
 	EntryFee   int
 	StartedAt  time.Time
 	Players    []PartySeat
+	Bots       []PartyBot
 }
 
 // PartyPlayerResult is how one player finished.
@@ -43,6 +57,7 @@ type PartyResult struct {
 	Chain    []byte // JSON
 	EndedAt  time.Time
 	Players  []PartyPlayerResult
+	Bots     []PartyBot
 }
 
 // PartyRepository stores group-room matches and moves their coins. Every method
@@ -55,9 +70,22 @@ func NewPartyRepository(db *sql.DB) *PartyRepository {
 	return &PartyRepository{db: db}
 }
 
+// botsJSON is the value of party_matches.bots.
+func botsJSON(bots []PartyBot) (string, error) {
+	if len(bots) == 0 {
+		return "[]", nil
+	}
+	b, err := json.Marshal(bots)
+	return string(b), err
+}
+
 // StartMatch records a match as active and takes the entry fee from every
 // player. When some cannot pay it changes nothing and returns their ids.
 func (r *PartyRepository) StartMatch(ctx context.Context, m PartyMatch) (matchID string, short []string, err error) {
+	bots, err := botsJSON(m.Bots)
+	if err != nil {
+		return "", nil, fmt.Errorf("PartyRepository.StartMatch bots: %w", err)
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", nil, fmt.Errorf("PartyRepository.StartMatch: %w", err)
@@ -65,9 +93,9 @@ func (r *PartyRepository) StartMatch(ctx context.Context, m PartyMatch) (matchID
 	defer tx.Rollback() //nolint:errcheck
 
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO party_matches (mode, visibility, code, host_id, settings, entry_fee, started_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-		m.Mode, m.Visibility, m.Code, m.HostID, string(m.Settings), m.EntryFee, m.StartedAt,
+		INSERT INTO party_matches (mode, visibility, code, host_id, settings, entry_fee, started_at, bots)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		m.Mode, m.Visibility, m.Code, m.HostID, string(m.Settings), m.EntryFee, m.StartedAt, bots,
 	).Scan(&matchID)
 	if err != nil {
 		return "", nil, fmt.Errorf("PartyRepository.StartMatch insert: %w", err)
@@ -111,6 +139,10 @@ func (r *PartyRepository) StartMatch(ctx context.Context, m PartyMatch) (matchID
 // not active (already finished, or abandoned and refunded) is left alone and
 // reported as false.
 func (r *PartyRepository) FinishMatch(ctx context.Context, res PartyResult) (bool, error) {
+	bots, err := botsJSON(res.Bots)
+	if err != nil {
+		return false, fmt.Errorf("PartyRepository.FinishMatch bots: %w", err)
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("PartyRepository.FinishMatch: %w", err)
@@ -119,9 +151,9 @@ func (r *PartyRepository) FinishMatch(ctx context.Context, res PartyResult) (boo
 
 	updated, err := tx.ExecContext(ctx, `
 		UPDATE party_matches
-		SET status = 'finished', winner_id = NULLIF($2, '')::uuid, chain = $3, ended_at = $4
+		SET status = 'finished', winner_id = NULLIF($2, '')::uuid, chain = $3, ended_at = $4, bots = $5
 		WHERE id = $1 AND status = 'active'`,
-		res.MatchID, res.WinnerID, string(res.Chain), res.EndedAt)
+		res.MatchID, res.WinnerID, string(res.Chain), res.EndedAt, bots)
 	if err != nil {
 		return false, fmt.Errorf("PartyRepository.FinishMatch match: %w", err)
 	}

@@ -63,6 +63,7 @@ PartyRoomSummary partyRoomSummaryFromJson(Map<String, dynamic> j) =>
       id: j['room_id'] as String,
       mode: PartyMode.values.byName(j['mode'] as String),
       taken: j['taken'] as int,
+      bots: j['bots'] as int? ?? 0,
       seats: j['seats'] as int,
       fee: j['fee'] as int,
       turnSeconds: j['turn_sec'] as int,
@@ -128,6 +129,7 @@ class PartySeatInfo extends Equatable {
 
   /// Null while still in.
   final PartyOutReason? out;
+  final bool bot;
 
   const PartySeatInfo({
     required this.id,
@@ -138,6 +140,7 @@ class PartySeatInfo extends Equatable {
     this.connected = true,
     this.count = 0,
     this.out,
+    this.bot = false,
   });
 
   factory PartySeatInfo.fromJson(Map<String, dynamic> j) => PartySeatInfo(
@@ -149,6 +152,8 @@ class PartySeatInfo extends Equatable {
     connected: j['connected'] as bool? ?? false,
     count: j['count'] as int? ?? 0,
     out: _outReason(j['out']),
+    // The bot's level; absent for a person.
+    bot: j['bot'] != null,
   );
 
   PartyPlayer get player => PartyPlayer(
@@ -157,6 +162,7 @@ class PartySeatInfo extends Equatable {
     avatarId: avatarId,
     count: count,
     out: out != null,
+    bot: bot,
   );
 
   PartySeatInfo copyWith({int? count, PartyOutReason? out}) => PartySeatInfo(
@@ -168,6 +174,7 @@ class PartySeatInfo extends Equatable {
     connected: connected,
     count: count ?? this.count,
     out: out ?? this.out,
+    bot: bot,
   );
 
   @override
@@ -180,6 +187,7 @@ class PartySeatInfo extends Equatable {
     connected,
     count,
     out,
+    bot,
   ];
 }
 

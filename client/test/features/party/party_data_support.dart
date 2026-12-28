@@ -160,8 +160,9 @@ const createRoute = 'POST /api/v1/rooms';
 const quickJoinRoute = 'POST /api/v1/rooms/quick-join';
 const joinCodeRoute = 'POST /api/v1/rooms/join';
 
-Map<String, dynamic> configJson({bool enabled = true}) => {
+Map<String, dynamic> configJson({bool enabled = true, bool bots = true}) => {
   'enabled': enabled,
+  if (bots) 'bot_levels': ['easy', 'medium', 'hard'],
   'seats': {'min': 3, 'max': 6, 'step': 1, 'default': 4},
   'default_mode': 'race',
   'fee_options': [0, 20, 50, 100],
@@ -217,6 +218,7 @@ Map<String, dynamic> seatJson(
   int seat = 0,
   int? count = 60,
   String? out,
+  String? bot,
 }) => {
   'player_id': id,
   'username': 'نام $id',
@@ -224,7 +226,11 @@ Map<String, dynamic> seatJson(
   'connected': true,
   if (count != null) 'count': count,
   if (out != null) 'out': out,
+  if (bot != null) 'bot': bot,
 };
+
+Map<String, dynamic> botJson(int n, {int seat = 0, int? count = 60}) =>
+    seatJson('bot:$n', seat: seat, count: count, bot: 'easy');
 
 Map<String, dynamic> settingsJson({
   String mode = 'race',

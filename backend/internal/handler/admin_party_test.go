@@ -60,7 +60,8 @@ func partyFixture() *fakePartyStore {
 			{UserID: "u3", Username: "reza", Seat: 2, FeePaid: 20, OutReason: "left"},
 		},
 		Settings: json.RawMessage(`{"mode":"race","seats":3,"fee":20,"turn_sec":15,"drop_ms":500,"floor_sec":5,"target":20,"rules":{"skip":"ش"}}`),
-		Chain:    json.RawMessage(`[{"player_id":"u1","word":"کتاب"},{"player_id":"u2","word":"بهار"}]`),
+		Chain:    json.RawMessage(`[{"player_id":"u1","word":"کتاب"},{"player_id":"u2","word":"بهار"},{"player_id":"bot:1","word":"روز"}]`),
+		Bots:     []repository.PartyBot{{ID: "bot:1", Name: "ربات ۱", Level: "easy", Seat: 3}},
 	}
 	abandoned := repository.AdminPartyRow{
 		ID: "7a1b2c3d-0000-4000-8000-000000000002", Mode: "elimination", Visibility: "public", Status: "abandoned",
@@ -178,8 +179,12 @@ func TestAdminParty_DetailAndNotFound(t *testing.T) {
 		t.Fatalf("detail: %d %s", r.code, r.body)
 	}
 	chain := r.data["chain"].([]any)
-	if len(chain) != 2 || chain[0].(map[string]any)["username"] != "ali" || chain[1].(map[string]any)["word"] != "بهار" {
+	if len(chain) != 3 || chain[2].(map[string]any)["username"] != "ربات ۱" || chain[0].(map[string]any)["username"] != "ali" || chain[1].(map[string]any)["word"] != "بهار" {
 		t.Errorf("chain: %v", chain)
+	}
+	bots := r.data["bots"].([]any)
+	if len(bots) != 1 || bots[0].(map[string]any)["level"] != "easy" || len(r.data["players"].([]any)) != 3 {
+		t.Errorf("bots: %v", bots)
 	}
 	settings := r.data["settings"].(map[string]any)
 	if settings["seats"].(float64) != 3 || settings["rules"].(map[string]any)["skip"] != "ش" {
@@ -215,7 +220,7 @@ func TestAdminParty_Live(t *testing.T) {
 		Rooms: 2, Waiting: 1, Active: 1, Players: 5, Connected: 4,
 		List: []party.RoomLive{
 			{RoomID: "abc", Visibility: party.VisibilityPublic, Mode: party.ModeRace, Status: party.StatusActive,
-				HostName: "ali", Players: 4, Alive: 4, Connected: 4, Seats: 6, Fee: 20, Pot: 80, Round: 3, CreatedAt: created},
+				HostName: "ali", Players: 4, Bots: 2, Alive: 4, Connected: 4, Seats: 6, Fee: 20, Pot: 80, Round: 3, CreatedAt: created},
 			{Visibility: party.VisibilityPrivate, Mode: party.ModeElimination, Status: party.StatusWaiting,
 				HostName: "sara", Players: 1, Alive: 1, Seats: 3, Fee: 20, Pot: 20, CreatedAt: created},
 		},
@@ -231,7 +236,7 @@ func TestAdminParty_Live(t *testing.T) {
 	}
 	list := r.data["list"].([]any)
 	pub, priv := list[0].(map[string]any), list[1].(map[string]any)
-	if pub["room_id"] != "abc" || pub["round"].(float64) != 3 || pub["pot"].(float64) != 80 {
+	if pub["room_id"] != "abc" || pub["round"].(float64) != 3 || pub["pot"].(float64) != 80 || pub["bots"].(float64) != 2 {
 		t.Errorf("public room: %v", pub)
 	}
 	if priv["room_id"] != "" || priv["visibility"] != "private" {

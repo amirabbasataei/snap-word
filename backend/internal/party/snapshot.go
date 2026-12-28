@@ -15,7 +15,8 @@ type RoomLive struct {
 	Mode       Mode
 	Status     Status
 	HostName   string
-	Players    int // seated while waiting; who started once a game exists
+	Players    int // people seated while waiting; people who started once a game exists
+	Bots       int // the bots beside them
 	Alive      int // still in the game (equals Players while waiting)
 	Connected  int // of the members, those with a socket open
 	Seats      int
@@ -107,14 +108,18 @@ func (r *Room) live() (RoomLive, bool) {
 		}
 	}
 	if r.game == nil {
-		row.Players = len(r.seatedInOrder())
+		row.Players = len(r.seatedHumans())
+		row.Bots = len(r.seatedInOrder()) - row.Players
 		row.Alive = row.Players
-		row.Pot = r.settings.Fee * row.Players
+		row.Pot = r.potNow()
 		return row, true
 	}
-	players := r.game.Players()
-	row.Players = len(players)
-	for _, p := range players {
+	for _, p := range r.game.Players() {
+		if p.Bot {
+			row.Bots++
+			continue
+		}
+		row.Players++
 		if p.Out == "" {
 			row.Alive++
 		}

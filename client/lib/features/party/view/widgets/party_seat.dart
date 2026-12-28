@@ -114,6 +114,9 @@ class PartySeat extends StatelessWidget {
   final bool selectable;
   final VoidCallback? onTap;
 
+  /// Waiting room, host only: a bot that a tap takes out.
+  final VoidCallback? onRemove;
+
   /// Race: the change just applied to the number.
   final int? delta;
 
@@ -132,6 +135,7 @@ class PartySeat extends StatelessWidget {
     this.skipped = false,
     this.selectable = false,
     this.onTap,
+    this.onRemove,
     this.delta,
   });
 
@@ -149,6 +153,7 @@ class PartySeat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onTap = this.onTap ?? onRemove;
     final z = context.z;
     final zs = context.zs;
     final reduced = homeReducedMotion(context);
@@ -158,6 +163,8 @@ class PartySeat extends StatelessWidget {
     final (discFill, onDisc) =
         out
             ? (z.wash, z.ink60)
+            : player.bot
+            ? (z.amber, z.onAmber)
             : isMe
             ? (z.indigo, z.onIndigo)
             : switch (order % 3) {
@@ -188,7 +195,9 @@ class PartySeat extends StatelessWidget {
         ZDiscAvatar(
           fill: discFill,
           onFill: onDisc,
-          letter: avatarInitial(player.name, fallback: '؟'),
+          // No letter draws the robot.
+          letter:
+              player.bot ? null : avatarInitial(player.name, fallback: '؟'),
           size: discSize,
           avatarId: player.avatarId,
         ),
@@ -277,6 +286,20 @@ class PartySeat extends StatelessWidget {
               child: PartyIcons.cross(zs.onCoralSm, size: m.ring * .2),
             ),
           ),
+        if (onRemove != null)
+          Positioned(
+            left: at.dx + half - 18,
+            // On the disc's corner away from the name card.
+            top:
+                spot.shape == PartySeatShape.cardAbove
+                    ? at.dy + half - 20
+                    : at.dy - half - 2,
+            child: _Badge(
+              size: 22,
+              fill: z.coral,
+              child: PartyIcons.cross(zs.onCoralSm, size: 11),
+            ),
+          ),
         if (selectable)
           Positioned(
             left: at.dx - half - 4,
@@ -339,7 +362,7 @@ class PartySeat extends StatelessWidget {
       container: true,
       button: onTap != null,
       onTap: onTap,
-      label: _spoken(),
+      label: onRemove == null ? _spoken() : PartyCopy.removeBot(player.name),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

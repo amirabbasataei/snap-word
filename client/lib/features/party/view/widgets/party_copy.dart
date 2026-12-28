@@ -157,6 +157,15 @@ abstract final class PartyCopy {
       'اتاق پر شد! ${toPersianDigits(s)} ثانیه دیگه شروع می‌شه';
   static const host = 'میزبان';
 
+  // Bots in the free seats.
+  static const addBots = 'پر کردن با ربات';
+  static const botLevelTitle = 'ربات‌ها چطور باشن؟';
+  static const botLevelStart = 'بیان تو';
+  static const botsHint = 'روی ربات بزنی می‌ره. اگه یکی بیاد هم جاش رو بهش می‌ده.';
+  static const aloneWithBots = 'تنها با ربات‌ها، ورودی نمی‌دی و جایزه هم نداره.';
+  static String removeBot(String name) => 'برداشتن $name';
+  static String bots(int n) => '${toPersianDigits(n)} ربات';
+
   // Join by code.
   static const codePill = 'اتاق خصوصی';
   static const codeTitle = 'کد اتاق رو داری؟';
