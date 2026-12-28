@@ -114,7 +114,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('چند نفر؟، بیشتر'));
       await tester.tap(find.bySemanticsLabel('چند نفر؟، بیشتر'));
       // The target steps by the server's 20.
-      await tester.tap(find.bySemanticsLabel('عدد شروع، بیشتر'));
+      await tester.tap(find.bySemanticsLabel('تعداد حروف، بیشتر'));
       await tester.pump();
       await tester.tap(find.text(PartyCopy.submit));
 
