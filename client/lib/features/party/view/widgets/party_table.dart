@@ -63,11 +63,19 @@ class PartyTable extends StatefulWidget {
 
 class _PartyTableState extends State<PartyTable>
     with SingleTickerProviderStateMixin {
-  late final _spin = AnimationController(
-    vsync: this,
-    duration: PartyTable.reverseSpin,
-    value: 1,
-  );
+  late final AnimationController _spin;
+
+  // Not a lazy field: a waiting table never reads it, so dispose() would be
+  // the first to create it, on an element that is already unmounted.
+  @override
+  void initState() {
+    super.initState();
+    _spin = AnimationController(
+      vsync: this,
+      duration: PartyTable.reverseSpin,
+      value: 1,
+    );
+  }
 
   @override
   void didUpdateWidget(PartyTable old) {
