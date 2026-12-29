@@ -11,6 +11,7 @@ import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/core/widgets/legal_doc_opener.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
@@ -292,11 +293,14 @@ class _LoadedView extends StatelessWidget {
               isPremium: state.perks.isPremium,
               coins: coins,
               onCoinsTap:
-                  () => showBuyCoinsDialog(
-                    context,
-                    balance: coins,
-                    onBuy: (id) => _purchase(context, id, quietSuccess: true),
-                  ),
+                  PlatformFeatures.storePurchases
+                      ? () => showBuyCoinsDialog(
+                        context,
+                        balance: coins,
+                        onBuy:
+                            (id) => _purchase(context, id, quietSuccess: true),
+                      )
+                      : null,
               onEdit: () => showEditUsernameDialog(context),
             ),
             ProfileBadgesRow(badges: state.badges),
@@ -340,14 +344,17 @@ class _LoadedView extends StatelessWidget {
               child: ProfileStatsGrid(stats: stats),
             ),
             if (signedIn) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: ProfilePremiumCard(
-                  perks: state.perks,
-                  onChangeAvatar: () => _pickAvatar(context),
-                  onSubscribe: () => _purchase(context, 'premium_monthly'),
+              // Without a store the card has nothing to offer a free player; a
+              // subscriber still sees the date and picks an avatar there.
+              if (PlatformFeatures.storePurchases || state.perks.isPremium)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: ProfilePremiumCard(
+                    perks: state.perks,
+                    onChangeAvatar: () => _pickAvatar(context),
+                    onSubscribe: () => _purchase(context, 'premium_monthly'),
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 child: BlocBuilder<InviteCodeCubit, InviteCodeState>(

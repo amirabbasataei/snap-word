@@ -51,7 +51,9 @@ class HomeView extends StatelessWidget {
   final VoidCallback onOnline;
   final VoidCallback onDaily;
   final VoidCallback onChest;
-  final VoidCallback onCoins;
+
+  /// Null where nothing can be bought: the balance is then a plain read-out.
+  final VoidCallback? onCoins;
   final VoidCallback onMessages;
   final VoidCallback onSettings;
   final VoidCallback onLevel;

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wordchain/core/network/api_endpoints.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 
 /// Runs in its own isolate when a push arrives while the app is terminated or
 /// backgrounded. The OS shows the notification itself; nothing to do here.
@@ -138,6 +139,7 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   Future<String?> getToken() async {
+    if (!PlatformFeatures.pushNotifications) return null;
     try {
       return await FirebaseMessaging.instance.getToken();
     } catch (e) {

@@ -76,6 +76,11 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   adaptive_icon_background: "#230F4A"
   adaptive_icon_foreground: assets/icon/icon.png
+  web:
+    generate: true
+    image_path: assets/icon/icon.png
+    background_color: "#F6F1E7"
+    theme_color: "#230F4A"
 
 flutter:
   uses-material-design: true
@@ -87,6 +92,8 @@ flutter:
   # Google's Firebase SPM CDN is fixed.
   config:
     enable-swift-package-manager: false
+    # The web build (docs/web.md), on even where the machine's Flutter has it off.
+    enable-web: true
 
   assets:
     - assets/words/fa.txt

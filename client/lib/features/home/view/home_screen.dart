@@ -8,6 +8,7 @@ import 'package:wordchain/core/database/app_database.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/auth/view/auth_gate.dart';
@@ -272,7 +273,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     onChest: () => _openRoute(context, '/rewards'),
                     onMessages: () => _openRoute(context, '/messages'),
                     // Coin purchase lives in ZProfile's buy sheet.
-                    onCoins: () => context.go('/profile'),
+                    onCoins:
+                        PlatformFeatures.storePurchases
+                            ? () => context.go('/profile')
+                            : null,
                     // The gear is the quick light/dark switch (same ThemeCubit
                     // as ZProfile's حالت شب row).
                     onSettings:

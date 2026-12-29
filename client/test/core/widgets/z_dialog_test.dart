@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/services/ad_service.dart';
 import 'package:wordchain/core/services/notification_service.dart';
 import 'package:wordchain/core/theme/app_game_metrics.dart';
@@ -353,6 +354,17 @@ void main() {
       await tester.tap(find.text('روشن کردن اعلان‌ها'));
       await _settle(tester);
       expect(notifications.calls, ['permission', 'token']);
+    });
+
+    testWidgets('the web build never asks: it has no push', (tester) async {
+      PlatformFeatures.debugIsWeb = true;
+      addTearDown(() => PlatformFeatures.debugIsWeb = null);
+      _size(tester, 396, 812);
+      await tester.pumpWidget(_host((c) => maybeAskNotificationPermission(c)));
+      await tester.tap(find.text('open'));
+      await _settle(tester);
+      expect(find.text('از دوستانت جا نمون!'), findsNothing);
+      expect(notifications.calls, isEmpty);
     });
 
     testWidgets('«بعداً» asks nothing, and it is only ever shown once', (

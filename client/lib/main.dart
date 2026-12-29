@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:wordchain/core/router/current_route.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
@@ -10,6 +11,7 @@ import 'package:logger/logger.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/firebase_options.dart';
 import 'package:wordchain/core/router/app_router.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/core/services/ad_service.dart';
 import 'package:wordchain/core/services/analytics_service.dart';
@@ -67,14 +69,16 @@ Future<void> main() async {
 
   // Finishes Bazaar purchases that were paid but not delivered/consumed.
   final auth = getIt<AuthCubit>();
-  getIt<StorePurchaseService>().start(
-    Stream.multi((c) {
-      String? id(AuthState s) => s is AuthAuthenticated ? s.userId : null;
-      c.add(id(auth.state));
-      final sub = auth.stream.map(id).distinct().listen(c.add);
-      c.onCancel = sub.cancel;
-    }),
-  );
+  if (PlatformFeatures.storePurchases) {
+    getIt<StorePurchaseService>().start(
+      Stream.multi((c) {
+        String? id(AuthState s) => s is AuthAuthenticated ? s.userId : null;
+        c.add(id(auth.state));
+        final sub = auth.stream.map(id).distinct().listen(c.add);
+        c.onCancel = sub.cancel;
+      }),
+    );
+  }
 
   // One event socket for the signed-in player replaces every poll: the server
   // pushes «friend accepted your challenge» and «new invitation».
@@ -148,7 +152,7 @@ Future<void> main() async {
 
   // Firebase must never gate the first frame: on a device without push
   // config (e.g. the iOS simulator) its calls can hang rather than throw.
-  unawaited(_initFirebase());
+  if (PlatformFeatures.pushNotifications) unawaited(_initFirebase());
 
   runApp(const WordChainApp());
 
@@ -258,7 +262,8 @@ class _WordChainAppState extends State<WordChainApp> {
       bloc: getIt<ThemeCubit>(),
       builder: (context, themeMode) {
         return MaterialApp.router(
-          title: 'WordChain',
+          // On the web this is the browser tab's title.
+          title: kIsWeb ? 'زنجیر' : 'WordChain',
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: themeMode,

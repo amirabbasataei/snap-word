@@ -5,6 +5,7 @@ import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/app_typography.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/chunky_pressable.dart';
 import 'package:wordchain/core/widgets/motion.dart';
@@ -18,7 +19,8 @@ import 'package:wordchain/features/profile/view/widgets/profile_parts.dart';
 ///    ([onAddPhone] non-null): adds the number that the purchases need;
 ///  * «کد دعوت داری؟» — redeem someone else's code, once (signed in);
 ///  * «اعلان‌ها» — the push on/off switch beside it (signed in; it also asks
-///    for the OS permission, after the explainer, when switching on);
+///    for the OS permission, after the explainer, when switching on); not on
+///    the web, which has no push yet;
 ///  * «خروج از حساب» (signed in), full width in solid coral;
 ///  * «قوانین و مقررات» / «حریم خصوصی» — the public pages, opened in the browser.
 /// «صدا» and «موسیقی» are the two audio switches ([ProfileSoundSwitches]), for
@@ -58,7 +60,7 @@ class ProfileSettings extends StatelessWidget {
             Expanded(
               child: ProfileThemeSwitch(isDark: isDark, onTap: onToggleTheme),
             ),
-            if (signedIn) ...[
+            if (signedIn && PlatformFeatures.pushNotifications) ...[
               const SizedBox(width: 8),
               const Expanded(child: ProfileNotificationsSwitch()),
             ],

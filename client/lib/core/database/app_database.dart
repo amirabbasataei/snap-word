@@ -105,7 +105,16 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   static QueryExecutor _openDatabase() {
-    return driftDatabase(name: 'wordchain.db');
+    return driftDatabase(
+      name: 'wordchain.db',
+      // Used by the web build only (IndexedDB behind SQLite compiled to wasm).
+      // Both files live in `web/` and must match the drift / sqlite3 versions
+      // in pubspec.lock: docs/web.md.
+      web: DriftWebOptions(
+        sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+        driftWorker: Uri.parse('drift_worker.js'),
+      ),
+    );
   }
 
   @override

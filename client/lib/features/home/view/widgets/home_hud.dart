@@ -31,7 +31,7 @@ class HomeHud extends StatelessWidget {
   /// shown at 0).
   final int messages;
   final VoidCallback onLevelTap;
-  final VoidCallback onCoinsTap;
+  final VoidCallback? onCoinsTap;
   final VoidCallback onMessagesTap;
   final VoidCallback onSettingsTap;
 

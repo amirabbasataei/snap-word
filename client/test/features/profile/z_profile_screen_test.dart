@@ -22,6 +22,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/theme_cubit.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/core/widgets/avatar_tile.dart';
 import 'package:wordchain/core/widgets/z_disc_avatar.dart';
@@ -37,6 +38,7 @@ import 'package:wordchain/features/auth/data/auth_repository.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_header.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_parts.dart';
+import 'package:wordchain/features/profile/view/widgets/profile_premium_card.dart';
 import 'package:wordchain/features/profile/view/widgets/profile_settings.dart';
 import 'package:wordchain/features/profile/view/z_profile_screen.dart';
 import 'package:wordchain/features/tournament/data/tournament_models.dart';
@@ -757,6 +759,39 @@ void main() {
       expect(h.money.bought, ['premium_monthly']);
       expect(find.text('خرید با موفقیت انجام شد!'), findsOneWidget);
       await _waitForToastToGo(tester);
+    });
+  });
+
+  group('web build', () {
+    setUp(() => PlatformFeatures.debugIsWeb = true);
+    tearDown(() => PlatformFeatures.debugIsWeb = null);
+
+    testWidgets('sells nothing and has no push switch', (tester) async {
+      await open(tester);
+      // The balance stays, without the «+»; a tap opens no shop.
+      expect(tester.widget<ZHudCoinPill>(find.byType(ZHudCoinPill)).coins, 1240);
+      expect(find.text('+'), findsNothing);
+      await tester.tap(find.byType(ZHudCoinPill), warnIfMissed: false);
+      await _settle(tester);
+      expect(find.text('سکه بخر'), findsNothing);
+
+      await scrollTo(tester, find.text('حالت شب'));
+      expect(find.text('اعلان‌ها'), findsNothing);
+      expect(find.text('صدا'), findsOneWidget);
+      expect(find.byType(ProfilePremiumCard, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('a subscriber keeps the date and the avatar picker', (
+      tester,
+    ) async {
+      h.repo.perks = PremiumPerks(
+        isPremium: true,
+        premiumUntil: DateTime.utc(2026, 11, 3, 12),
+        avatarId: 'fox',
+      );
+      await open(tester);
+      await scrollTo(tester, find.text('تغییر آواتار'));
+      expect(find.text('اشتراک ویژه فعاله'), findsOneWidget);
     });
   });
 

@@ -5,6 +5,7 @@ import 'package:wordchain/core/services/notification_service.dart';
 import 'package:wordchain/core/theme/app_game_metrics.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/theme/app_typography.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
 
@@ -15,7 +16,7 @@ const _askedKey = 'notification_permission_asked';
 /// opened), never when the permission is already granted and never after the
 /// player switched notifications off in the profile.
 Future<void> maybeAskNotificationPermission(BuildContext context) async {
-  if (_asking) return;
+  if (!PlatformFeatures.pushNotifications || _asking) return;
   final prefs = getIt<SharedPreferences>();
   if (prefs.getBool(_askedKey) ?? false) return;
   if (!(prefs.getBool(notificationsEnabledPrefKey) ?? true)) return;

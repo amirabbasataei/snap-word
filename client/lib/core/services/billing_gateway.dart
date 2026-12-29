@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_poolakey/flutter_poolakey.dart';
 
@@ -70,7 +71,7 @@ class PoolakeyGateway implements BillingGateway {
   @override
   Future<void> connect() async {
     if (_connected) return;
-    if (!Platform.isAndroid) throw const BillingUnavailable();
+    if (kIsWeb || !Platform.isAndroid) throw const BillingUnavailable();
     final done = Completer<bool>();
     void finish(bool ok) {
       if (!done.isCompleted) done.complete(ok);
