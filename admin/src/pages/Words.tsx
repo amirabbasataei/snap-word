@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Input } from '@/components/ui/Input'
-import { ReasonDialog } from '@/components/ui/ReasonDialog'
 import { Select } from '@/components/ui/Select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
@@ -16,7 +15,7 @@ import { messageOf } from '@/lib/errors'
 import { formatNumber, formatRelative } from '@/lib/fa'
 import {
   STATUS_LABEL, useWordDecision, useWordQueue, WORDS_PAGE_SIZE,
-  type BulkResult, type RemoveOutcome, type WordKind, type WordSort, type WordStatusFilter, type WordSuggestion,
+  type BulkResult, type RemoveOutcome, type WordDecision, type WordKind, type WordSort, type WordStatusFilter, type WordSuggestion,
 } from '@/lib/words'
 import { Editor } from './words/Editor'
 import { Misses } from './words/Misses'
@@ -52,11 +51,55 @@ const SORT_OPTIONS: { value: WordSort; label: string }[] = [
   { value: 'recent', label: 'جدیدترین' },
 ]
 
-type Dialog =
-  | { kind: 'approve'; ids: number[] }
-  | { kind: 'reject'; ids: number[] }
-  | { kind: 'ai_block'; item: WordSuggestion }
-  | { kind: 'remove'; item: WordSuggestion }
+type Decision = 'approve' | 'reject' | RemoveOutcome
+interface Dialog {
+  kind: Decision
+  items: WordSuggestion[]
+}
+
+/** Texts of a decision's dialog; `word` is null for more than one word. */
+const DECISION: Record<Decision, {
+  title: (word: string | null) => string
+  description: string
+  confirm: string
+  done: (n: number) => string
+  danger?: boolean
+}> = {
+  approve: {
+    title: (w) => (w ? 'تأیید کلمه' : 'تأیید کلمه‌های انتخاب‌شده'),
+    description: 'کلمه بلافاصله در دیکشنری فعال می‌شود و اولین گزارش‌دهندهٔ واردشده جایزه می‌گیرد.',
+    confirm: 'تأیید',
+    done: (n) => (n > 1 ? `${formatNumber(n)} کلمه تأیید شد.` : 'کلمه تأیید شد.'),
+  },
+  reject: {
+    title: (w) => (w ? 'رد پیشنهاد' : 'رد پیشنهادهای انتخاب‌شده'),
+    description: 'پیشنهاد رد می‌شود و دوباره قابل گزارش نیست.',
+    confirm: 'رد',
+    done: (n) => (n > 1 ? `${formatNumber(n)} پیشنهاد رد شد.` : 'پیشنهاد رد شد.'),
+    danger: true,
+  },
+  ai_block: {
+    title: (w) => `مسدود برای هوش مصنوعی: ${w ? `«${w}»` : 'کلمه‌های انتخاب‌شده'}`,
+    description: 'کلمه برای بازیکنان معتبر می‌ماند ولی حریف هوش مصنوعی هرگز آن را بازی نمی‌کند.',
+    confirm: 'مسدود کردن',
+    done: (n) => (n > 1 ? `${formatNumber(n)} کلمه برای هوش مصنوعی مسدود شد.` : 'کلمه برای هوش مصنوعی مسدود شد.'),
+  },
+  remove: {
+    title: (w) => `حذف ${w ? `«${w}»` : 'کلمه‌های انتخاب‌شده'} از دیکشنری`,
+    description: 'از این پس در بازی (رودررو و، پس از همگام‌سازی، تک‌نفره و رقابت با هوش مصنوعی) نامعتبر است.',
+    confirm: 'حذف از دیکشنری',
+    done: (n) => (n > 1 ? `${formatNumber(n)} کلمه حذف شد.` : 'کلمه حذف شد.'),
+    danger: true,
+  },
+}
+
+function decisionOf(d: Dialog, note: string): WordDecision {
+  const action = d.kind === 'reject' ? 'reject' : 'approve'
+  const outcome = d.kind === 'remove' || d.kind === 'ai_block' ? d.kind : undefined
+  if (d.items.length > 1) return { type: 'bulk', ids: d.items.map((r) => r.id), action, outcome, note }
+  const id = d.items[0].id
+  return action === 'reject' ? { type: 'reject', id, note } : { type: 'approve', id, outcome, note }
+}
 
 export function Words() {
   const { admin } = useAuth()
@@ -148,7 +191,7 @@ function Queue({ kind, canEdit, onPending }: { kind: WordKind; canEdit: boolean;
   }
 
   const columns: Column<WordSuggestion>[] = []
-  if (canEdit && isAdd) {
+  if (canEdit) {
     columns.push({
       key: 'select',
       header: '',
@@ -205,21 +248,21 @@ function Queue({ kind, canEdit, onPending }: { kind: WordKind; canEdit: boolean;
         r.status !== 'pending' ? null : (
           <div className="flex justify-end gap-2">
             {isAdd ? (
-              <Button size="sm" onClick={() => setDialog({ kind: 'approve', ids: [r.id] })} aria-label={`تأیید «${r.word}»`}>
+              <Button size="sm" onClick={() => setDialog({ kind: 'approve', items: [r] })} aria-label={`تأیید «${r.word}»`}>
                 <Check className="size-4" aria-hidden />
                 تأیید
               </Button>
             ) : (
               <>
-                <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'ai_block', item: r })} aria-label={`مسدود برای هوش مصنوعی «${r.word}»`}>
+                <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'ai_block', items: [r] })} aria-label={`مسدود برای هوش مصنوعی «${r.word}»`}>
                   مسدود برای AI
                 </Button>
-                <Button size="sm" variant="danger" onClick={() => setDialog({ kind: 'remove', item: r })} aria-label={`حذف «${r.word}» از دیکشنری`}>
+                <Button size="sm" variant="danger" onClick={() => setDialog({ kind: 'remove', items: [r] })} aria-label={`حذف «${r.word}» از دیکشنری`}>
                   حذف از دیکشنری
                 </Button>
               </>
             )}
-            <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'reject', ids: [r.id] })} aria-label={`رد «${r.word}»`}>
+            <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'reject', items: [r] })} aria-label={`رد «${r.word}»`}>
               <X className="size-4" aria-hidden />
               رد
             </Button>
@@ -228,7 +271,7 @@ function Queue({ kind, canEdit, onPending }: { kind: WordKind; canEdit: boolean;
     })
   }
 
-  const ids = [...selected]
+  const chosen = selectable.filter((r) => selected.has(r.id))
   return (
     <Card>
       <CardHeader title={isAdd ? 'پیشنهاد افزودن کلمه' : 'گزارش کلمه‌های نادرست یا نامناسب'} />
@@ -261,16 +304,23 @@ function Queue({ kind, canEdit, onPending }: { kind: WordKind; canEdit: boolean;
         />
       </div>
 
-      {canEdit && isAdd && selectable.length > 0 && (
+      {canEdit && selectable.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-raised px-5 py-3 text-sm">
-          <span className="text-text">{ids.length ? `${formatNumber(ids.length)} مورد انتخاب شده` : 'مورد انتخاب‌شده‌ای نیست'}</span>
-          <Button size="sm" variant="secondary" onClick={() => setSelected(new Set(selectable.filter((r) => r.warnings.length === 0).map((r) => r.id)))}>
-            انتخاب همهٔ بدون هشدار
+          <span className="text-text">{chosen.length ? `${formatNumber(chosen.length)} مورد انتخاب شده` : 'مورد انتخاب‌شده‌ای نیست'}</span>
+          <Button size="sm" variant="secondary" onClick={() => setSelected(new Set(selectable.filter((r) => !isAdd || r.warnings.length === 0).map((r) => r.id)))}>
+            {isAdd ? 'انتخاب همهٔ بدون هشدار' : 'انتخاب همهٔ این صفحه'}
           </Button>
-          {ids.length > 0 && (
+          {chosen.length > 0 && (
             <>
-              <Button size="sm" onClick={() => setDialog({ kind: 'approve', ids })}>تأیید انتخاب‌شده‌ها</Button>
-              <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'reject', ids })}>رد انتخاب‌شده‌ها</Button>
+              {isAdd ? (
+                <Button size="sm" onClick={() => setDialog({ kind: 'approve', items: chosen })}>تأیید انتخاب‌شده‌ها</Button>
+              ) : (
+                <>
+                  <Button size="sm" variant="danger" onClick={() => setDialog({ kind: 'remove', items: chosen })}>حذف انتخاب‌شده‌ها از دیکشنری</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'ai_block', items: chosen })}>مسدود کردن انتخاب‌شده‌ها برای AI</Button>
+                </>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'reject', items: chosen })}>رد انتخاب‌شده‌ها</Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>لغو انتخاب</Button>
             </>
           )}
@@ -291,56 +341,15 @@ function Queue({ kind, canEdit, onPending }: { kind: WordKind; canEdit: boolean;
         onPageChange={setPage}
       />
 
-      {dialog?.kind === 'approve' && (
+      {dialog && (
         <NoteDialog
-          title={dialog.ids.length > 1 ? 'تأیید کلمه‌های انتخاب‌شده' : 'تأیید کلمه'}
-          description="کلمه بلافاصله در دیکشنری فعال می‌شود و اولین گزارش‌دهندهٔ واردشده جایزه می‌گیرد."
-          confirmLabel="تأیید"
-          count={dialog.ids.length > 1 ? dialog.ids.length : undefined}
+          title={DECISION[dialog.kind].title(dialog.items.length > 1 ? null : dialog.items[0].word)}
+          description={DECISION[dialog.kind].description}
+          words={dialog.items.length > 1 ? dialog.items.map((r) => r.word) : undefined}
+          confirmLabel={DECISION[dialog.kind].confirm}
+          danger={DECISION[dialog.kind].danger}
           onClose={() => setDialog(null)}
-          onSubmit={(note) =>
-            run(
-              () => decide.mutateAsync(dialog.ids.length > 1 ? { type: 'bulk', ids: dialog.ids, action: 'approve', note } : { type: 'approve', id: dialog.ids[0], note }),
-              'کلمه تأیید شد.',
-            )
-          }
-        />
-      )}
-      {dialog?.kind === 'reject' && (
-        <NoteDialog
-          title={dialog.ids.length > 1 ? 'رد پیشنهادهای انتخاب‌شده' : 'رد پیشنهاد'}
-          description="پیشنهاد رد می‌شود و دوباره قابل گزارش نیست."
-          confirmLabel="رد"
-          danger
-          count={dialog.ids.length > 1 ? dialog.ids.length : undefined}
-          onClose={() => setDialog(null)}
-          onSubmit={(note) =>
-            run(
-              () => decide.mutateAsync(dialog.ids.length > 1 ? { type: 'bulk', ids: dialog.ids, action: 'reject', note } : { type: 'reject', id: dialog.ids[0], note }),
-              'پیشنهاد رد شد.',
-            )
-          }
-        />
-      )}
-      {dialog?.kind === 'ai_block' && (
-        <NoteDialog
-          title={`مسدود برای هوش مصنوعی: «${dialog.item.word}»`}
-          description="کلمه برای بازیکنان معتبر می‌ماند ولی حریف هوش مصنوعی هرگز آن را بازی نمی‌کند."
-          confirmLabel="مسدود کردن"
-          onClose={() => setDialog(null)}
-          onSubmit={(note) => run(() => decide.mutateAsync({ type: 'approve', id: dialog.item.id, outcome: 'ai_block' as RemoveOutcome, note }), 'کلمه برای هوش مصنوعی مسدود شد.')}
-        />
-      )}
-      {dialog?.kind === 'remove' && (
-        <ReasonDialog
-          open
-          onOpenChange={(o) => !o && setDialog(null)}
-          title={`حذف «${dialog.item.word}» از دیکشنری`}
-          description="از این پس این کلمه در بازی (رودررو و، پس از همگام‌سازی، تک‌نفره و رقابت با هوش مصنوعی) نامعتبر است."
-          confirmLabel="حذف از دیکشنری"
-          danger
-          requireText={dialog.item.word}
-          onSubmit={(reason) => run(() => decide.mutateAsync({ type: 'approve', id: dialog.item.id, outcome: 'remove', note: reason }), 'کلمه حذف شد.')}
+          onSubmit={(note) => run(() => decide.mutateAsync(decisionOf(dialog, note)), DECISION[dialog.kind].done(dialog.items.length))}
         />
       )}
     </Card>

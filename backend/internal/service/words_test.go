@@ -350,7 +350,7 @@ func TestAdminWords_ApproveAddMakesWordLiveRewardsAndPushes(t *testing.T) {
 	}
 }
 
-func TestAdminWords_RemovalNeedsReasonAndOutcome(t *testing.T) {
+func TestAdminWords_RemovalNeedsOutcome(t *testing.T) {
 	svc, st, _, _, _ := newAdminWords(t)
 	ctx := context.Background()
 	var victim string
@@ -368,8 +368,8 @@ func TestAdminWords_RemovalNeedsReasonAndOutcome(t *testing.T) {
 	id := st.sugg[victim+"|remove"].ID
 	t.Cleanup(func() { engine.ApplyOverrides([]engine.Override{{Word: victim, Present: true}}) })
 
-	if _, err := svc.Approve(ctx, wActor, id, "remove", ""); !errors.Is(err, service.ErrReasonRequired) {
-		t.Fatalf("remove without reason err = %v", err)
+	if _, err := svc.Approve(ctx, wActor, id, "remove", "x"); !errors.Is(err, service.ErrReasonRequired) {
+		t.Fatalf("a note that is given must still be a real one, err = %v", err)
 	}
 	if _, err := svc.Approve(ctx, wActor, id, "", "x y z"); !errors.Is(err, repository.ErrSuggestionOutcome) {
 		t.Fatalf("remove without outcome err = %v", err)
@@ -393,15 +393,65 @@ func TestAdminWords_BulkContinuesPastFailures(t *testing.T) {
 		}
 	}
 	ids := []int64{st.sugg["بالکیالف|add"].ID, 4040, st.sugg["بالکیب|add"].ID}
-	out, err := svc.Bulk(ctx, wActor, ids, "approve", "")
+	out, err := svc.Bulk(ctx, wActor, ids, "approve", "", "")
 	if err != nil || out.Done != 2 || len(out.Failed) != 1 || out.Failed[0].ID != 4040 || out.Failed[0].Error != "not_found" {
 		t.Fatalf("bulk = %+v, %v", out, err)
 	}
-	if _, err := svc.Bulk(ctx, wActor, nil, "approve", ""); !errors.Is(err, service.ErrBulkTooMany) {
+	if _, err := svc.Bulk(ctx, wActor, nil, "approve", "", ""); !errors.Is(err, service.ErrBulkTooMany) {
 		t.Fatalf("empty bulk err = %v", err)
 	}
-	if _, err := svc.Bulk(ctx, wActor, ids, "explode", ""); !errors.Is(err, service.ErrWordBadAction) {
+	if _, err := svc.Bulk(ctx, wActor, ids, "explode", "", ""); !errors.Is(err, service.ErrWordBadAction) {
 		t.Fatalf("bad action err = %v", err)
+	}
+}
+
+func TestAdminWords_BulkRemovalWithoutNote(t *testing.T) {
+	svc, st, _, _, audits := newAdminWords(t)
+	ctx := context.Background()
+	forget(t)
+	var words []string
+	for _, w := range []string{"کتاب", "درخت", "مدرسه", "خانه", "باران", "دیوار"} {
+		if engine.IsValid(w) && len(words) < 3 {
+			words = append(words, w)
+		}
+	}
+	if len(words) < 3 {
+		t.Fatal("the test needs three dictionary words")
+	}
+	t.Cleanup(func() {
+		for _, w := range words {
+			engine.ApplyOverrides([]engine.Override{{Word: w, Present: true}})
+		}
+	})
+	sugSvc := service.NewWordSuggestionService(st, nil)
+	ids := make([]int64, len(words))
+	for i, w := range words {
+		if _, err := sugSvc.Submit(ctx, wUser, "ip", service.SubmitWordInput{Word: w, Kind: "remove", Reason: "not_a_word"}); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = st.sugg[w+"|remove"].ID
+	}
+
+	// Without an outcome nothing is decided: a removal is never guessed.
+	out, err := svc.Bulk(ctx, wActor, ids, "approve", "", "")
+	if err != nil || out.Done != 0 || len(out.Failed) != 3 || out.Failed[0].Error != "outcome_required" {
+		t.Fatalf("bulk without outcome = %+v, %v", out, err)
+	}
+
+	out, err = svc.Bulk(ctx, wActor, ids[:2], "approve", "remove", "")
+	if err != nil || out.Done != 2 || len(out.Failed) != 0 {
+		t.Fatalf("bulk remove = %+v, %v", out, err)
+	}
+	if engine.IsValid(words[0]) || engine.IsValid(words[1]) || !engine.IsValid(words[2]) {
+		t.Fatal("exactly the chosen words must leave the dictionary")
+	}
+	if len(audits.Audits) != 2 || audits.Audits[0].Action != "word.approve" {
+		t.Fatalf("every removal is audited, got %+v", audits.Audits)
+	}
+
+	out, err = svc.Bulk(ctx, wActor, ids[2:], "approve", "ai_block", "")
+	if err != nil || out.Done != 1 || !engine.IsValid(words[2]) || !engine.IsAIBlocked(words[2]) {
+		t.Fatalf("bulk ai_block = %+v, %v", out, err)
 	}
 }
 

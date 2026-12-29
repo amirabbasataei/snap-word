@@ -15,7 +15,11 @@ const ADD = [
   sug({ id: 1, word: 'آزمونک', reporters: 3 }),
   sug({ id: 2, word: 'کتاب‌ها', reporters: 1, warnings: ['suffix_of_known'] }),
 ]
-const REMOVE = [sug({ id: 7, word: 'بدواژه', kind: 'remove', reporters: 2, inappropriate: 2 })]
+const REMOVE = [
+  sug({ id: 7, word: 'بدواژه', kind: 'remove', reporters: 2, inappropriate: 2 }),
+  // A warning is no reason to leave a word out when choosing words to remove.
+  sug({ id: 8, word: 'می‌بدود', kind: 'remove', reporters: 1, not_a_word: 1, warnings: ['verb_prefix'] }),
+]
 const queue = (items: unknown[]) => ({ items, total: items.length, page: 1, page_size: 50, pending: { add: 2, remove: 1 } })
 
 function setup(role: 'viewer' | 'operator' | 'owner') {
@@ -82,7 +86,7 @@ describe('Words', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'تأیید' }))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/words/bulk'))).toBe(true))
-    expect(calls.find((c) => c.url.endsWith('/words/bulk'))!.body).toEqual({ ids: [1, 2], action: 'approve', note: '' })
+    expect(calls.find((c) => c.url.endsWith('/words/bulk'))!.body).toEqual({ ids: [1, 2], action: 'approve', outcome: '', note: '' })
   })
 
   it('rejecting posts reject', async () => {
@@ -94,7 +98,7 @@ describe('Words', () => {
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/words/suggestions/1/reject'))).toBe(true))
   })
 
-  it('removal: AI-only block needs no reason; dictionary removal needs reason + typed word', async () => {
+  it('removal: one confirmation, no reason and no typed word', async () => {
     const calls = setup('operator')
     await userEvent.click(await screen.findByRole('tab', { name: /گزارش حذف/ }))
     expect(await screen.findByText('بدواژه')).toBeInTheDocument()
@@ -107,18 +111,24 @@ describe('Words', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'حذف «بدواژه» از دیکشنری' }))
     dialog = await screen.findByRole('dialog')
-    const confirm = within(dialog).getByRole('button', { name: 'حذف از دیکشنری' })
-    expect(confirm).toBeDisabled()
-    await userEvent.type(within(dialog).getByLabelText(/دلیل/), 'کلمه نیست')
-    expect(confirm).toBeDisabled() // typed confirmation still missing
-    await userEvent.type(within(dialog).getByLabelText(/را تایپ کنید/), 'بدواژه')
-    await userEvent.click(confirm)
-    await waitFor(() => {
-      const removes = calls.filter((c) => c.url.endsWith('/words/suggestions/7/approve'))
-      expect(removes.length).toBe(2)
-    })
+    expect(within(dialog).queryByLabelText(/را تایپ کنید/)).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'حذف از دیکشنری' }))
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/words/suggestions/7/approve')).length).toBe(2))
     const last = calls.filter((c) => c.url.endsWith('/words/suggestions/7/approve')).at(-1)!
-    expect(last.body).toEqual({ outcome: 'remove', note: 'کلمه نیست' })
+    expect(last.body).toEqual({ outcome: 'remove', note: '' })
+  })
+
+  it('bulk removal: selects the whole page, lists the words and posts one call', async () => {
+    const calls = setup('operator')
+    await userEvent.click(await screen.findByRole('tab', { name: /گزارش حذف/ }))
+    await screen.findByText('بدواژه')
+    await userEvent.click(screen.getByRole('button', { name: 'انتخاب همهٔ این صفحه' }))
+    await userEvent.click(screen.getByRole('button', { name: 'حذف انتخاب‌شده‌ها از دیکشنری' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('بدواژه، می‌بدود')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'حذف از دیکشنری' }))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/words/bulk'))).toBe(true))
+    expect(calls.find((c) => c.url.endsWith('/words/bulk'))!.body).toEqual({ ids: [7, 8], action: 'approve', outcome: 'remove', note: '' })
   })
 
   it('misses tab adds a word directly with a reason', async () => {

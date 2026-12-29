@@ -85,17 +85,19 @@ func (h *AdminWordsHandler) Reject(c *gin.Context) {
 	h.respond(c, "word reject", c.Param("id"), gin.H{"word": word}, err)
 }
 
-// Bulk handles POST /api/v1/admin/words/bulk with {"ids": [...], "action": "approve"|"reject", "note": "..."}.
+// Bulk handles POST /api/v1/admin/words/bulk with {"ids": [...], "action": "approve"|"reject",
+// "outcome": "remove"|"ai_block" (approving removals only), "note": "..."}.
 func (h *AdminWordsHandler) Bulk(c *gin.Context) {
 	var body struct {
-		IDs    []int64 `json:"ids"`
-		Action string  `json:"action"`
-		Note   string  `json:"note"`
+		IDs     []int64 `json:"ids"`
+		Action  string  `json:"action"`
+		Outcome string  `json:"outcome"`
+		Note    string  `json:"note"`
 	}
 	if !bindBody(c, &body) {
 		return
 	}
-	out, err := h.svc.Bulk(c.Request.Context(), middleware.AdminActor(c), body.IDs, body.Action, body.Note)
+	out, err := h.svc.Bulk(c.Request.Context(), middleware.AdminActor(c), body.IDs, body.Action, body.Outcome, body.Note)
 	h.respond(c, "word bulk", "", out, err)
 }
 

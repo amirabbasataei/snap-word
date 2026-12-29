@@ -36,14 +36,14 @@ interface NoteDialogProps {
   description?: string
   confirmLabel: string
   danger?: boolean
-  /** Count shown in the description of a bulk action. */
-  count?: number
+  /** The words of a bulk action, listed so they can be checked before confirming. */
+  words?: string[]
   onClose: () => void
   onSubmit: (note: string) => Promise<void>
 }
 
 /** Confirmation with an optional note (the review rows keep it; at least 3 characters when given). */
-export function NoteDialog({ title, description, confirmLabel, danger, count, onClose, onSubmit }: NoteDialogProps) {
+export function NoteDialog({ title, description, confirmLabel, danger, words, onClose, onSubmit }: NoteDialogProps) {
   const formId = useId()
   const [note, setNote] = useState('')
   const [pending, setPending] = useState(false)
@@ -70,7 +70,7 @@ export function NoteDialog({ title, description, confirmLabel, danger, count, on
       open
       onOpenChange={(o) => !o && !pending && onClose()}
       title={title}
-      description={count ? `${description ?? ''} (${formatNumber(count)} مورد)`.trim() : description}
+      description={words ? `${description ?? ''} (${formatNumber(words.length)} مورد)`.trim() : description}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={pending}>انصراف</Button>
@@ -81,6 +81,11 @@ export function NoteDialog({ title, description, confirmLabel, danger, count, on
       }
     >
       <form id={formId} onSubmit={submit} className="flex flex-col gap-3">
+        {words && (
+          <p className="max-h-32 overflow-y-auto rounded-lg border border-border bg-raised px-3 py-2 text-sm text-text">
+            {words.join('، ')}
+          </p>
+        )}
         <Input
           label="یادداشت (اختیاری)"
           value={note}

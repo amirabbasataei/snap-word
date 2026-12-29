@@ -83,7 +83,7 @@ export function useWordQueue(p: WordQueueParams) {
 export type WordDecision =
   | { type: 'approve'; id: number; outcome?: RemoveOutcome; note: string }
   | { type: 'reject'; id: number; note: string }
-  | { type: 'bulk'; ids: number[]; action: 'approve' | 'reject'; note: string }
+  | { type: 'bulk'; ids: number[]; action: 'approve' | 'reject'; outcome?: RemoveOutcome; note: string }
 
 export interface BulkResult {
   done: number
@@ -97,7 +97,7 @@ function decide(d: WordDecision): Promise<unknown> {
     case 'reject':
       return api(`/words/suggestions/${d.id}/reject`, { method: 'POST', body: { note: d.note } })
     case 'bulk':
-      return api<BulkResult>('/words/bulk', { method: 'POST', body: { ids: d.ids, action: d.action, note: d.note } })
+      return api<BulkResult>('/words/bulk', { method: 'POST', body: { ids: d.ids, action: d.action, outcome: d.outcome ?? '', note: d.note } })
   }
 }
 

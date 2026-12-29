@@ -228,15 +228,10 @@ type ApproveResult struct {
 }
 
 // Approve accepts a pending suggestion. For a removal suggestion outcome must
-// be "remove" or "ai_block"; a removal needs a reason (a panel session cannot
-// delete a word silently), other approvals take an optional note.
+// be "remove" or "ai_block". The note is optional: the reports already say what
+// is wrong with the word, and the audit log keeps who decided.
 func (s *AdminWordService) Approve(ctx context.Context, actor AuditActor, id int64, outcome, note string) (*ApproveResult, error) {
-	var err error
-	if outcome == repository.WordOutcomeRemove {
-		note, err = ReasonFor(actor, note)
-	} else {
-		note, err = optionalNote(note)
-	}
+	note, err := optionalNote(note)
 	if err != nil {
 		return nil, err
 	}
@@ -286,9 +281,9 @@ type BulkResult struct {
 }
 
 // Bulk approves or rejects many suggestions one by one; a failure does not
-// stop the rest. Removal suggestions cannot be approved in bulk (they need an
-// outcome and a reason each).
-func (s *AdminWordService) Bulk(ctx context.Context, actor AuditActor, ids []int64, action, note string) (*BulkResult, error) {
+// stop the rest. outcome is what approving a removal suggestion does ("remove"
+// or "ai_block"), the same for all of them; suggestions to add ignore it.
+func (s *AdminWordService) Bulk(ctx context.Context, actor AuditActor, ids []int64, action, outcome, note string) (*BulkResult, error) {
 	if len(ids) == 0 || len(ids) > config.WordAdminBulkMax {
 		return nil, ErrBulkTooMany
 	}
@@ -299,7 +294,7 @@ func (s *AdminWordService) Bulk(ctx context.Context, actor AuditActor, ids []int
 	for _, id := range ids {
 		var err error
 		if action == WordActionApprove {
-			_, err = s.Approve(ctx, actor, id, "", note)
+			_, err = s.Approve(ctx, actor, id, outcome, note)
 		} else {
 			_, err = s.Reject(ctx, actor, id, note)
 		}
