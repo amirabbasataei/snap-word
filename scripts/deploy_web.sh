@@ -64,14 +64,14 @@ echo "== Web releases ($web)"
 if [ -d "$web/releases" ]; then ls -1 "$web/releases" | sed 's/^/  /'; echo "  current -> $(readlink "$web/current" 2>/dev/null || echo none)"; else echo "  none"; fi
 REMOTE
   echo "== $SNIPPET: server (-) against this checkout (+)"
-  ssh "$HOST" cat /etc/nginx/snippets/site-zanjir.conf > "$TMP/server.conf"
+  ssh -n "$HOST" cat /etc/nginx/snippets/site-zanjir.conf > "$TMP/server.conf"
   diff -u "$TMP/server.conf" "$SNIPPET" && echo "  identical"
   exit 0
 fi
 
 # ------------------------------------------------------------ --setup-nginx
 if [[ $MODE == setup ]]; then
-  ssh "$HOST" cat /etc/nginx/snippets/site-zanjir.conf > "$TMP/server.conf"
+  ssh -n "$HOST" cat /etc/nginx/snippets/site-zanjir.conf > "$TMP/server.conf"
   if cmp -s "$TMP/server.conf" "$SNIPPET"; then echo "Already set up: nothing to change."; exit 0; fi
 
   # Replacing the file is safe only if the server runs a version git knows.
@@ -83,7 +83,7 @@ if [[ $MODE == setup ]]; then
   diff -u "$TMP/server.conf" "$SNIPPET" || true
   $known || die "site-zanjir.conf was edited on the server (it matches no commit). Bring those lines into $SNIPPET first; nothing was changed."
 
-  read -r -p "Apply this to nginx on $HOST? [y/N] " answer
+  read -r -p "Apply this to nginx on $HOST? [y/N] " answer || true
   [[ "$answer" == y || "$answer" == Y ]] || { echo "Nothing was changed."; exit 1; }
 
   scp -q "$SNIPPET" "$HOST:/etc/nginx/snippets/site-zanjir.conf.new"
@@ -193,7 +193,7 @@ fi
 # ------------------------------------------------------------------- deploy
 command -v "$FLUTTER" >/dev/null || die "flutter not found; set FLUTTER=/path/to/flutter"
 if [[ $MODE == deploy ]]; then
-  ssh "$HOST" "grep -q 'location ^~ /app/' /etc/nginx/snippets/site-zanjir.conf" ||
+  ssh -n "$HOST" "grep -q 'location ^~ /app/' /etc/nginx/snippets/site-zanjir.conf" ||
     die "nginx on $HOST has no /app/ location yet (or ssh failed). Run once: bash scripts/deploy_web.sh --setup-nginx"
 fi
 
@@ -241,9 +241,9 @@ REMOTE
 # Compared by content against the live release: unchanged files are not sent, and
 # as hard links they keep their date, so browsers keep their cached copy.
 LINK=()
-if ssh "$HOST" "test -d '$WEB_DIR/current/app'"; then LINK=(--link-dest="$WEB_DIR/current/app"); fi
+if ssh -n "$HOST" "test -d '$WEB_DIR/current/app'"; then LINK=(--link-dest="$WEB_DIR/current/app"); fi
 rsync -rlpz --checksum ${LINK[@]+"${LINK[@]}"} "$OUT/" "$HOST:$WEB_DIR/releases/.incoming-$TAG/app/"
-ssh "$HOST" "mv '$WEB_DIR/releases/.incoming-$TAG' '$WEB_DIR/releases/$TAG'"
+ssh -n "$HOST" "mv '$WEB_DIR/releases/.incoming-$TAG' '$WEB_DIR/releases/$TAG'"
 
 echo "==> Switching"
 switch_to "$TAG" new
