@@ -13,10 +13,12 @@ import 'package:wordchain/features/words/data/word_suggestions_repository.dart';
 
 /// «کلمه‌ای اشتباه بود؟»: the player picks a word of the finished chain that
 /// should not be in the dictionary (not a real word, or inappropriate) and
-/// says why. An admin decides; nothing is removed automatically.
+/// says why. An admin decides; nothing is removed automatically. [source] is
+/// for analytics (see [WordReportCubit]).
 Future<void> showFlagWordDialog(
   BuildContext context, {
   required List<String> chain,
+  String source = 'chain',
 }) => showZDialog<void>(
   context,
   builder:
@@ -24,7 +26,7 @@ Future<void> showFlagWordDialog(
         create:
             (_) => WordReportCubit(
               getIt<WordSuggestionsRepository>(),
-              source: 'chain',
+              source: source,
             ),
         child: FlagWordDialog(chain: chain),
       ),

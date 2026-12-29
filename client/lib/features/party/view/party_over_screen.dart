@@ -15,17 +15,21 @@ import 'package:wordchain/features/party/view/widgets/party_icons.dart';
 import 'package:wordchain/features/party/view/widgets/party_parts.dart';
 
 /// The result of a group game: the podium of places 1–3 with their payouts,
-/// everyone else in a list, «دوباره» and «خروج».
+/// everyone else in a list, «گزارش کلمهٔ غلط», «دوباره» and «خروج».
 class PartyOverView extends StatelessWidget {
   final PartyResult result;
   final VoidCallback onAgain;
   final VoidCallback onExit;
+
+  /// Flags a word of the game; null (nothing was played) hides the button.
+  final VoidCallback? onReport;
 
   const PartyOverView({
     super.key,
     required this.result,
     required this.onAgain,
     required this.onExit,
+    this.onReport,
   });
 
   @override
@@ -88,6 +92,22 @@ class PartyOverView extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (onReport != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: PartyButton(
+                      label: PartyCopy.reportWord,
+                      accent: (
+                        fill: z.coral,
+                        deep: z.coralDeep,
+                        on: z.onCoral,
+                      ),
+                      icon: (c) => PartyIcons.flag(c, size: 22),
+                      height: 56,
+                      fontSize: 20,
+                      onTap: onReport,
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                   child: Row(

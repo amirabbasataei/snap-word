@@ -28,6 +28,7 @@ import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/party/view/widgets/party_frame.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
+import 'package:wordchain/features/words/view/flag_word_dialog.dart';
 
 /// `/party-game`: the running game of a room and its result.
 class PartyGamePage extends StatefulWidget {
@@ -242,6 +243,13 @@ class _PartyGamePageState extends State<PartyGamePage> {
     }
   }
 
+  /// The bots (and players) may use a word the dictionary should not have.
+  void _report() => showFlagWordDialog(
+    context,
+    chain: [for (final w in _bloc.state.chain) w.word],
+    source: 'party',
+  );
+
   void _submit(String word) {
     // Typed while the connection is down: it would be lost without a word.
     if (_bloc.state.link != PartyLink.open) {
@@ -273,6 +281,7 @@ class _PartyGamePageState extends State<PartyGamePage> {
                 result: result,
                 onAgain: _again,
                 onExit: () => _bloc.add(const PartyGameLeft()),
+                onReport: state.chain.isEmpty ? null : _report,
               );
             }
             if (table == null) {

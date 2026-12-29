@@ -97,6 +97,13 @@ abstract final class PartyIcons {
     2.6,
   );
 
+  static Widget flag(Color color, {double size = 18}) => _svg(
+    '<path d="M5 22V3"/><path d="M5 4h13l-3 4.5 3 4.5H5"/>',
+    color,
+    size,
+    3,
+  );
+
   static Widget cross(Color color, {double size = 14, double stroke = 4}) =>
       _svg('<path d="M6 6l12 12M18 6L6 18"/>', color, size, stroke);
 

@@ -18,6 +18,8 @@ import 'package:wordchain/features/party/view/party_waiting_screen.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
 import 'package:wordchain/features/party/view/widgets/party_room_card.dart';
 import 'package:wordchain/features/party/view/widgets/party_taunts.dart';
+import 'package:wordchain/features/words/data/word_suggestions_repository.dart';
+import 'package:wordchain/features/words/view/flag_word_dialog.dart';
 
 import '../../helpers/z_test_app.dart';
 import 'party_data_support.dart';
@@ -652,6 +654,61 @@ void main() {
       expect(currentRoutePath(p.router), '/rooms/r1');
       expect(find.byType(PartyWaitingView), findsOneWidget);
       expect(p.room.channels, hasLength(1));
+      await p.close(tester);
+    });
+
+    testWidgets('a wrong word of the game can be reported from the result', (
+      tester,
+    ) async {
+      final p = await playing(tester);
+      await p.says(
+        tester,
+        gameOver(
+          [('a', 1, 42), ('me', 2, 18), ('b', 3, 0)],
+          chain: [('a', 'کتاب'), ('me', 'باران'), ('b', 'نژند')],
+        ),
+      );
+
+      await tester.tap(find.text(PartyCopy.reportWord));
+      await settle(tester);
+      // Every player's words, not only the local one's.
+      for (final word in ['کتاب', 'باران', 'نژند']) {
+        expect(find.text(word), findsOneWidget);
+      }
+      await tester.tap(find.text('نژند'));
+      await tester.tap(find.text(WordFlagReason.notAWord.label));
+      await settle(tester);
+      await tester.tap(find.text('ارسال گزارش'));
+      await settle(tester);
+      expect(p.words.flagged, [('نژند', WordFlagReason.notAWord)]);
+
+      // Back on the result, which is still there to report another one.
+      await tester.tap(find.text('باشه'));
+      await settle(tester);
+      expect(find.byType(FlagWordDialog), findsNothing);
+      expect(find.text(PartyCopy.reportWord), findsOneWidget);
+      await p.close(tester);
+    });
+
+    testWidgets('no report button when nobody played a word', (tester) async {
+      final p = await playing(tester);
+      p.room.channel.says(
+        roomState(
+          snapshotJson(
+            status: 'finished',
+            game: gameJson(
+              places: [
+                {'player_id': 'a', 'place': 1, 'payout': 60},
+                {'player_id': 'me', 'place': 2, 'payout': 0},
+                {'player_id': 'b', 'place': 3, 'payout': 0},
+              ],
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.byType(PartyOverView), findsOneWidget);
+      expect(find.text(PartyCopy.reportWord), findsNothing);
       await p.close(tester);
     });
 

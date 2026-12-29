@@ -21,6 +21,7 @@ import 'package:wordchain/features/party/view/party_game_page.dart';
 import 'package:wordchain/features/party/view/party_tab_page.dart';
 import 'package:wordchain/features/party/view/party_waiting_page.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
+import 'package:wordchain/features/words/data/word_suggestions_repository.dart';
 
 import '../../helpers/game_fakes.dart';
 import 'party_data_support.dart';
@@ -85,6 +86,16 @@ class PageShare extends Fake implements ShareService {
   Future<void> shareRoomCode(String code) async => codes.add(code);
 }
 
+class PageWords extends Fake implements WordSuggestionsRepository {
+  final flagged = <(String, WordFlagReason)>[];
+
+  @override
+  Future<bool> flagWord(String word, WordFlagReason reason) async {
+    flagged.add((word, reason));
+    return false;
+  }
+}
+
 class PageProfile extends Fake implements ProfileRepository {
   bool premium = false;
 
@@ -110,6 +121,7 @@ class PartyPages {
   final friends = PageFriends();
   final share = PageShare();
   final profile = PageProfile();
+  final words = PageWords();
   final bus = TabRefreshBus();
   late final GoRouter router;
   late final PartyRoomKeeper keeper;
@@ -124,6 +136,7 @@ class PartyPages {
       ..registerSingleton<FriendsRepository>(friends)
       ..registerSingleton<ShareService>(share)
       ..registerSingleton<ProfileRepository>(profile)
+      ..registerSingleton<WordSuggestionsRepository>(words)
       ..registerSingleton<AdService>(_Ads())
       ..registerSingleton<TabRefreshBus>(bus);
   }

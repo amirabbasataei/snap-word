@@ -201,6 +201,7 @@ abstract final class PartyCopy {
   // Result.
   static const again = 'دوباره';
   static String againFee(int fee) => 'ورودی ${toPersianDigits(fee)} سکه';
+  static const reportWord = 'گزارش کلمهٔ غلط';
   static String resultTitle(int place) => switch (place) {
     1 => 'بردی!',
     2 => 'دوم شدی!',

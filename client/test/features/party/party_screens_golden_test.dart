@@ -78,8 +78,12 @@ Widget _waiting(PartyWaitingState state) => PartyWaitingView(
   onStart: () {},
 );
 
-Widget _over(PartyResult result) =>
-    PartyOverView(result: result, onAgain: () {}, onExit: () {});
+Widget _over(PartyResult result) => PartyOverView(
+  result: result,
+  onAgain: () {},
+  onExit: () {},
+  onReport: () {},
+);
 
 void main() {
   setUpAll(loadVazirmatn);

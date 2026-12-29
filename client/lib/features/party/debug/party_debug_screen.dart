@@ -102,6 +102,7 @@ class _PartyDebugScreenState extends State<PartyDebugScreen> {
     result: result,
     onAgain: () => _say('دوباره'),
     onExit: () => _say('خروج'),
+    onReport: () => _say(PartyCopy.reportWord),
   );
 
   late final List<(String, Widget Function())> _states = [
