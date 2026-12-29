@@ -11,7 +11,7 @@ flutter build web --release --no-web-resources-cdn --base-href /app/
 
 - `--no-web-resources-cdn` keeps CanvasKit in the build instead of fetching it from Google.
 - `--base-href` is the path the site is served from (with both slashes).
-- Hosting and releasing: `scripts/deploy_web.sh`, [`web-deploy.md`](web-deploy.md). Nothing is deployed yet.
+- Hosting and releasing: `scripts/deploy_web.sh`, [`web-deploy.md`](web-deploy.md). Live since 2026-12-29.
 - `enable-web: true` in `pubspec.yaml` turns the platform on whatever the machine's `flutter config` says.
 - The API must be **same-origin** (`https://amirabbasataei.ir/app/`): the Go server sends no CORS headers and answers a preflight with 404. For a local try the page loads, but every request to the real server is refused.
 - The host must answer `Range` requests for the audio files (nginx does); without them the browser refuses to load the sounds.
@@ -53,7 +53,7 @@ The file paths are fixed in the engine and change with Flutter. `deploy_web.sh` 
 
 ## Not done yet
 
-- The first deploy.
+- A try on a real iPhone.
 - Analytics reports the platform as `other`; the server already accepts `web`.
 - «ادامه با ویدیو» is still offered after a loss, though the web has no ads; it answers «الان تبلیغی نیست».
 - Web payment (a second `BillingGateway` + a server verify route), web push, an «Add to Home Screen» hint.

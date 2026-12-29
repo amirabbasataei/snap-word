@@ -10,7 +10,7 @@ edit them here and run `bash scripts/host_sync.sh`.
 | Path | What |
 |---|---|
 | `/opt/infra/` | compose `infra` (shared Postgres `infra-postgres`, PostGIS 16-3.5), `bin/`, `templates/`, backup hooks, `ports` registry, `.env` (superuser password) |
-| `/opt/wordchain/` | Zanjir: `compose.yml` (app + redis), `.env`, `secrets/fcm-service-account.json`, `web/` (the web version, after its first deploy) |
+| `/opt/wordchain/` | Zanjir: `compose.yml` (app + redis), `.env`, `secrets/fcm-service-account.json`, `web/` (the web version). The folder is `701` so nginx can reach `web/` |
 | `/opt/hamketab/` | Ham-Ketab: `compose.yml` (api), `.env`, `web/` (SPA served by nginx), `legacy/` (old checkout the interim API runs from) |
 | `/opt/<site>/` | sites made by `new-site`: `compose.yml`, `.env`, optional `web/` |
 | `/etc/nginx/conf.d/00-realip-arvan.conf` | generated weekly from ArvanCloud's ranges |
@@ -33,7 +33,8 @@ CLI on the server (all in `/usr/local/sbin`): `new-site`, `site-https`, `site-db
 | 5432 | 127.0.0.1 | infra-postgres (`ssh -L 5432:127.0.0.1:5432 root@185.110.191.158` for a GUI client) |
 | 18080 | 127.0.0.1 | Zanjir app |
 | 13000 | 127.0.0.1 | Ham-Ketab API |
-| 14000+ | 127.0.0.1 | new sites (`/opt/infra/ports`) |
+| 14000 | 127.0.0.1 | harraf (`harraf.varaqa.ir`, `dikte.varaqa.ir`; not in this repo) |
+| 14001+ | 127.0.0.1 | new sites (`/opt/infra/ports`) |
 
 **Rule: never publish a container port without `127.0.0.1:`** — Docker writes its own
 iptables rules and bypasses ufw.
@@ -44,7 +45,7 @@ iptables rules and bypasses ufw.
   image locally, ships it with `docker save | ssh docker load`, updates `APP_IMAGE`,
   restarts, health-checks). The server never builds images. Rollback: see the script header.
 - **Zanjir web version (`/app/`):** `bash scripts/deploy_web.sh`, guide in
-  [`web-deploy.md`](web-deploy.md). Not deployed yet.
+  [`web-deploy.md`](web-deploy.md).
 - **Host config (nginx, timers, scripts, Postgres settings):** `bash scripts/host_sync.sh`
   (`--dry-run` to preview). nginx is checked with `nginx -t` and reloaded; on failure the
   previous `/etc/nginx` is restored.

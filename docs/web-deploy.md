@@ -2,7 +2,7 @@
 
 Puts the web build of the game on `https://amirabbasataei.ir/app/`. What the build contains and leaves out: [`web.md`](web.md). The server itself: [`server-runbook.md`](server-runbook.md).
 
-**State: never deployed.** The script was rehearsed on 2026-12-29 against a throwaway nginx 1.24 with this repo's config for Zanjir and Ham-Ketab, not against the real server.
+**State: live since 2026-12-29**, deployed from the branch `web-support`. The app does not link to it anywhere. The first-time steps below are done on the server.
 
 ## How it is served
 
@@ -18,7 +18,7 @@ It is on the same domain as the API because the Go server sends no CORS headers.
 
 ## The other sites on this server
 
-The host also runs Ham-Ketab (`varaqa.ir`) and possibly sites that are not in this repo. nginx, the CPU, the 2 GB of memory and the disk are shared.
+The host also runs Ham-Ketab (`varaqa.ir`) and harraf (`harraf.varaqa.ir`, `dikte.varaqa.ir`; `/opt/harraf`, port 14000, not in this repo). nginx, the CPU, the 2 GB of memory and the disk are shared.
 
 - `deploy_web.sh` writes only to `/opt/wordchain/web`. With `--setup-nginx` it also changes Zanjir's own `snippets/site-zanjir.conf`, and the copy of it in `/opt/infra`.
 - **Do not use `host_sync.sh` for the web version.** It installs this repo's nginx files for *every* site, so a change that was made on the server but not brought into git is lost.
@@ -28,6 +28,12 @@ The host also runs Ham-Ketab (`varaqa.ir`) and possibly sites that are not in th
 ## First time
 
 From the repo root, on a machine with Flutter and SSH access to the server:
+
+0. **Let nginx into the folder** (on the server). `/opt/wordchain` was closed to everyone but root. This lets others pass through, not list it; `.env` and `secrets/` stay root-only.
+
+   ```bash
+   chmod o+x /opt/wordchain
+   ```
 
 1. **Look first** (changes nothing): sites, containers, free disk and memory, and how the server's `site-zanjir.conf` differs from yours.
 
