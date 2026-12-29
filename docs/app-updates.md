@@ -38,5 +38,5 @@ Go: `service/app_version_test.go`, `repository/app_releases_test.go` (real Postg
 
 - Never run on a device (dialogs look, `bazaar://` intent, a real mandatory block); **not deployed to prod** (migration 024, `bash scripts/deploy_backend.sh`, a client build).
 - The server cannot force an old app that has no update check; only builds that ship this feature obey a mandatory release.
-- Android only: no `platform` column (the iOS build, when it exists, would need one).
+- Android only: no `platform` column (the iOS build, when it exists, would need one). The web version follows the same list, but only once the site serves a newer build (`web.md` § App updates): deploy it before registering a mandatory release.
 - No push on release: use the notifications page if players should hear about an optional update.

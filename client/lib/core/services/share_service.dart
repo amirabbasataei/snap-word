@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:logger/logger.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wordchain/core/services/analytics_service.dart';
 import 'package:wordchain/core/services/share_image_renderer.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/features/party/view/widgets/party_copy.dart';
+import 'package:wordchain/features/share/view/share_ready_dialog.dart';
 import 'package:wordchain/features/share/view/share_story_card.dart';
 
 class DailyChallengeResult {
@@ -22,7 +26,7 @@ class DailyChallengeResult {
   });
 }
 
-typedef ShareFiles = Future<void> Function(String path, String text);
+typedef ShareFiles = Future<void> Function(XFile image, String text);
 
 class ShareService {
   /// The player's own referral code, or null for a guest / when it cannot be
@@ -40,8 +44,8 @@ class ShareService {
        _renderer = renderer,
        _shareFile = shareFile ?? _systemShareFile;
 
-  static Future<void> _systemShareFile(String path, String text) async {
-    await Share.shareXFiles([XFile(path, mimeType: 'image/png')], text: text);
+  static Future<void> _systemShareFile(XFile image, String text) async {
+    await Share.shareXFiles([image], text: text);
   }
 
   Future<void> shareDaily(
@@ -121,8 +125,8 @@ class ShareService {
     }
   }
 
-  /// Renders [card] and opens the share sheet with it. False when the image
-  /// could not be made, so the caller falls back to plain text.
+  /// Renders [card] and opens the share sheet with it. False when that failed,
+  /// so the caller falls back to plain text.
   Future<bool> _shareCard(
     BuildContext context, {
     required String name,
@@ -130,17 +134,51 @@ class ShareService {
     required String caption,
   }) async {
     try {
-      final path = await _renderer.renderToFile(
+      final image = await _renderer.renderToFile(
         context,
         card,
         size: ShareStoryCard.size,
         name: name,
       );
-      await _shareFile(path, caption);
+      if (PlatformFeatures.tempFiles) {
+        await _shareFile(image, caption);
+      } else {
+        if (!context.mounted) return true;
+        await _shareInBrowser(context, image, caption);
+      }
       return true;
     } catch (e, st) {
       _log.w('share image failed', error: e, stackTrace: st);
       return false;
+    }
+  }
+
+  /// A browser opens its share sheet only within a few seconds of a tap. When
+  /// fetching the code and drawing the image took longer, it refuses and the
+  /// player is asked for a second tap. A browser that cannot share files at all
+  /// then downloads the image.
+  Future<void> _shareInBrowser(
+    BuildContext context,
+    XFile image,
+    String caption,
+  ) async {
+    try {
+      Share.downloadFallbackEnabled = false;
+      await _shareFile(image, caption);
+    } catch (e) {
+      _log.d('share sheet refused, asking for a tap: $e');
+      if (!context.mounted) return;
+      await showShareReadyDialog(
+        context,
+        onShare: () {
+          Share.downloadFallbackEnabled = true;
+          unawaited(
+            _shareFile(image, caption).catchError((Object e) {
+              _log.w('share image failed', error: e);
+            }),
+          );
+        },
+      );
     }
   }
 

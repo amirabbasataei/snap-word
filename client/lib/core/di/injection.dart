@@ -24,6 +24,8 @@ import 'package:wordchain/features/daily/data/daily_repository.dart';
 import 'package:wordchain/features/friends/data/friends_repository.dart';
 import 'package:wordchain/features/game/data/game_repository.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
+import 'package:wordchain/core/utils/page_reload.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/features/messages/cubit/messages_cubit.dart';
 import 'package:wordchain/features/messages/data/inbox_repository.dart';
 import 'package:wordchain/features/rewards/cubit/rewards_cubit.dart';
@@ -36,6 +38,7 @@ import 'package:wordchain/features/lobby/data/lobby_repository.dart';
 import 'package:wordchain/features/app_update/cubit/app_update_cubit.dart';
 import 'package:wordchain/features/app_update/data/app_store_launcher.dart';
 import 'package:wordchain/features/app_update/data/app_version_repository.dart';
+import 'package:wordchain/features/app_update/data/web_deployed_build.dart';
 import 'package:wordchain/features/party/data/party_repository.dart';
 import 'package:wordchain/features/party/data/party_socket.dart';
 import 'package:wordchain/features/profile/data/profile_repository.dart';
@@ -222,9 +225,17 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
   // App updates: «a newer version exists» (profile badge/button, mandatory
   // dialog) and the notes shown once after updating.
   getIt.registerLazySingleton<AppVersionRepository>(
-    () => AppVersionRepository(dio: getIt<DioClient>().dio),
+    () => AppVersionRepository(
+      dio: getIt<DioClient>().dio,
+      deployedBuild:
+          PlatformFeatures.storeUpdates ? null : WebDeployedBuild().read,
+    ),
   );
-  getIt.registerLazySingleton<AppStoreLauncher>(() => AppStoreLauncher());
+  getIt.registerLazySingleton<AppStoreLauncher>(
+    () => AppStoreLauncher(
+      reload: PlatformFeatures.storeUpdates ? null : reloadPage,
+    ),
+  );
   getIt.registerLazySingleton<AppUpdateCubit>(
     () => AppUpdateCubit(repo: getIt<AppVersionRepository>(), prefs: prefs),
   );

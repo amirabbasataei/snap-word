@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
 import 'package:wordchain/core/widgets/z_form_dialog.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
@@ -10,8 +11,8 @@ String _versionPill(ReleaseNotes release) =>
     'نسخهٔ ${toPersianDigits(release.versionName)}';
 
 /// The launch dialog for a mandatory update: it cannot be dismissed (no
-/// barrier tap, no back button), and its one button opens the store. It stays
-/// up until the player installs the new version and the app restarts.
+/// barrier tap, no back button), and its one button opens the store (the web
+/// app reloads). It stays up until the new version starts.
 Future<void> showMandatoryUpdateDialog(
   BuildContext context, {
   required ReleaseNotes latest,
@@ -28,7 +29,9 @@ Future<void> showMandatoryUpdateDialog(
           pillAccent: ZDialogAccent.coral,
           title: 'باید آپدیت کنی!',
           body:
-              'این نسخه قدیمی شده. برای ادامهٔ بازی، نسخهٔ جدید رو نصب کن.',
+              PlatformFeatures.storeUpdates
+                  ? 'این نسخه قدیمی شده. برای ادامهٔ بازی، نسخهٔ جدید رو نصب کن.'
+                  : 'این نسخه قدیمی شده. دکمه رو بزن تا نسخهٔ جدید باز بشه.',
           panel:
               latest.changes.isEmpty
                   ? null

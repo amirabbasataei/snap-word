@@ -228,6 +228,21 @@ void main() {
       expect(tried.single.toString(), 'https://example.com/app');
     });
 
+    test('on the web the page is reloaded, no store is opened', () async {
+      var reloads = 0;
+      final tried = <Uri>[];
+      final launcher = AppStoreLauncher(
+        opener: (u) async {
+          tried.add(u);
+          return true;
+        },
+        reload: () => reloads++,
+      );
+      expect(await launcher.open(storeUrl: 'https://example.com'), isTrue);
+      expect(reloads, 1);
+      expect(tried, isEmpty);
+    });
+
     test('reports false, never throws, when nothing opens', () async {
       final launcher = AppStoreLauncher(opener: (_) async => throw 'no app');
       expect(await launcher.open(), isFalse);

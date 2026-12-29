@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 import 'package:wordchain/core/services/share_image_renderer.dart';
 import 'package:wordchain/core/services/share_service.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/features/share/view/share_story_card.dart';
 
@@ -16,13 +18,13 @@ const _words = ['سنگ', 'گلاب', 'بهار', 'رودخانه', 'هنرمن�
 /// ShareService only care what happens around it.
 class _OkRenderer extends ShareImageRenderer {
   @override
-  Future<String> renderToFile(
+  Future<XFile> renderToFile(
     BuildContext context,
     Widget widget, {
     required Size size,
     required String name,
     double pixelRatio = 3,
-  }) async => '/tmp/$name.png';
+  }) async => XFile('/tmp/$name.png');
 }
 
 Future<BuildContext> _pump(WidgetTester tester) async {
@@ -102,7 +104,7 @@ void main() {
       final service = ShareService(
         inviteCode: () async => 'K7M2QX',
         renderer: _OkRenderer(),
-        shareFile: (p, t) async => sent.add((p, t)),
+        shareFile: (p, t) async => sent.add((p.path, t)),
       );
       await service.shareMatch(ctx, score: 100, chainLength: 3, words: _words);
       expect(sent, hasLength(1));
@@ -118,7 +120,7 @@ void main() {
       final service = ShareService(
         inviteCode: () async => null,
         renderer: _OkRenderer(),
-        shareFile: (p, t) async => sent.add((p, t)),
+        shareFile: (p, t) async => sent.add((p.path, t)),
       );
       await service.shareDaily(
         ctx,
@@ -139,10 +141,74 @@ void main() {
       final service = ShareService(
         inviteCode: () async => throw Exception('offline'),
         renderer: _OkRenderer(),
-        shareFile: (p, t) async => sent.add((p, t)),
+        shareFile: (p, t) async => sent.add((p.path, t)),
       );
       await service.shareMatch(ctx, score: 1, chainLength: 1);
       expect(sent, hasLength(1));
+    });
+
+    group('in a browser', () {
+      setUp(() => PlatformFeatures.debugIsWeb = true);
+      tearDown(() => PlatformFeatures.debugIsWeb = null);
+
+      testWidgets('shares at once when the browser allows it', (tester) async {
+        final ctx = await _pump(tester);
+        final sent = <XFile>[];
+        await ShareService(
+          renderer: _OkRenderer(),
+          shareFile: (p, t) async => sent.add(p),
+        ).shareMatch(ctx, score: 1, chainLength: 1);
+        await tester.pump();
+        expect(sent, hasLength(1));
+        expect(find.text('عکس نتیجه آماده‌ست'), findsNothing);
+      });
+
+      testWidgets('asks for a new tap when the browser refuses', (
+        tester,
+      ) async {
+        final ctx = await _pump(tester);
+        var calls = 0;
+        final done = ShareService(
+          renderer: _OkRenderer(),
+          shareFile: (p, t) async {
+            if (++calls == 1) throw Exception('NotAllowedError');
+          },
+        ).shareMatch(ctx, score: 1, chainLength: 1);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('عکس نتیجه آماده‌ست'), findsOneWidget);
+        expect(calls, 1);
+
+        await tester.tap(find.text('بفرست'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await done;
+        expect(calls, 2);
+        expect(find.text('عکس نتیجه آماده‌ست'), findsNothing);
+      });
+
+      testWidgets('the image stays in memory, no temp directory', (
+        tester,
+      ) async {
+        final ctx = await _pump(tester);
+        final file = await _renderWhilePumping(
+          tester,
+          () => const ShareImageRenderer().renderToFile(
+            ctx,
+            const ShareStoryCard(
+              heading: 'x',
+              score: 1,
+              chainLength: 1,
+              words: _words,
+            ),
+            size: ShareStoryCard.size,
+            name: 'zanjir_match',
+          ),
+        );
+        expect(file.mimeType, 'image/png');
+        final bytes = await tester.runAsync(file.readAsBytes);
+        expect(bytes!.sublist(1, 4), [0x50, 0x4E, 0x47]);
+      });
     });
 
     testWidgets('card story keeps only the last words', (tester) async {

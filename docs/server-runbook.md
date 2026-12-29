@@ -10,7 +10,7 @@ edit them here and run `bash scripts/host_sync.sh`.
 | Path | What |
 |---|---|
 | `/opt/infra/` | compose `infra` (shared Postgres `infra-postgres`, PostGIS 16-3.5), `bin/`, `templates/`, backup hooks, `ports` registry, `.env` (superuser password) |
-| `/opt/wordchain/` | Zanjir: `compose.yml` (app + redis), `.env`, `secrets/fcm-service-account.json` |
+| `/opt/wordchain/` | Zanjir: `compose.yml` (app + redis), `.env`, `secrets/fcm-service-account.json`, `web/` (the web version, after its first deploy) |
 | `/opt/hamketab/` | Ham-Ketab: `compose.yml` (api), `.env`, `web/` (SPA served by nginx), `legacy/` (old checkout the interim API runs from) |
 | `/opt/<site>/` | sites made by `new-site`: `compose.yml`, `.env`, optional `web/` |
 | `/etc/nginx/conf.d/00-realip-arvan.conf` | generated weekly from ArvanCloud's ranges |
@@ -43,6 +43,8 @@ iptables rules and bypasses ufw.
 - **Zanjir backend + panel:** `bash scripts/deploy_backend.sh` (builds the panel and the
   image locally, ships it with `docker save | ssh docker load`, updates `APP_IMAGE`,
   restarts, health-checks). The server never builds images. Rollback: see the script header.
+- **Zanjir web version (`/app/`):** `bash scripts/deploy_web.sh`, guide in
+  [`web-deploy.md`](web-deploy.md). Not deployed yet.
 - **Host config (nginx, timers, scripts, Postgres settings):** `bash scripts/host_sync.sh`
   (`--dry-run` to preview). nginx is checked with `nginx -t` and reloaded; on failure the
   previous `/etc/nginx` is restored.

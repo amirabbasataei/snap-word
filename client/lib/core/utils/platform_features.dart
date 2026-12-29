@@ -17,4 +17,12 @@ abstract final class PlatformFeatures {
   /// Push notifications. Firebase is not configured for the web, and the server
   /// takes only `android` / `ios` tokens.
   static bool get pushNotifications => !_isWeb;
+
+  /// A new version is installed from a store. The web app gets it by loading the
+  /// page again.
+  static bool get storeUpdates => !_isWeb;
+
+  /// An image can be written to a temp file and shared at any time. A browser
+  /// shares it from memory, and only right after a tap.
+  static bool get tempFiles => !_isWeb;
 }

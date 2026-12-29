@@ -1,11 +1,12 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
+import 'package:wordchain/core/utils/platform_features.dart';
 
 /// Draws a widget that is not on screen into a PNG.
 ///
@@ -48,8 +49,9 @@ class ShareImageRenderer {
               as RenderRepaintBoundary?;
       if (boundary == null) throw StateError('share card was not laid out');
       // Debug builds refuse to capture a boundary that has not painted yet.
+      // Release builds throw when `debugNeedsPaint` is read at all.
       var tries = 0;
-      while (boundary.debugNeedsPaint && tries++ < 5) {
+      while (kDebugMode && boundary.debugNeedsPaint && tries++ < 5) {
         await WidgetsBinding.instance.endOfFrame;
       }
       final image = await boundary.toImage(pixelRatio: pixelRatio);
@@ -65,8 +67,9 @@ class ShareImageRenderer {
     }
   }
 
-  /// [renderPng] written to the temp directory; returns the file's path.
-  Future<String> renderToFile(
+  /// [renderPng] as a file to share: in the temp directory, or in memory where
+  /// there is none (web).
+  Future<XFile> renderToFile(
     BuildContext context,
     Widget widget, {
     required Size size,
@@ -79,9 +82,13 @@ class ShareImageRenderer {
       size: size,
       pixelRatio: pixelRatio,
     );
+    const mimeType = 'image/png';
+    if (!PlatformFeatures.tempFiles) {
+      return XFile.fromData(bytes, name: '$name.png', mimeType: mimeType);
+    }
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$name.png');
     await file.writeAsBytes(bytes, flush: true);
-    return file.path;
+    return XFile(file.path, mimeType: mimeType);
   }
 }

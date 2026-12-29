@@ -10,7 +10,8 @@ flutter build web --release --no-web-resources-cdn --base-href /app/
 ```
 
 - `--no-web-resources-cdn` keeps CanvasKit in the build instead of fetching it from Google.
-- `--base-href` is the path the site is served from (with both slashes). `/app/` is a proposal; nothing is deployed.
+- `--base-href` is the path the site is served from (with both slashes).
+- Hosting and releasing: `scripts/deploy_web.sh`, [`web-deploy.md`](web-deploy.md). Nothing is deployed yet.
 - `enable-web: true` in `pubspec.yaml` turns the platform on whatever the machine's `flutter config` says.
 - The API must be **same-origin** (`https://amirabbasataei.ir/app/`): the Go server sends no CORS headers and answers a preflight with 404. For a local try the page loads, but every request to the real server is refused.
 - The host must answer `Range` requests for the audio files (nginx does); without them the browser refuses to load the sounds.
@@ -32,15 +33,29 @@ The schema, tables and migrations are the ones of the phone app.
 
 - `storePurchases` (false): the coin pill on Home and Profile is a plain read-out without «+», a free player sees no subscription card (a subscriber keeps it: date + avatar picker), and the Bazaar restore never starts.
 - `pushNotifications` (false): Firebase is not started, no token is registered, the Friends tab never asks for permission and Profile has no «اعلان‌ها» switch.
+- `storeUpdates` (false): see App updates below.
+- `tempFiles` (false): see Sharing below.
 - Rewarded ads were already Android-only (`AdService`).
+
+## App updates
+
+The release list in the panel is about the store build. On the web `AppVersionRepository` also reads the site's own `version.json` (`WebDeployedBuild`): a newer release counts, mandatory or not, only when the site serves a newer build number than the one running. Otherwise a reload would bring the same page back and a mandatory release would lock the player out. «آپدیت» reloads the page.
+
+## Sharing a result
+
+The story image stays in memory (`XFile.fromData`) and goes to the browser's share sheet. A browser opens that sheet only within a few seconds of a tap; when drawing the image took longer it refuses, and `showShareReadyDialog` asks for one more tap. A browser that cannot share files downloads the image then.
+
+## Fonts
+
+Flutter's web engine draws characters that Vazirmatn lacks (the emoji in the preset taunts, for one) with fonts it fetches from `fonts.gstatic.com`, and it always fetches Roboto. `web/flutter_bootstrap.js` points it at `web/fonts/` instead: Roboto, Noto Color Emoji, Sans, Sans Arabic, Symbols, Symbols 2, Math (3.1 MB, each file fetched only when needed; licences in `LICENSES.txt`). A character from any other script (Chinese, Thai …) shows as a box.
+
+The file paths are fixed in the engine and change with Flutter. `deploy_web.sh` stops when they no longer match. To refresh: take the new paths from `font_fallback_data.dart` and `canvaskit/fonts.dart` in `<flutter>/engine/src/flutter/lib/web_ui/lib/src/engine/`, download `https://fonts.gstatic.com/s/<path>` to `client/web/fonts/<path>`, delete the old files.
 
 ## Not done yet
 
-- Hosting (an nginx `/app/` location) and a deploy script.
-- App updates: a build behind a **mandatory** release shows the un-dismissable dialog whose button opens Bazaar. On the web it has to reload the page.
-- Result sharing: the story image is written to a temp file (`dart:io`), which the web lacks.
+- The first deploy.
 - Analytics reports the platform as `other`; the server already accepts `web`.
+- «ادامه با ویدیو» is still offered after a loss, though the web has no ads; it answers «الان تبلیغی نیست».
 - Web payment (a second `BillingGateway` + a server verify route), web push, an «Add to Home Screen» hint.
-- Flutter fetches its fallback font Roboto from `fonts.gstatic.com`.
 - Music is `.ogg`, which older iPhones may not play.
 - Safari may delete a site's data after 7 days without a visit; an account without a phone number is then lost. Apps on the Home Screen are said to be exempt, Apple does not document it.
