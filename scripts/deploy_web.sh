@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Builds the web version of the game locally and ships it to
-# https://amirabbasataei.ir/app/ (static files, served by the host's nginx).
+# https://zanjirgame.ir/app/ (static files, served by the host's nginx).
 #
 #   bash scripts/deploy_web.sh --check         # read-only: what is on the server now
-#   bash scripts/deploy_web.sh --setup-nginx   # once: add the /app/ location (asks first)
+#   bash scripts/deploy_web.sh --setup-nginx   # once: the site zanjirgame.ir, HTTPS included (asks first)
 #   bash scripts/deploy_web.sh                 # build + ship + switch + verify
 #   bash scripts/deploy_web.sh --dry-run       # build and check only, the server is not contacted
 #   bash scripts/deploy_web.sh --rollback      # back to the previous release (or: --rollback <tag>)
 #
 # The host is shared with other sites. This script writes only to
-# /opt/wordchain/web and, with --setup-nginx, to Zanjir's own snippet
-# site-zanjir.conf. It touches no container, database, port or other site, and
+# /opt/wordchain/web and, with --setup-nginx, to Zanjir's own nginx files
+# (NGINX_FILES below). It touches no container, database, port or other site, and
 # never runs host_sync.sh (which rewrites every site's nginx files).
 # Guide: docs/web-deploy.md. Override the host with WORDCHAIN_HOST, the Flutter
 # binary with FLUTTER.
@@ -19,9 +19,15 @@ set -euo pipefail
 
 HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
 FLUTTER="${FLUTTER:-flutter}"
-DOMAIN="amirabbasataei.ir"
+DOMAIN="zanjirgame.ir"
+MAIN_DOMAIN="amirabbasataei.ir"   # API of the phone app and admin panel; its /app/ leads to DOMAIN
 WEB_DIR="/opt/wordchain/web"
-SNIPPET="deploy/host/nginx/snippets/site-zanjir.conf"
+# File in deploy/host/nginx = where it goes in /etc/nginx.
+NGINX_FILES=(
+  snippets/site-zanjirgame.conf=snippets/site-zanjirgame.conf
+  sites/zanjirgame.conf=sites-available/zanjirgame
+  snippets/site-zanjir.conf=snippets/site-zanjir.conf
+)
 KEEP=3
 MODE=deploy
 ROLLBACK_TAG="previous"
@@ -48,6 +54,20 @@ trap 'rm -rf "$TMP"' EXIT
 
 sha() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
 
+# Shows how each of NGINX_FILES differs on the server; the names go to CHANGED.
+CHANGED=()
+diff_nginx() {
+  local pair src dst
+  mkdir -p "$TMP/server"
+  for pair in "${NGINX_FILES[@]}"; do
+    src="${pair%%=*}"; dst="${pair#*=}"
+    ssh -n "$HOST" "if [ -e '/etc/nginx/$dst' ]; then cat '/etc/nginx/$dst'; fi" > "$TMP/server/${dst//\//_}"
+    if diff -u --label "server: $dst" --label "checkout: $src" "$TMP/server/${dst//\//_}" "deploy/host/nginx/$src"; then
+      echo "  $dst: identical"
+    else CHANGED+=("$pair"); fi
+  done
+}
+
 # remote <args>: runs the script on stdin on the server.
 remote() { ssh "$HOST" bash -s -- "$@"; }
 
@@ -63,34 +83,40 @@ echo "== nginx config test"; nginx -t 2>&1 | sed 's/^/  /'
 echo "== Web releases ($web)"
 if [ -d "$web/releases" ]; then ls -1 "$web/releases" | sed 's/^/  /'; echo "  current -> $(readlink "$web/current" 2>/dev/null || echo none)"; else echo "  none"; fi
 REMOTE
-  echo "== $SNIPPET: server (-) against this checkout (+)"
-  ssh -n "$HOST" cat /etc/nginx/snippets/site-zanjir.conf > "$TMP/server.conf"
-  diff -u "$TMP/server.conf" "$SNIPPET" && echo "  identical"
+  echo "== nginx files: server (-) against this checkout (+)"
+  diff_nginx
   exit 0
 fi
 
 # ------------------------------------------------------------ --setup-nginx
 if [[ $MODE == setup ]]; then
-  ssh -n "$HOST" cat /etc/nginx/snippets/site-zanjir.conf > "$TMP/server.conf"
-  if cmp -s "$TMP/server.conf" "$SNIPPET"; then echo "Already set up: nothing to change."; exit 0; fi
+  diff_nginx
+  https_ready=false
+  if ssh -n "$HOST" test -e /etc/nginx/sites-enabled/zanjirgame-https; then https_ready=true; fi
+  if ((${#CHANGED[@]} == 0)) && $https_ready; then echo "Already set up: nothing to change."; exit 0; fi
 
-  # Replacing the file is safe only if the server runs a version git knows.
-  known=false
-  for c in $(git log --format=%H -- "$SNIPPET"); do
-    git show "$c:$SNIPPET" > "$TMP/old.conf" 2>/dev/null || continue
-    if cmp -s "$TMP/server.conf" "$TMP/old.conf"; then known=true; break; fi
+  # Replacing a file is safe only if the server runs a version git knows.
+  for pair in ${CHANGED[@]+"${CHANGED[@]}"}; do
+    src="deploy/host/nginx/${pair%%=*}"; dst="${pair#*=}"; have="$TMP/server/${dst//\//_}"
+    [[ -s "$have" ]] || continue   # not on the server yet
+    known=false
+    for c in $(git log --format=%H -- "$src"); do
+      git show "$c:$src" > "$TMP/old.conf" 2>/dev/null || continue
+      if cmp -s "$have" "$TMP/old.conf"; then known=true; break; fi
+    done
+    $known || die "$dst was edited on the server (it matches no commit). Bring those lines into $src first; nothing was changed."
   done
-  diff -u "$TMP/server.conf" "$SNIPPET" || true
-  $known || die "site-zanjir.conf was edited on the server (it matches no commit). Bring those lines into $SNIPPET first; nothing was changed."
 
+  $https_ready || echo "A Let's Encrypt certificate for $DOMAIN will be issued too."
   read -r -p "Apply this to nginx on $HOST? [y/N] " answer || true
   [[ "$answer" == y || "$answer" == Y ]] || { echo "Nothing was changed."; exit 1; }
 
-  scp -q "$SNIPPET" "$HOST:/etc/nginx/snippets/site-zanjir.conf.new"
-  remote <<'REMOTE'
+  STAGE="$(ssh -n "$HOST" mktemp -d /root/nginx-new.XXXXXX)"
+  scp -qr deploy/host/nginx/snippets deploy/host/nginx/sites "$HOST:$STAGE/"
+  remote "$STAGE" ${CHANGED[@]+"${CHANGED[@]}"} <<'REMOTE'
 set -eu
-f=/etc/nginx/snippets/site-zanjir.conf
-trap 'rm -f "$f.new"' EXIT
+stage="$1"; shift
+trap 'rm -rf "$stage"' EXIT
 # One "domain status" line for every site on this host.
 probe() {
   sed -n 's/^ *server_name *\(.*\);/\1/p' /etc/nginx/sites-enabled/* | tr ' ' '\n' | grep '\.' | sort -u |
@@ -101,26 +127,47 @@ probe() {
 }
 nginx -t -q || { echo "nginx's config is already broken; nothing was changed." >&2; exit 1; }
 before="$(probe)"
-backup="/root/nginx-backup/site-zanjir.conf.$(date -u +%Y%m%d-%H%M%S)"
-install -d -m 700 /root/nginx-backup
-cp -p "$f" "$backup"
-restore() { cp -p "$backup" "$f"; echo "$1 The previous file is back." >&2; }
-install -m 644 "$f.new" "$f"
-if ! nginx -t -q; then restore "nginx rejected the new file; it was never loaded."; exit 1; fi
+backup="/root/nginx-backup/$(date -u +%Y%m%d-%H%M%S)"
+install -d -m 700 /root/nginx-backup "$backup"
+for pair in "$@"; do
+  dst="${pair#*=}"
+  if [ -e "/etc/nginx/$dst" ]; then install -D -m 600 "/etc/nginx/$dst" "$backup/$dst"; fi
+done
+restore() {
+  for pair in "$@"; do
+    dst="${pair#*=}"
+    if [ -e "$backup/$dst" ]; then install -m 644 "$backup/$dst" "/etc/nginx/$dst"
+    else
+      rm -f "/etc/nginx/$dst"
+      case "$dst" in sites-available/*) rm -f "/etc/nginx/sites-enabled/${dst##*/}" ;; esac
+    fi
+  done
+}
+for pair in "$@"; do
+  dst="${pair#*=}"
+  install -m 644 "$stage/${pair%%=*}" "/etc/nginx/$dst"
+  case "$dst" in sites-available/*) ln -sfn "/etc/nginx/$dst" "/etc/nginx/sites-enabled/${dst##*/}" ;; esac
+done
+if ! nginx -t -q; then restore "$@"; echo "nginx rejected the new files; they were never loaded. The previous ones are back." >&2; exit 1; fi
 systemctl reload nginx
 sleep 2
 after="$(probe)"
-if [ "$before" != "$after" ]; then
-  restore "A site answers differently after the reload."
-  systemctl reload nginx
+# Every line of before must still be there; new sites may add lines.
+lost="$(printf '%s\n' "$before" | grep -vxF -- "$after" || true)"
+if [ -n "$lost" ]; then
+  restore "$@"; systemctl reload nginx
+  echo "A site answers differently after the reload. The previous files are back." >&2
   printf 'before:\n%s\nafter:\n%s\n' "$before" "$after" >&2
   exit 1
 fi
-# The copy install.sh would apply, so a later run keeps /app/.
-if [ -d /opt/infra/nginx/snippets ]; then install -m 600 "$f" /opt/infra/nginx/snippets/site-zanjir.conf; fi
-echo "nginx reloaded. Every site answers as before:"
-echo "$after" | sed 's/^/  /'
-echo "Backup: $backup"
+# The copies install.sh would apply, so a later run keeps them.
+for pair in "$@"; do
+  src="${pair%%=*}"
+  if [ -d "/opt/infra/nginx/${src%/*}" ]; then install -m 600 "$stage/$src" "/opt/infra/nginx/$src"; fi
+done
+echo "nginx reloaded. The other sites answer as before. Backup: $backup"
+if [ ! -e /etc/nginx/sites-enabled/zanjirgame-https ]; then site-https zanjirgame; sleep 2; fi
+probe | sed 's/^/  /'
 REMOTE
   exit 0
 fi
@@ -142,6 +189,9 @@ if [ "$tag" = previous ]; then
   [ -n "$tag" ] || { echo "No release older than $old." >&2; exit 1; }
 fi
 [ -f "$tag/app/index.html" ] || { echo "No such release: $tag. There are:" >&2; ls -1 >&2; exit 1; }
+# Releases from before 2026-12-30 call the API on the old domain: cross-origin, so refused.
+grep -qF "https://$domain" "$tag/app/main.dart.js" ||
+  { echo "Release $tag was not built for https://$domain; nothing was changed." >&2; exit 1; }
 user="$(sed -n 's/^user *\([^ ;]*\).*/\1/p' /etc/nginx/nginx.conf)"
 runuser -u "${user:-www-data}" -- test -r "$web/releases/$tag/app/index.html" ||
   { echo "nginx (user ${user:-www-data}) cannot read $web. Check the directory permissions (docs/web-deploy.md)." >&2; exit 1; }
@@ -162,21 +212,27 @@ done
 REMOTE
 }
 
-# From outside, through the CDN.
+# From outside.
 verify_public() {
-  local base="https://$DOMAIN/app" bad=0 want got
+  local site="https://$DOMAIN" base="https://$DOMAIN/app" bad=0 want got
   code() { curl -s -m 30 -o /dev/null -w '%{http_code} %{content_type}' "$@"; }
+  redirect() { curl -s -m 30 -o /dev/null -w '%{http_code} %{redirect_url}' "$1"; }
   expect() { if [[ "$2" == $3 ]]; then echo "  ok    $1"; else echo "  WRONG $1: $2" >&2; bad=1; fi; }
   expect "page"              "$(code "$base/")" "200 text/html*"
-  expect "/app -> /app/"     "$(curl -s -m 30 -o /dev/null -w '%{http_code} %{redirect_url}' "https://$DOMAIN/app")" "301 $base/"
+  expect "/app -> /app/"     "$(redirect "$base")" "301 $base/"
   expect "wasm type"         "$(code "$base/sqlite3.wasm")" "200 application/wasm*"
   expect "sound, Range"      "$(code -r 0-99 "$base/assets/assets/audio/sfx/$1")" "206 audio/*"
-  expect "backend"           "$(code "https://$DOMAIN/health")" "200 *"
-  expect "admin panel"       "$(code "https://$DOMAIN/admin/")" "200 *"
+  expect "backend"           "$(code "$site/health")" "200 *"
+  expect "API"               "$(code "$site/api/v1/perks/catalog")" "200 application/json*"
+  expect "privacy page"      "$(code "$site/privacy")" "200 text/html*"
+  expect "www"               "$(redirect "https://www.$DOMAIN/app/")" "301 $base/"
+  expect "old address"       "$(redirect "https://$MAIN_DOMAIN/app/")" "302 $base/"
+  expect "backend, $MAIN_DOMAIN" "$(code "https://$MAIN_DOMAIN/health")" "200 *"
+  expect "admin panel, $MAIN_DOMAIN" "$(code "https://$MAIN_DOMAIN/admin/")" "200 *"
   if [[ -n "${2:-}" ]]; then
     want="$2"; got="$(curl -s -m 120 --compressed "$base/main.dart.js" | sha)"
-    if [[ "$want" == "$got" ]]; then echo "  ok    the CDN serves this release"
-    else echo "  WRONG the CDN still serves an older main.dart.js: purge /app/ in the ArvanCloud panel" >&2; bad=1; fi
+    if [[ "$want" == "$got" ]]; then echo "  ok    visitors get this release"
+    else echo "  WRONG visitors get another main.dart.js (a CDN in front of $DOMAIN? purge /app/ there)" >&2; bad=1; fi
   fi
   return $bad
 }
@@ -193,8 +249,8 @@ fi
 # ------------------------------------------------------------------- deploy
 command -v "$FLUTTER" >/dev/null || die "flutter not found; set FLUTTER=/path/to/flutter"
 if [[ $MODE == deploy ]]; then
-  ssh -n "$HOST" "grep -q 'location ^~ /app/' /etc/nginx/snippets/site-zanjir.conf" ||
-    die "nginx on $HOST has no /app/ location yet (or ssh failed). Run once: bash scripts/deploy_web.sh --setup-nginx"
+  ssh -n "$HOST" test -e /etc/nginx/sites-enabled/zanjirgame-https ||
+    die "nginx on $HOST does not serve $DOMAIN yet (or ssh failed). Run once: bash scripts/deploy_web.sh --setup-nginx"
 fi
 
 DIRTY=""; [[ -z "$(git status --porcelain -- client)" ]] || DIRTY="-dirty"
@@ -205,7 +261,9 @@ echo "==> Building $TAG"
   cd client
   "$FLUTTER" pub get
   "$FLUTTER" pub run build_runner build --delete-conflicting-outputs
-  "$FLUTTER" build web --release --no-web-resources-cdn --base-href /app/
+  # The API must be on the page's own origin (docs/web.md).
+  "$FLUTTER" build web --release --no-web-resources-cdn --base-href /app/ \
+    --dart-define=API_BASE_URL="https://$DOMAIN"
 )
 
 echo "==> Preparing files"
@@ -215,6 +273,7 @@ rm -f "$OUT/.last_build_id"
 find "$OUT" -name '*.symbols' -exec rm -f {} +
 grep -q '<base href="/app/">' "$OUT/index.html" || die "index.html was not built for /app/"
 grep -qF "https://$DOMAIN" "$OUT/main.dart.js" || die "the build does not talk to https://$DOMAIN"
+if grep -qF "https://$MAIN_DOMAIN" "$OUT/main.dart.js"; then die "the build still talks to https://$MAIN_DOMAIN"; fi
 # A new Flutter version may ask for other font files: then web/fonts is stale.
 while IFS= read -r f; do
   grep -qF "$f" "$OUT/main.dart.js" || die "web/fonts/$f is not a font this Flutter asks for (docs/web.md, Fonts)"

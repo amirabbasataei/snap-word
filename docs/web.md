@@ -6,14 +6,15 @@ The same Flutter client built for the browser, meant mainly for iPhone players (
 
 ```bash
 cd client
-flutter build web --release --no-web-resources-cdn --base-href /app/
+flutter build web --release --no-web-resources-cdn --base-href /app/ \
+  --dart-define=API_BASE_URL=https://zanjirgame.ir
 ```
 
 - `--no-web-resources-cdn` keeps CanvasKit in the build instead of fetching it from Google.
 - `--base-href` is the path the site is served from (with both slashes).
-- Hosting and releasing: `scripts/deploy_web.sh`, [`web-deploy.md`](web-deploy.md). Live since 2026-12-29.
+- Hosting and releasing: `scripts/deploy_web.sh`, [`web-deploy.md`](web-deploy.md). Live since 2026-12-29, on `zanjirgame.ir` since 2026-12-30.
 - `enable-web: true` in `pubspec.yaml` turns the platform on whatever the machine's `flutter config` says.
-- The API must be **same-origin** (`https://amirabbasataei.ir/app/`): the Go server sends no CORS headers and answers a preflight with 404. For a local try the page loads, but every request to the real server is refused.
+- The API must be **same-origin** (page and API both on `https://zanjirgame.ir`, hence the `API_BASE_URL`; without it the build calls `amirabbasataei.ir`, the phone app's default): the Go server sends no CORS headers and answers a preflight with 404. For a local try the page loads, but every request to the real server is refused.
 - The host must answer `Range` requests for the audio files (nginx does); without them the browser refuses to load the sounds.
 
 ## Database files
