@@ -4,9 +4,9 @@ The web build of the game opened inside the Eitaa messenger. Work happens on the
 
 | Stage | State |
 |---|---|
-| 1. Sign-in on the server | Built 2027-01-01, Go tests pass incl. real Postgres. Not deployed, never tried with a real Eitaa token |
+| 1. Sign-in on the server | Built 2027-01-01, Go tests pass incl. real Postgres. On prod since 2027-01-01 with the app's token; no real player has signed in yet |
 | 2. Client build for Eitaa | Built 2027-01-01. Flutter tests pass; the build was run in desktop Chrome inside a fake Eitaa page, with Eitaa's real SDK and a local server. Never opened in Eitaa itself |
-| 3. Welcome message, hosting at `zanjirgame.ir/eitaa/`, privacy text | Built 2027-01-01, Go tests pass, nginx rules tried in a local container. **Nothing is on the server yet**; no real message was ever sent |
+| 3. Welcome message, hosting at `zanjirgame.ir/eitaa/`, privacy text | Built 2027-01-01, Go tests pass, nginx rules tried in a local container. **Live since 2027-01-01**, opened in Chrome as a guest, directly and inside an https page; no real message was sent yet |
 | 4. Tests in Eitaa on Android, desktop and web | Not started |
 
 ## The app token
@@ -47,7 +47,7 @@ What differs from the web build:
 | Terms and privacy | Opened with the SDK's `openLink` |
 | Tournament | Can be watched only: entering needs a verified phone number. New accounts do not get the tournament message |
 
-To look at it without Eitaa: put the build behind a local HTTPS server as `zanjirgame.ir/eitaa/`, open it in an iframe with `#tgWebAppData=<signed data>&tgWebAppVersion=1.6&tgWebAppPlatform=web`, and sign the data with the sample token from `service/eitaa_test.go`, which the local server then gets as `EITAA_APP_TOKEN`. Use a real server, not request interception in the browser: the local database's worker is not intercepted and the profile then fails to load.
+To look at it without Eitaa: put the build behind a local HTTPS server as `zanjirgame.ir/eitaa/`, open it in an iframe with `#tgWebAppData=<signed data>&tgWebAppVersion=1.6&tgWebAppPlatform=web`, and sign the data with the sample token from `service/eitaa_test.go`, which the local server then gets as `EITAA_APP_TOKEN`. Use a real server, not request interception in the browser: the local database's worker is not intercepted and the profile then fails to load. The page around the frame must be https too, or the game stays blank.
 
 ## The welcome message
 
@@ -59,7 +59,7 @@ Eitaa lists a mini app in the player's own mini-apps tab only after a message fr
 
 ## Putting it online
 
-In this order, from the repo root, on the branch `eitaa`. Read «Before the first deploy» first.
+Done on 2027-01-01. A new version of the page needs step 4 only, a server change step 2. From the repo root, on the branch `eitaa` until it is merged:
 
 1. The token into `/opt/wordchain/.env` (above).
 2. `bash scripts/deploy_backend.sh`: sign-in, welcome message, privacy page.
@@ -69,10 +69,9 @@ In this order, from the repo root, on the branch `eitaa`. Read «Before the firs
 
 `/eitaa/` and `/app/` are separate releases: deploying or rolling back one leaves the other alone. nginx sends no `X-Frame-Options` for `/eitaa/` only.
 
-## Before the first deploy
+## What the first deploy changed
 
-- **Migration 033 binds production to this branch.** `golang-migrate` refuses to start on a database that is ahead of its files, so after the first deploy a server built from `dev` does not start until `eitaa` is merged there.
-- The deploy also brings whatever else on `dev` is not live yet (group-room bots with migration 032, the midday push, …).
+- **Migration 033 binds production to this branch.** `golang-migrate` refuses to start on a database that is ahead of its files, so a server built from `dev` does not start until `eitaa` is merged there. For the same reason an older image starts only after 033 is undone by hand (its `.down.sql`, and `schema_migrations` back to 32), which loses the players' Eitaa ids.
 - The privacy page and the terms (v1.11) say what is stored about an Eitaa player: the numeric Eitaa id only. Keep that true.
 
 ## Eitaa's publishing rules that bind us
