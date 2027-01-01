@@ -2,6 +2,7 @@ import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wordchain/core/database/app_database.dart';
 import 'package:wordchain/core/network/dio_client.dart';
+import 'package:wordchain/core/services/eitaa/eitaa_web_app.dart';
 import 'package:wordchain/core/services/analytics_service.dart';
 import 'package:wordchain/core/services/audio_service.dart';
 import 'package:wordchain/core/services/dictionary_delta_service.dart';
@@ -90,15 +91,34 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
   getIt.registerLazySingleton<NotificationService>(
     () => NotificationService(getIt<DioClient>().dio),
   );
+  // Made at once: the SDK must be asked before the router touches the URL.
+  if (PlatformFeatures.eitaa) {
+    getIt.registerSingleton<EitaaWebApp>(EitaaWebApp());
+  }
   getIt.registerLazySingleton<ShareService>(
     () => ShareService(
       inviteCode: () async {
         final auth = getIt<AuthCubit>();
         return auth.isGuest ? null : await auth.fetchMyReferralCode();
       },
+      sendText:
+          PlatformFeatures.shareSheet
+              ? null
+              : (text, {link}) async =>
+                  getIt<EitaaWebApp>().share(text, link: link),
     ),
   );
-  getIt.registerLazySingleton<LegalLinks>(() => LegalLinks());
+  getIt.registerLazySingleton<LegalLinks>(
+    () => LegalLinks(
+      opener:
+          PlatformFeatures.eitaa
+              ? (url) async {
+                getIt<EitaaWebApp>().openLink(url);
+                return true;
+              }
+              : null,
+    ),
+  );
   getIt.registerLazySingleton<AdService>(() => AdService());
   getIt.registerLazySingleton<MonetizationService>(
     () => MockMonetizationService(initialCoins: 100),
@@ -174,6 +194,7 @@ Future<void> configureDependencies(DictionaryService dictionaryService) async {
       authRepository: getIt<AuthRepository>(),
       syncService: getIt<SyncService>(),
       notificationService: getIt<NotificationService>(),
+      eitaa: PlatformFeatures.eitaa ? getIt<EitaaWebApp>() : null,
     ),
   );
 

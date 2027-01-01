@@ -12,6 +12,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/chunky_pressable.dart';
 import 'package:wordchain/core/widgets/z_dialog.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_bubbles.dart';
@@ -60,12 +61,14 @@ class ZChatButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ZTauntButton(onTap: onTaunt),
-        const SizedBox(width: 8),
-        ZMessageButton(
-          premium: premium,
-          active: messageMode,
-          onTap: onMessage,
-        ),
+        if (PlatformFeatures.typedMessages) ...[
+          const SizedBox(width: 8),
+          ZMessageButton(
+            premium: premium,
+            active: messageMode,
+            onTap: onMessage,
+          ),
+        ],
       ],
     );
   }

@@ -3,6 +3,7 @@ import 'package:wordchain/core/theme/app_scene_tokens.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/features/tournament/data/tournament_models.dart';
 import 'package:wordchain/features/tournament/view/widgets/tournament_copy.dart';
 import 'package:wordchain/features/tournament/view/widgets/tournament_icons.dart';
@@ -666,6 +667,17 @@ class TournamentRegistrationBar extends StatelessWidget {
       TournamentRegistrationStatus.finished => [
         _bracketButton(context, 'دیدن جدول نهایی'),
       ],
+      // Prizes go to the verified phone number, and Eitaa lets no mini app ask
+      // for one: there the tournament can only be watched.
+      TournamentRegistrationStatus.needsVerification
+          when !PlatformFeatures.ownSignIn =>
+        [
+          note(
+            icon: TournamentIcons.phone(z.ink60),
+            text:
+                'ثبت‌نام تورنمنت شمارهٔ تأییدشده می‌خواد و فعلاً از اینجا نمی‌شه',
+          ),
+        ],
       TournamentRegistrationStatus.needsVerification => [
         note(
           icon: TournamentIcons.phone(z.ink60),

@@ -45,6 +45,7 @@ import 'package:wordchain/features/tournament/data/tournament_models.dart';
 
 import '../../helpers/contrast.dart';
 import '../../helpers/z_test_app.dart';
+import '../../helpers/eitaa_build.dart';
 
 final _lri = String.fromCharCode(0x2066);
 final _pdi = String.fromCharCode(0x2069);
@@ -759,6 +760,33 @@ void main() {
       expect(h.money.bought, ['premium_monthly']);
       expect(find.text('خرید با موفقیت انجام شد!'), findsOneWidget);
       await _waitForToastToGo(tester);
+    });
+  });
+
+  group('Eitaa build', () {
+    setUp(asEitaaBuild);
+
+    testWidgets('no phone number to add and no logout', (tester) async {
+      await open(
+        tester,
+        auth: const AuthAuthenticated(
+          userId: 'me-1',
+          username: 'آرش',
+          coins: 50,
+          hasPhone: false,
+        ),
+      );
+      await scrollTo(tester, find.text('حریم خصوصی'));
+      expect(find.text('ثبت شماره و گرفتن هدیه'), findsNothing);
+      expect(find.text('خروج از حساب'), findsNothing);
+    });
+
+    testWidgets('a guest is offered the sign-in, not a username', (
+      tester,
+    ) async {
+      await open(tester, auth: const AuthGuest());
+      expect(find.text('ورود'), findsOneWidget);
+      expect(find.textContaining('نام کاربری'), findsNothing);
     });
   });
 

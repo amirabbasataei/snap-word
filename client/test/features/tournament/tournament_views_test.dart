@@ -12,6 +12,7 @@ import 'package:wordchain/features/tournament/view/widgets/tournament_registrati
 
 import '../../helpers/z_test_app.dart';
 import 'tournament_test_support.dart';
+import '../../helpers/eitaa_build.dart';
 
 Future<void> _pump(WidgetTester tester, Widget view) async {
   tester.view.devicePixelRatio = 1;
@@ -197,6 +198,19 @@ void main() {
       );
       await t.tap(find.text('تأیید شماره‌ی موبایل'));
       expect(taps.log, ['verify']);
+    });
+
+    testWidgets('Eitaa build: a tournament can only be watched', (t) async {
+      asEitaaBuild();
+      await _pump(
+        t,
+        _reg(
+          await loaded(TournamentRegistrationStatus.needsVerification),
+          _Taps(),
+        ),
+      );
+      expect(find.text('تأیید شماره‌ی موبایل'), findsNothing);
+      expect(find.textContaining('فعلاً از اینجا نمی‌شه'), findsOneWidget);
     });
 
     testWidgets('the reminder switch reports the new value', (t) async {

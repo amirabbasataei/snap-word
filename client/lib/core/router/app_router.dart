@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/services/audio_service.dart';
 import 'package:wordchain/core/theme/app_tokens.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/utils/tab_refresh.dart';
 import 'package:wordchain/core/widgets/z_bottom_nav.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
@@ -101,6 +102,11 @@ String? authRedirect({
     return _afterLogin(uri, extra);
   }
 
+  // Eitaa signs the player in; its build has no login page to show.
+  if (onAuthScreen && !PlatformFeatures.ownSignIn) {
+    return _afterLogin(uri, extra);
+  }
+
   // The OTP page cannot be rebuilt without its args (e.g. a restored route).
   if (uri.path == '/login/otp' && extra is! OtpVerifyArgs) return '/login';
 
@@ -128,9 +134,13 @@ String? authRedirect({
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 /// Called from main() after DI + AuthCubit.init() are complete.
-GoRouter buildAppRouter({String initialLocation = '/splash'}) {
+GoRouter buildAppRouter({
+  String initialLocation = '/splash',
+  List<NavigatorObserver>? observers,
+}) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
+    observers: observers,
     initialLocation: initialLocation,
     refreshListenable: _AuthStateNotifier(getIt<AuthCubit>()),
     redirect:

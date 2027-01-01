@@ -8,11 +8,37 @@ abstract final class PlatformFeatures {
   @visibleForTesting
   static bool? debugIsWeb;
 
+  /// Tests set this (with [debugIsWeb]) to draw a screen as the Eitaa build does.
+  @visibleForTesting
+  static bool? debugEitaa;
+
   static bool get _isWeb => debugIsWeb ?? kIsWeb;
+
+  /// The web build that runs inside the Eitaa messenger as a mini app
+  /// (`scripts/build_eitaa.sh`). Eitaa's publishing rules, docs/eitaa.md, are the
+  /// reason for the four differences below it.
+  static bool get eitaa =>
+      debugEitaa ?? const bool.fromEnvironment('EITAA_MINI_APP');
+
+  /// The player signs in and out by themselves: a username, a phone number. In
+  /// Eitaa they always are who Eitaa says they are.
+  static bool get ownSignIn => !eitaa;
+
+  /// Players can write messages to each other (preset taunts are not messages).
+  static bool get typedMessages => !eitaa;
+
+  /// The system's share sheet, which takes an image. Eitaa has its own, for text.
+  static bool get shareSheet => !eitaa;
+
+  /// The game may send players to an app store.
+  static bool get storeLinks => !eitaa;
 
   /// Coins and the subscription can be bought. Only Cafe Bazaar sells them so
   /// far, and it has no web payment.
   static bool get storePurchases => !_isWeb;
+
+  /// Rewarded videos. The ad network has no web version.
+  static bool get rewardedAds => !_isWeb;
 
   /// Push notifications. Firebase is not configured for the web, and the server
   /// takes only `android` / `ios` tokens.

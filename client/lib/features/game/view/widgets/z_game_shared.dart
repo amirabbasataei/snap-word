@@ -18,6 +18,7 @@ import 'package:wordchain/core/utils/persian_digits.dart';
 import 'package:wordchain/core/widgets/dashed_tile.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/services/ad_service.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
 import 'package:wordchain/features/game/data/game_repository.dart';
@@ -431,8 +432,8 @@ class _NeedCoinsSheetState extends State<_NeedCoinsSheet> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${toPersianDigits(widget.missing)} سکهٔ دیگه لازم داری. '
-            'با دیدن یه تبلیغ ${toPersianDigits(GameConstants.rewardedAdCoins)} سکه هدیه بگیر.',
+            '${toPersianDigits(widget.missing)} سکهٔ دیگه لازم داری.'
+            '${PlatformFeatures.rewardedAds ? ' با دیدن یه تبلیغ ${toPersianDigits(GameConstants.rewardedAdCoins)} سکه هدیه بگیر.' : ''}',
             textAlign: TextAlign.center,
             style: ZTypography.body.copyWith(
               fontSize: 14,
@@ -450,14 +451,16 @@ class _NeedCoinsSheetState extends State<_NeedCoinsSheet> {
             ),
           ],
           const SizedBox(height: 18),
-          ZDialogButton.primary(
-            label:
-                _busy
-                    ? '…'
-                    : 'تماشای تبلیغ (+${toPersianDigits(GameConstants.rewardedAdCoins)} سکه)',
-            onTap: _busy ? null : _watchAd,
-          ),
-          const SizedBox(height: 7),
+          if (PlatformFeatures.rewardedAds) ...[
+            ZDialogButton.primary(
+              label:
+                  _busy
+                      ? '…'
+                      : 'تماشای تبلیغ (+${toPersianDigits(GameConstants.rewardedAdCoins)} سکه)',
+              onTap: _busy ? null : _watchAd,
+            ),
+            const SizedBox(height: 7),
+          ],
           ZDialogButton.secondary(
             label: 'بستن',
             onTap: () => Navigator.pop(context),

@@ -26,6 +26,9 @@ class DailyChallengeResult {
   });
 }
 
+/// Sends [text], with [link] under it when there is one.
+typedef ShareText = Future<void> Function(String text, {Uri? link});
+
 typedef ShareFiles = Future<void> Function(XFile image, String text);
 
 class ShareService {
@@ -35,14 +38,25 @@ class ShareService {
   final Future<String?> Function() _inviteCode;
   final ShareImageRenderer _renderer;
   final ShareFiles _shareFile;
+  final ShareText _sendText;
+
+  /// Our page in the messenger (`eitaa.com/<app>/<mini app>`), for the invite
+  /// text of the Eitaa build. Empty until the mini app is registered.
+  static const _eitaaAppUrl = String.fromEnvironment('EITAA_APP_URL');
 
   ShareService({
     Future<String?> Function()? inviteCode,
     ShareImageRenderer renderer = const ShareImageRenderer(),
     ShareFiles? shareFile,
+    ShareText? sendText,
   }) : _inviteCode = inviteCode ?? (() async => null),
        _renderer = renderer,
-       _shareFile = shareFile ?? _systemShareFile;
+       _shareFile = shareFile ?? _systemShareFile,
+       _sendText = sendText ?? _systemShareText;
+
+  static Future<void> _systemShareText(String text, {Uri? link}) async {
+    await Share.share(link == null ? text : '$text\n$link');
+  }
 
   static Future<void> _systemShareFile(XFile image, String text) async {
     await Share.shareXFiles([image], text: text);
@@ -133,6 +147,10 @@ class ShareService {
     required ShareStoryCard card,
     required String caption,
   }) async {
+    if (!PlatformFeatures.shareSheet) {
+      await _sendText(caption);
+      return true;
+    }
     try {
       final image = await _renderer.renderToFile(
         context,
@@ -185,16 +203,24 @@ class ShareService {
   /// The join code of a private group room.
   Future<void> shareRoomCode(String code) async {
     trackEvent(AnalyticsEvent.share, {'kind': 'room'});
-    await Share.share(PartyCopy.shareRoom(code));
+    await _sendText(PartyCopy.shareRoom(code));
   }
 
   /// Invite text for social apps and SMS. The code is what the friend enters
   /// at signup (100 coins) or in Profile → Settings (50 coins).
   Future<void> shareInvite({required String code}) async {
-    final text = '''بیا با هم زنجیر کلمه بازی کنیم! 🔗
-موقع ثبت‌نام این کد دعوت رو وارد کن و سکهٔ هدیه بگیر: $code
-دانلود و بازی: https://cafebazaar.ir/app/com.ataei.zanjir''';
     trackEvent(AnalyticsEvent.share, {'kind': 'invite'});
-    await Share.share(text);
+    if (!PlatformFeatures.storeLinks) {
+      // No signup there to enter the code at, and no links to app stores.
+      await _sendText(
+        'بیا با هم زنجیر کلمه بازی کنیم! 🔗\n'
+        'توی بازی برو به «من»، «کد دعوت داری؟» رو بزن و با این کد سکهٔ هدیه بگیر: $code',
+        link: _eitaaAppUrl.isEmpty ? null : Uri.parse(_eitaaAppUrl),
+      );
+      return;
+    }
+    await _sendText('''بیا با هم زنجیر کلمه بازی کنیم! 🔗
+موقع ثبت‌نام این کد دعوت رو وارد کن و سکهٔ هدیه بگیر: $code
+دانلود و بازی: https://cafebazaar.ir/app/com.ataei.zanjir''');
   }
 }

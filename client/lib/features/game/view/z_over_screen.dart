@@ -17,6 +17,7 @@ import 'package:wordchain/core/widgets/z_hud_coin_pill.dart';
 import 'package:wordchain/core/widgets/z_load_state.dart';
 import 'package:wordchain/core/widgets/z_state_card.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
 import 'package:wordchain/features/game/bloc/game_bloc.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
@@ -212,7 +213,10 @@ class _ZOverScreenState extends State<ZOverScreen> {
                   ? ZOverContinueActions(
                     coinCost: GameConstants.continueCostCoins,
                     secondsLeft: state.continueTimeRemaining,
-                    onVideo: () => _handleContinue(context, 'ad'),
+                    onVideo:
+                        PlatformFeatures.rewardedAds
+                            ? () => _handleContinue(context, 'ad')
+                            : null,
                     onCoins: () => _handleContinue(context, 'coins'),
                     onShare: () => _share(context, state),
                     onDecline:

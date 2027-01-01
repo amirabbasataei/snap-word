@@ -74,6 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
+    // Before the local database, whose first opening is slow in a browser.
+    _updateCoinsFromAuth();
     // The Tournament tab's dot, and whether «بازی» offers a group room.
     getIt<TournamentsCubit>().load();
     unawaited(_fetchRoomsConfig());
@@ -88,14 +90,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (_isAuthenticated) {
-      _updateCoinsFromAuth();
       getIt<RewardsCubit>().refresh();
       getIt<MessagesCubit>().refresh();
       _fetchDailyChallenge();
       _fetchLevel();
     } else if (mounted) {
       setState(() {
-        _coins = 0;
         _daily = null;
         // Guests have no server-side XP: show the level-1 default.
         _level = 1;

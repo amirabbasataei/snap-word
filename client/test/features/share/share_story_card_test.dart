@@ -11,6 +11,7 @@ import 'package:wordchain/core/widgets/z_mascot.dart';
 import 'package:wordchain/features/share/view/share_story_card.dart';
 
 import '../../helpers/z_test_app.dart';
+import '../../helpers/eitaa_build.dart';
 
 const _words = ['سنگ', 'گلاب', 'بهار', 'رودخانه', 'هنرمند', 'دریا'];
 
@@ -145,6 +146,42 @@ void main() {
       );
       await service.shareMatch(ctx, score: 1, chainLength: 1);
       expect(sent, hasLength(1));
+    });
+
+    group('Eitaa build', () {
+      setUp(asEitaaBuild);
+
+      late List<(String, Uri?)> sent;
+      ShareService service({String? code}) {
+        sent = [];
+        return ShareService(
+          inviteCode: () async => code,
+          renderer: _OkRenderer(),
+          shareFile: (_, _) async => fail('no image there'),
+          sendText: (text, {link}) async => sent.add((text, link)),
+        );
+      }
+
+      testWidgets('a result goes as text', (tester) async {
+        final ctx = await _pump(tester);
+        await service(
+          code: 'K7M2QX',
+        ).shareMatch(ctx, score: 100, chainLength: 3, words: _words);
+        expect(sent.single.$1, contains('K7M2QX'));
+        expect(find.byType(Dialog), findsNothing);
+      });
+
+      test('nothing that is shared links to an app store', () async {
+        final s = service();
+        await s.shareInvite(code: 'K7M2QX');
+        await s.shareRoomCode('ABCD');
+        expect(sent.first.$1, contains('K7M2QX'));
+        expect(sent.last.$1, contains('ABCD'));
+        for (final (text, _) in sent) {
+          expect(text, isNot(contains('http')));
+          expect(text, isNot(contains('بازار')));
+        }
+      });
     });
 
     group('in a browser', () {

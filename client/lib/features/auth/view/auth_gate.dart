@@ -2,8 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/features/auth/cubit/auth_cubit.dart';
+import 'package:wordchain/features/auth/data/auth_repository.dart';
 import 'package:wordchain/features/auth/view/widgets/username_account_dialog.dart';
 
 /// Online features (the lobby, friends, boards, the Daily) need an account, but
@@ -12,11 +14,15 @@ import 'package:wordchain/features/auth/view/widgets/username_account_dialog.dar
 /// account here — and the caller carries on to its page. A returning player
 /// who picks «وارد شو» is sent to the phone sign-in, which brings them back to
 /// [returnTo]; the answer is then false.
+///
+/// In Eitaa there is nothing to ask: the player was signed in at the start, and
+/// a guest is one whose sign-in failed then, so it is tried again.
 Future<bool> ensureAccount(
   BuildContext context, {
   required String returnTo,
 }) async {
   if (getIt<AuthCubit>().state is AuthAuthenticated) return true;
+  if (!PlatformFeatures.ownSignIn) return _signInWithEitaa(context);
   final result = await showUsernameAccountDialog(context);
   if (result == UsernameAccountResult.signIn && context.mounted) {
     context.push('/login?return=${Uri.encodeComponent(returnTo)}');
@@ -32,6 +38,22 @@ Future<bool> ensureAccount(
     );
   }
   return true;
+}
+
+Future<bool> _signInWithEitaa(BuildContext context) async {
+  String error;
+  try {
+    await getIt<AuthCubit>().signInWithEitaa();
+    return true;
+  } on AuthException catch (e) {
+    error = e.message;
+  } on NetworkException catch (e) {
+    error = e.message;
+  }
+  if (context.mounted) {
+    ZToast.show(context, error, kind: ZToastKind.error);
+  }
+  return false;
 }
 
 /// Buying coins or a subscription is the one thing that needs a phone number:

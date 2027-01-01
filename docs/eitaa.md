@@ -5,7 +5,7 @@ The web build of the game opened inside the Eitaa messenger. Work happens on the
 | Stage | State |
 |---|---|
 | 1. Sign-in on the server | Built 2027-01-01, Go tests pass incl. real Postgres. Not deployed, never tried with a real Eitaa token |
-| 2. Client build for Eitaa | Not started |
+| 2. Client build for Eitaa | Built 2027-01-01. Flutter tests pass; the build was run in desktop Chrome inside a fake Eitaa page, with Eitaa's real SDK and a local server. Never opened in Eitaa itself |
 | 3. Welcome message, hosting at `zanjirgame.ir/eitaa/` | Not started |
 | 4. Tests in Eitaa on Android, desktop and web | Not started |
 
@@ -28,6 +28,27 @@ Without it `POST /auth/eitaa` answers `503 eitaa_unavailable`; everything else w
 - A player who already has an account on the phone app gets a second one. Nothing joins the two yet.
 - Eitaa's optional one-time check (`eitaayar.ir/api/app/verify`) is not used: it is valid for one minute and once only.
 
+## The client build
+
+`bash scripts/build_eitaa.sh` writes `client/build/eitaa` (base path `/eitaa/`) and uploads nothing. `EITAA_APP_URL=https://eitaa.com/<app>/<mini app>` puts the mini app's address in the invite text; until the app is registered the invite has no link. The script puts Eitaa's SDK first in `index.html` and then clears the address's `#` part, which Flutter's router would take for a page.
+
+- **The switch** is the define `EITAA_MINI_APP`, read only by `PlatformFeatures` (`eitaa`, `ownSignIn`, `typedMessages`, `shareSheet`, `storeLinks`). Tests set it with `asEitaaBuild()` (`test/helpers/eitaa_build.dart`).
+- **The SDK** is reached only through `EitaaWebApp` (`core/services/eitaa/`): init data, back button, `openLink`, Eitaa's share page.
+- **Sign-in:** `AuthCubit.init` signs the player in before the first frame (8 s limit). The Eitaa id is kept in the preferences, so a second visit by the same player asks nothing and another player on the same device gets their own account. When it fails the game opens for a guest, and `ensureAccount` tries again at every online door, with a toast and no dialog. `/login*` leads back to Home.
+- **Back button:** `EitaaBackButton` (`core/router/`) shows Eitaa's button everywhere but on Home. It does what the system back does, so a running game still asks first; on another main tab it goes to Home.
+
+What differs from the web build:
+
+| Part | In Eitaa |
+|---|---|
+| Chat, 1v1 and rooms | Preset taunts only: no message button, and a message typed by a phone player is not shown |
+| Profile | No «ثبت شماره», no logout |
+| Sharing | Text through Eitaa's «send to…» page. No story image, no Bazaar link |
+| Terms and privacy | Opened with the SDK's `openLink` |
+| Tournament | Can be watched only: entering needs a verified phone number. New accounts do not get the tournament message |
+
+To look at it without Eitaa: put the build behind a local HTTPS server as `zanjirgame.ir/eitaa/`, open it in an iframe with `#tgWebAppData=<signed data>&tgWebAppVersion=1.6&tgWebAppPlatform=web`, and sign the data with the sample token from `service/eitaa_test.go`, which the local server then gets as `EITAA_APP_TOKEN`. Use a real server, not request interception in the browser: the local database's worker is not intercepted and the profile then fails to load.
+
 ## Before the first deploy
 
 - **Migration 033 binds production to this branch.** `golang-migrate` refuses to start on a database that is ahead of its files, so after the first deploy a server built from `dev` does not start until `eitaa` is merged there.
@@ -39,11 +60,11 @@ Without it `POST /auth/eitaa` answers `503 eitaa_unavailable`; everything else w
 From [the requirements](https://developer.eitaa.com/docs/PublishingRequirements) and [the developer rules](https://eitaa.com/pg/terms/mini-apps), read on 2027-01-01:
 
 - Sign-in only by init data, checked on the server, before the app shows. A phone number only through `requestContact()` and with a good reason.
-- No conversation between players inside the app: typed messages must go in 1v1 and in rooms. Whether preset taunts count is a question for `@AppCenter_admin`.
+- No conversation between players inside the app: typed messages are off in the Eitaa build. Whether preset taunts count is a question for `@AppCenter_admin`.
 - `BackButton` of the SDK on every inner page, hidden on Home.
 - A welcome message at the first visit (`eitaayar.ir/api/app/sendMessage`).
 - Must work in Eitaa on Android, desktop and web. The web version is an iframe: no `X-Frame-Options: SAMEORIGIN` and no `frame-ancestors 'self'`.
-- No links to app stores (the invite text has one), no third-party ads, no APK, Eitaa's name and logo not used.
+- No links to app stores, no third-party ads, no APK, Eitaa's name and logo not used.
 - The SDK is loaded from `https://developer.eitaa.com/eitaa-web-app.js`, first in `<head>`, never copied. Eitaa passes its data in the URL's `#` part, which Flutter's router also reads.
 - The address given in the panel must not redirect (`/eitaa/` with the slash).
 - Sales would need an «اینماد», a payment page opened with `openLink()` and a discount-code field. The web build sells nothing.

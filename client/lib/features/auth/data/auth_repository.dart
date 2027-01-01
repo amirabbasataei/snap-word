@@ -1,6 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wordchain/core/network/api_endpoints.dart';
+import 'package:wordchain/core/services/eitaa/eitaa_web_app.dart';
+import 'package:wordchain/core/services/user_socket_service.dart'
+    show jwtSecondsLeft;
 import 'package:wordchain/core/utils/error_messages.dart';
 
 class AuthException implements Exception {
@@ -81,6 +84,15 @@ class AuthRepository {
   /// accounts has a phone.
   bool get storedHasPhone => _prefs.getBool('has_phone') ?? true;
 
+  /// Whether the stored session belongs to this Eitaa player and will outlive
+  /// today, so the game can open without asking the server.
+  bool hasSessionOfEitaaUser(int eitaaId) {
+    final refresh = _prefs.getString('jwt_refresh_token');
+    return refresh != null &&
+        _prefs.getInt('eitaa_user_id') == eitaaId &&
+        (jwtSecondsLeft(refresh) ?? 0) > const Duration(days: 1).inSeconds;
+  }
+
   Future<SendOtpResult> sendOtp({required String phone}) async {
     try {
       final response = await _dio.post(
@@ -158,6 +170,39 @@ class AuthRepository {
         coins: data['coins'] as int? ?? 0,
         isNewUser: true,
         hasPhone: false,
+      );
+    } on DioException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
+  /// Signs in with the signed data Eitaa opened the mini app with; the server
+  /// makes the account the first time. Throws AuthException
+  /// (`invalid_eitaa_data`, `eitaa_data_expired`, `eitaa_unavailable`,
+  /// `account_banned`) or NetworkException.
+  Future<AuthResult> signInWithEitaa(String initData) async {
+    final eitaaId = eitaaUserId(initData);
+    if (eitaaId == null) {
+      throw AuthException(
+        code: 'invalid_eitaa_data',
+        message: errorMessageFor('invalid_eitaa_data'),
+      );
+    }
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.eitaaSignIn,
+        data: {'init_data': initData},
+      );
+      final data = response.data['data'] as Map<String, dynamic>;
+      await _saveSession(data);
+      await _prefs.setInt('eitaa_user_id', eitaaId);
+      return AuthResult(
+        userId: data['user_id'] as String,
+        username: data['username'] as String,
+        coins: data['coins'] as int? ?? 0,
+        isNewUser: data['is_new_user'] as bool? ?? false,
+        hasPhone: data['has_phone'] as bool? ?? false,
+        giftCoins: data['gift_coins'] as int?,
       );
     } on DioException catch (e) {
       throw _mapError(e);
@@ -247,6 +292,7 @@ class AuthRepository {
       _prefs.remove('username'),
       _prefs.remove('coins'),
       _prefs.remove('has_phone'),
+      _prefs.remove('eitaa_user_id'),
     ]);
   }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logger/logger.dart';
+import 'package:wordchain/core/services/eitaa/eitaa_web_app.dart';
 import 'package:wordchain/core/services/notification_service.dart';
 import 'package:wordchain/core/services/sync_service.dart';
 import 'package:wordchain/features/auth/data/auth_repository.dart';
@@ -14,15 +15,20 @@ class AuthCubit extends Cubit<AuthState> {
   final AuthRepository _repo;
   final SyncService _syncService;
   final NotificationService? _notifications;
+
+  /// Set in the Eitaa build only: who the player is comes from there.
+  final EitaaWebApp? _eitaa;
   final _log = Logger();
 
   AuthCubit({
     required AuthRepository authRepository,
     required SyncService syncService,
     NotificationService? notificationService,
+    EitaaWebApp? eitaa,
   }) : _repo = authRepository,
        _syncService = syncService,
        _notifications = notificationService,
+       _eitaa = eitaa,
        super(const AuthInitial());
 
   bool get isGuest => state is! AuthAuthenticated;
@@ -30,6 +36,7 @@ class AuthCubit extends Cubit<AuthState> {
   /// Called once at startup. Resolves to AuthAuthenticated or AuthGuest.
   Future<void> init() async {
     emit(const AuthLoading());
+    if (await _startWithEitaa()) return;
 
     if (_repo.hasAccessToken) {
       final userId = _repo.storedUserId;
@@ -70,6 +77,46 @@ class AuthCubit extends Cubit<AuthState> {
     }
 
     emit(const AuthGuest());
+  }
+
+  /// The longest the first screen waits for the server's answer to a sign-in.
+  static const _eitaaStartTimeout = Duration(seconds: 8);
+
+  /// Signs in whoever opened the mini app, unless the stored session already is
+  /// theirs. False leaves the decision to the stored session. When the sign-in
+  /// fails the game opens for a guest, and the first online door tries again
+  /// (`ensureAccount`).
+  Future<bool> _startWithEitaa() async {
+    final eitaaId = eitaaUserId(_eitaa?.initData ?? '');
+    if (eitaaId == null || _repo.hasSessionOfEitaaUser(eitaaId)) return false;
+    // Another player's session, or one about to end: never theirs to play on.
+    await _repo.logout();
+    try {
+      await signInWithEitaa().timeout(_eitaaStartTimeout);
+    } catch (e) {
+      _log.w('Eitaa sign-in failed at startup: $e');
+      if (state is! AuthAuthenticated) emit(const AuthGuest());
+    }
+    return true;
+  }
+
+  /// Signs in with the data Eitaa opened the mini app with. Throws
+  /// AuthException / NetworkException.
+  Future<AuthResult> signInWithEitaa() async {
+    final result = await _repo.signInWithEitaa(_eitaa?.initData ?? '');
+    emit(
+      AuthAuthenticated(
+        userId: result.userId,
+        username: result.username,
+        coins: result.coins,
+        hasPhone: result.hasPhone,
+      ),
+    );
+    unawaited(_syncService.sync());
+    trackEvent(result.isNewUser ? AnalyticsEvent.signup : AnalyticsEvent.login);
+    trackEvent(AnalyticsEvent.identify);
+    flushAnalytics();
+    return result;
   }
 
   /// Sends (or resends) a 4-digit OTP to [phone]. Throws AuthException /

@@ -36,7 +36,7 @@ The schema, tables and migrations are the ones of the phone app.
 - `pushNotifications` (false): Firebase is not started, no token is registered, the Friends tab never asks for permission and Profile has no «اعلان‌ها» switch.
 - `storeUpdates` (false): see App updates below.
 - `tempFiles` (false): see Sharing below.
-- Rewarded ads were already Android-only (`AdService`).
+- Rewarded ads were already Android-only (`AdService`); since 2027-01-01 (`rewardedAds`, branch `eitaa`, not on the live site) the web also hides what offers them: «ادامه با ویدیو» after a loss and the ad button of the mid-game coin sheet.
 
 ## App updates
 
@@ -56,7 +56,7 @@ The file paths are fixed in the engine and change with Flutter. `deploy_web.sh` 
 
 - A try on a real iPhone.
 - Analytics reports the platform as `other`; the server already accepts `web`.
-- «ادامه با ویدیو» is still offered after a loss, though the web has no ads; it answers «الان تبلیغی نیست».
+- On the live site «ادامه با ویدیو» is still offered after a loss and answers «الان تبلیغی نیست»; hidden on the branch `eitaa` (see `rewardedAds` above), so it goes with the next web deploy from there.
 - Web payment (a second `BillingGateway` + a server verify route), web push, an «Add to Home Screen» hint.
 - Music is `.ogg`, which older iPhones may not play.
 - Safari may delete a site's data after 7 days without a visit; an account without a phone number is then lost. Apps on the Home Screen are said to be exempt, Apple does not document it.

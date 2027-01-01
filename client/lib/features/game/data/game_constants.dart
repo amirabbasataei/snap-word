@@ -55,6 +55,9 @@ abstract final class GameConstants {
   // Longest free-text message a subscriber may send (config.CustomMessageMaxRunes;
   // it shares the taunts' cooldown and cap).
   static const int customMessageMaxRunes = 60;
+
+  /// What the server sends as a taunt's id when a player wrote the text.
+  static const String customMessageId = '_custom';
   static const int guestHintUsesPerSession = 5;
 
   // Launch splash. The intro choreography is 2.4 s (SplashTimeline); it then

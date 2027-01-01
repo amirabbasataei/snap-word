@@ -27,6 +27,7 @@ import 'package:wordchain/features/words/data/word_suggestions_repository.dart';
 import '../../helpers/contrast.dart';
 import '../../helpers/game_fakes.dart';
 import '../../helpers/z_test_app.dart';
+import '../../helpers/eitaa_build.dart';
 
 const _chain = ['سیب', 'بازار', 'رود', 'دریا', 'انار'];
 
@@ -560,6 +561,16 @@ void main() {
       );
       // Final actions are not offered yet.
       expect(find.text('بازی دوباره'), findsNothing);
+    });
+
+    testWidgets('Eitaa build: no video, only coins', (t) async {
+      asEitaaBuild();
+      h.register();
+      await show(t, _continueOffer());
+      expect(find.text('ادامه با ویدیو'), findsNothing);
+      await t.tap(find.text('ادامه با ۲۵ سکه'));
+      await _settle(t);
+      expect(h.money.spent, [25]);
     });
 
     testWidgets('video: ad watched → ContinueRequested(ad)', (t) async {

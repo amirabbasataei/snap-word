@@ -4,6 +4,7 @@ import 'package:wordchain/core/theme/app_tokens.dart';
 import 'package:wordchain/core/widgets/chunky.dart';
 import 'package:wordchain/core/widgets/motion.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_hud.dart';
 import 'package:wordchain/features/game/view/widgets/z_game_scaffold.dart';
@@ -301,12 +302,14 @@ class _PartyGameViewState extends State<PartyGameView> {
                     onTap: widget.onTaunt,
                   ),
                 ),
-                const SizedBox(width: 10),
-                ZMessageButton(
-                  premium: widget.premium,
-                  active: false,
-                  onTap: _toggleMessage,
-                ),
+                if (PlatformFeatures.typedMessages) ...[
+                  const SizedBox(width: 10),
+                  ZMessageButton(
+                    premium: widget.premium,
+                    active: false,
+                    onTap: _toggleMessage,
+                  ),
+                ],
                 const SizedBox(width: 10),
                 Expanded(
                   child: PartyButton(

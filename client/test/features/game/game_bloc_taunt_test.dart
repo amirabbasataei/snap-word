@@ -10,6 +10,8 @@ import 'package:wordchain/features/game/bloc/game_bloc.dart';
 import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/game/data/game_repository.dart';
 
+import '../../helpers/eitaa_build.dart';
+
 class _FakeRepo extends Fake implements GameRepository {}
 
 class _FakeDictionary extends Fake implements DictionaryService {}
@@ -113,6 +115,21 @@ void main() {
     final s = bloc.state as GameActive;
     expect(s.myPremium, isFalse);
     expect(s.opponentPremium, isFalse);
+  });
+
+  test('Eitaa build: a written message is dropped, a preset one shows', () async {
+    asEitaaBuild();
+    await startGame();
+    ws.emit('taunt', {'player_id': _them, 'taunt': '_custom', 'text': 'سلام'});
+    await _settle();
+    expect((bloc.state as GameActive).tauntId, isNull);
+    ws.emit('taunt', {
+      'player_id': _them,
+      'taunt': 'hurry_up',
+      'text': 'زود باش!',
+    });
+    await _settle();
+    expect((bloc.state as GameActive).tauntText, 'زود باش!');
   });
 
   test(

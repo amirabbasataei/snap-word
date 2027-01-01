@@ -7,6 +7,8 @@ import 'package:wordchain/features/party/data/party_socket.dart';
 
 import 'party_data_support.dart';
 
+import '../../helpers/eitaa_build.dart';
+
 /// Every server → client message of ROOMS_PLAN.md § 2.1 into the game bloc,
 /// through the real socket and parser.
 void main() {
@@ -488,6 +490,22 @@ void main() {
       expect(translatedErrorCodes, contains(code));
     });
   }
+
+  test('Eitaa build: a written message is dropped, a preset one shows', () async {
+    asEitaaBuild();
+    await start();
+    final state = await says([
+      {
+        'type': 'taunt',
+        'player_id': 'b',
+        'taunt': '_custom',
+        'custom': true,
+        'text': 'سلام',
+      },
+      {'type': 'taunt', 'player_id': 'me', 'taunt': 'hurry_up', 'text': 'زود!'},
+    ]);
+    expect(state.taunts.keys, ['me']);
+  });
 
   test('taunt and taunt_rejected', () async {
     await start();

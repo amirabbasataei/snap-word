@@ -6,6 +6,7 @@ abstract final class ApiEndpoints {
   static const String verifyOtp = '$_base/auth/verify-otp';
   static const String refresh = '$_base/auth/refresh';
   static const String usernameAccount = '$_base/auth/username-account';
+  static const String eitaaSignIn = '$_base/auth/eitaa';
 
   // Referral
   static const String referralRedeem = '$_base/referral/redeem';

@@ -11,6 +11,7 @@ import 'package:logger/logger.dart';
 import 'package:wordchain/core/di/injection.dart';
 import 'package:wordchain/firebase_options.dart';
 import 'package:wordchain/core/router/app_router.dart';
+import 'package:wordchain/core/router/eitaa_back_button.dart';
 import 'package:wordchain/core/utils/platform_features.dart';
 import 'package:wordchain/core/widgets/z_toast.dart';
 import 'package:wordchain/core/services/ad_service.dart';
@@ -20,6 +21,7 @@ import 'package:wordchain/core/services/audio_service.dart';
 import 'package:wordchain/core/services/challenge_watcher.dart';
 import 'package:wordchain/core/services/dictionary_delta_service.dart';
 import 'package:wordchain/core/services/dictionary_service.dart';
+import 'package:wordchain/core/services/eitaa/eitaa_web_app.dart';
 import 'package:wordchain/core/services/notification_service.dart';
 import 'package:wordchain/core/services/store_purchase_service.dart';
 import 'package:wordchain/core/services/user_socket_service.dart';
@@ -59,7 +61,12 @@ Future<void> main() async {
   await getIt<AuthCubit>().init();
 
   // Build router after DI + auth are fully ready
-  getIt.registerSingleton<GoRouter>(buildAppRouter());
+  final eitaaBack =
+      PlatformFeatures.eitaa ? EitaaBackButton(getIt<EitaaWebApp>()) : null;
+  getIt.registerSingleton<GoRouter>(
+    buildAppRouter(observers: [if (eitaaBack != null) eitaaBack]),
+  );
+  eitaaBack?.attach(getIt<GoRouter>());
 
   // Product analytics: buffered locally, uploaded in batches (never awaited
   // here — it must not gate the first frame).

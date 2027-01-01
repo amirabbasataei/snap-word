@@ -19,6 +19,7 @@ import 'package:wordchain/features/game/data/rating_change.dart';
 import 'package:wordchain/features/game/data/game_repository.dart';
 import 'package:wordchain/features/game/data/score_trace.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
 
 export 'game_event.dart';
 export 'game_state.dart';
@@ -1104,6 +1105,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // client last fetched the catalogue still shows.
     final text = data['text'] as String? ?? '';
     if (id.isEmpty || text.isEmpty) return;
+    if (id == GameConstants.customMessageId &&
+        !PlatformFeatures.typedMessages) {
+      return;
+    }
     emit(
       active.copyWith(
         taunt: id,

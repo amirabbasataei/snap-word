@@ -117,6 +117,9 @@ func (s *AuthService) SignInWithEitaa(ctx context.Context, initData string) (*To
 	if isNew {
 		// The account exists and works without these: a failure is logged, not fatal.
 		for _, campaignID := range s.signupPromos(ctx) {
+			if campaignID == config.TournamentPromoCampaignID {
+				continue // entering one takes a verified phone number
+			}
 			if err := s.userRepo.AddInboxMessage(ctx, user.ID, campaignID); err != nil {
 				slog.Error("signup message failed", "userID", user.ID, "campaign", campaignID, "error", err)
 			}

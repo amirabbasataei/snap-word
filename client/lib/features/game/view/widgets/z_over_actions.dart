@@ -16,12 +16,13 @@ import 'package:wordchain/core/widgets/z_icon.dart';
 String _shareGlyph(Color ink) =>
     '<svg viewBox="0 0 24 24" fill="none" stroke="${svgHex(ink)}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>';
 
-/// Continue offer: the wide «ادامه با ویدیو» button, then «ادامه با N سکه»
+/// Continue offer: the wide «ادامه با ویدیو» button (without [onVideo] there is
+/// none), then «ادامه با N سکه»
 /// next to a share and a home square, and the seconds left to decide.
 class ZOverContinueActions extends StatelessWidget {
   final int coinCost;
   final int secondsLeft;
-  final VoidCallback onVideo;
+  final VoidCallback? onVideo;
   final VoidCallback onCoins;
   final VoidCallback onShare;
 
@@ -45,29 +46,31 @@ class ZOverContinueActions extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ZDialogButton.primary(
-          label: 'ادامه با ویدیو',
-          onTap: onVideo,
-          height: ZGame.overPrimaryHeight,
-          radius: ZGame.overPrimaryRadius,
-          depth: ZGame.overPrimaryDepth,
-          fontSize: 20,
-          icon: ChunkyBox(
-            fill: z.surface,
-            circle: true,
-            depth: 0,
-            highlight: false,
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            child: SvgPicture.string(
-              '<svg viewBox="0 0 20 22"><path d="M16 3L4 11l12 8z" fill="${svgHex(z.teal)}" stroke="${svgHex(zs.outline)}" stroke-width="3" stroke-linejoin="round"/></svg>',
-              width: 14,
-              height: 16,
+        if (onVideo != null) ...[
+          ZDialogButton.primary(
+            label: 'ادامه با ویدیو',
+            onTap: onVideo,
+            height: ZGame.overPrimaryHeight,
+            radius: ZGame.overPrimaryRadius,
+            depth: ZGame.overPrimaryDepth,
+            fontSize: 20,
+            icon: ChunkyBox(
+              fill: z.surface,
+              circle: true,
+              depth: 0,
+              highlight: false,
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              child: SvgPicture.string(
+                '<svg viewBox="0 0 20 22"><path d="M16 3L4 11l12 8z" fill="${svgHex(z.teal)}" stroke="${svgHex(zs.outline)}" stroke-width="3" stroke-linejoin="round"/></svg>',
+                width: 14,
+                height: 16,
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 6),
+          const SizedBox(height: 6),
+        ],
         Row(
           children: [
             Expanded(

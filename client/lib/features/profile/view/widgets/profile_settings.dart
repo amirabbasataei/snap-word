@@ -21,7 +21,8 @@ import 'package:wordchain/features/profile/view/widgets/profile_parts.dart';
 ///  * «اعلان‌ها» — the push on/off switch beside it (signed in; it also asks
 ///    for the OS permission, after the explainer, when switching on); not on
 ///    the web, which has no push yet;
-///  * «خروج از حساب» (signed in), full width in solid coral;
+///  * «خروج از حساب» (signed in), full width in solid coral; not in Eitaa
+///    ([onLogout] null), which would sign the same player in again;
 ///  * «قوانین و مقررات» / «حریم خصوصی» — the public pages, opened in the browser.
 /// «صدا» and «موسیقی» are the two audio switches ([ProfileSoundSwitches]), for
 /// guests too. «لرزش» and «یادآور چالش روزانه» are not drawn: no setting is
@@ -34,7 +35,7 @@ class ProfileSettings extends StatelessWidget {
 
   /// Non-null only while the account has no phone number yet.
   final VoidCallback? onAddPhone;
-  final VoidCallback onLogout;
+  final VoidCallback? onLogout;
   final VoidCallback onTerms;
   final VoidCallback onPrivacy;
 
@@ -45,7 +46,7 @@ class ProfileSettings extends StatelessWidget {
     required this.signedIn,
     required this.onRedeem,
     this.onAddPhone,
-    required this.onLogout,
+    this.onLogout,
     required this.onTerms,
     required this.onPrivacy,
   });
@@ -100,12 +101,12 @@ class ProfileSettings extends StatelessWidget {
             ),
           ],
         ),
-        if (signedIn) ...[
+        if (signedIn && onLogout != null) ...[
           const SizedBox(height: 4),
           ProfileChunkButton(
             label: 'خروج از حساب',
             destructive: true,
-            onTap: onLogout,
+            onTap: onLogout!,
           ),
         ],
         const SizedBox(height: 4),

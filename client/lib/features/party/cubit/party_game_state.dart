@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:wordchain/core/utils/error_messages.dart';
+import 'package:wordchain/core/utils/platform_features.dart';
+import 'package:wordchain/features/game/data/game_constants.dart';
 import 'package:wordchain/features/party/data/party_models.dart';
 import 'package:wordchain/features/party/data/party_protocol.dart';
 import 'package:wordchain/features/party/data/party_rules.dart';
@@ -418,6 +420,10 @@ PartyGameState reducePartyGame(PartyGameState s, PartyServerEvent event) {
         ),
         seq: seq,
       );
+
+    case PartyTauntEvent(tauntId: GameConstants.customMessageId)
+        when !PlatformFeatures.typedMessages:
+      return s;
 
     case PartyTauntEvent():
       final seq = s.seq + 1;

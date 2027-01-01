@@ -393,8 +393,10 @@ class _LoadedView extends StatelessWidget {
                     mascotSize: 80,
                     title: 'پیشرفتت رو ذخیره کن',
                     body:
-                        'یه نام کاربری بذار تا پیشرفتت ذخیره بشه و آیتم‌های بیشتری باز بشه.',
-                    actionLabel: 'شروع',
+                        PlatformFeatures.ownSignIn
+                            ? 'یه نام کاربری بذار تا پیشرفتت ذخیره بشه و آیتم‌های بیشتری باز بشه.'
+                            : 'الان وارد حسابت نیستی. وارد شو تا پیشرفتت ذخیره بشه.',
+                    actionLabel: PlatformFeatures.ownSignIn ? 'شروع' : 'ورود',
                     onAction:
                         () => ensureAccount(context, returnTo: '/profile'),
                   ),
@@ -422,10 +424,15 @@ class _LoadedView extends StatelessWidget {
                     signedIn: signedIn,
                     onRedeem: () => showReferralDialog(context),
                     onAddPhone:
-                        auth is AuthAuthenticated && !auth.hasPhone
+                        PlatformFeatures.ownSignIn &&
+                                auth is AuthAuthenticated &&
+                                !auth.hasPhone
                             ? () => context.push('/login?return=/profile')
                             : null,
-                    onLogout: () => _logout(context),
+                    onLogout:
+                        PlatformFeatures.ownSignIn
+                            ? () => _logout(context)
+                            : null,
                     onTerms: () => openLegalDoc(context, LegalDoc.terms),
                     onPrivacy: () => openLegalDoc(context, LegalDoc.privacy),
                   );
