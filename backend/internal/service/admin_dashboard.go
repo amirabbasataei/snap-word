@@ -23,6 +23,7 @@ const (
 
 type dashboardStore interface {
 	DashboardCounts(ctx context.Context, now time.Time) (*repository.DashboardCounts, error)
+	SignupSourceCounts(ctx context.Context, now time.Time) ([]repository.SignupSourceCount, error)
 	DashboardTimeseries(ctx context.Context, from, to time.Time) ([]repository.DashboardDay, error)
 }
 
@@ -34,6 +35,14 @@ type fcmStatus interface {
 	Configured() bool
 }
 
+// SignupSource is one origin of players: android, web, eitaa or unknown.
+type SignupSource struct {
+	Source   string `json:"source"`
+	Total    int    `json:"total"`
+	NewToday int    `json:"new_today"`
+	New7d    int    `json:"new_7d"`
+}
+
 // DashboardSummary is the read-only headline snapshot shown on the panel home.
 type DashboardSummary struct {
 	GeneratedAt time.Time `json:"generated_at"`
@@ -42,6 +51,8 @@ type DashboardSummary struct {
 		NewToday   int `json:"new_today"`
 		New7d      int `json:"new_7d"`
 		PremiumNow int `json:"premium_active"`
+		// BySource splits the three counts above by where the account was made.
+		BySource []SignupSource `json:"by_source"`
 	} `json:"users"`
 	CoinsInCirculation int64 `json:"coins_in_circulation"`
 	MatchesToday       struct {
@@ -113,12 +124,19 @@ func (s *AdminDashboardService) Summary(ctx context.Context) (*DashboardSummary,
 	if err != nil {
 		return nil, fmt.Errorf("Summary: %w", err)
 	}
+	sources, err := s.store.SignupSourceCounts(ctx, now)
+	if err != nil {
+		return nil, fmt.Errorf("Summary: %w", err)
+	}
 
 	out := &DashboardSummary{GeneratedAt: now.UTC()}
 	out.Users.Total = c.UsersTotal
 	out.Users.NewToday = c.UsersNewToday
 	out.Users.New7d = c.UsersNew7d
 	out.Users.PremiumNow = c.PremiumActive
+	for _, c := range sources {
+		out.Users.BySource = append(out.Users.BySource, SignupSource(c))
+	}
 	out.CoinsInCirculation = c.CoinsInCirculation
 	out.MatchesToday.Solo = c.MatchesTodaySolo
 	out.MatchesToday.Versus = c.MatchesTodayVersus

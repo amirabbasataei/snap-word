@@ -1,13 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import type { UserSource } from './users'
 
 export const DASHBOARD_REFRESH_MS = 60_000
 /** Days fetched once and shared by the charts, sparklines and deltas. */
 export const DASHBOARD_DAYS = 30
 
+/** Registered players by where they signed up. */
+export interface SignupSource {
+  source: UserSource
+  total: number
+  new_today: number
+  new_7d: number
+}
+
 export interface DashboardSummary {
   generated_at: string
-  users: { total: number; new_today: number; new_7d: number; premium_active: number }
+  users: { total: number; new_today: number; new_7d: number; premium_active: number; by_source: SignupSource[] }
   coins_in_circulation: number
   matches_today: { solo: number; versus: number; ai_online: number; daily: number; total: number }
   daily_participants_today: number

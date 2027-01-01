@@ -214,6 +214,25 @@ func (s *AuthService) CreateUsernameAccount(ctx context.Context, username, clien
 	return nil, fmt.Errorf("CreateUsernameAccount: exhausted %d attempts", maxAttempts)
 }
 
+// NoteSignupSource records, for the admin panel, where a new account was made,
+// told by the client's User-Agent: a browser says Mozilla, and the phone app's HTTP
+// client says Dart. The app is out for Android only. Anything else stays unknown.
+func (s *AuthService) NoteSignupSource(ctx context.Context, userID, userAgent string) {
+	source := ""
+	switch {
+	case strings.HasPrefix(userAgent, "Dart/"):
+		source = repository.SignupSourceAndroid
+	case strings.HasPrefix(userAgent, "Mozilla/"):
+		source = repository.SignupSourceWeb
+	default:
+		return
+	}
+	// The account works without it: a failure is logged, not fatal.
+	if err := s.userRepo.SetSignupSource(ctx, userID, source); err != nil {
+		slog.Error("signup source failed", "userID", userID, "error", err)
+	}
+}
+
 // signupPromos returns the campaigns a new username account is told about, the
 // one to show lowest first. Each is left out while the player could not act on
 // it: the rooms while they are switched off, the Dey tournament after Dey or

@@ -233,6 +233,23 @@ func (r *UserRepository) CompleteSignup(ctx context.Context, userID, username, r
 	return nil
 }
 
+// Where an account was made (users.signup_source; NULL = not known).
+const (
+	SignupSourceAndroid = "android"
+	SignupSourceWeb     = "web"
+	SignupSourceEitaa   = "eitaa"
+)
+
+// SetSignupSource notes where a new account came from. The first answer stays.
+func (r *UserRepository) SetSignupSource(ctx context.Context, userID, source string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET signup_source = $2 WHERE id = $1 AND signup_source IS NULL`, userID, source)
+	if err != nil {
+		return fmt.Errorf("SetSignupSource: %w", err)
+	}
+	return nil
+}
+
 // HasPhone reports whether the account has a verified phone number.
 func (u *User) HasPhone() bool { return u.PhoneVerifiedAt != nil }
 
@@ -262,7 +279,7 @@ func (r *UserRepository) CreateUsernameAccount(ctx context.Context, username, re
 // Eitaa: no phone, and eitaaID is what finds it again.
 func (r *UserRepository) CreateEitaaAccount(ctx context.Context, eitaaID int64, username, referralCode string) (*User, error) {
 	const q = `
-		INSERT INTO users (eitaa_id, username, referral_code, signed_up_at) VALUES ($1, $2, $3, now())
+		INSERT INTO users (eitaa_id, username, referral_code, signed_up_at, signup_source) VALUES ($1, $2, $3, now(), 'eitaa')
 		RETURNING ` + userColumns
 
 	u, err := scanUser(r.db.QueryRowContext(ctx, q, eitaaID, username, referralCode))

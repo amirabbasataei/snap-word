@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"wordchain/backend/internal/config"
@@ -62,9 +63,7 @@ match_kind AS (
 
 // DashboardCounts reads every database-backed headline number at once.
 func (r *AdminRepository) DashboardCounts(ctx context.Context, now time.Time) (*DashboardCounts, error) {
-	l := now.In(config.IranLocation)
-	todayStart := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, config.IranLocation)
-	weekStart := todayStart.AddDate(0, 0, -6)
+	todayStart, weekStart := dashboardStarts(now)
 	today := config.IranDate(now)
 
 	q := `WITH ` + matchKindCTE + `
@@ -92,6 +91,49 @@ SELECT
 		return nil, fmt.Errorf("DashboardCounts: %w", err)
 	}
 	return &c, nil
+}
+
+// SignupSourceCount is how many players one source brought.
+type SignupSourceCount struct {
+	Source   string // one of AdminSignupSources
+	Total    int
+	NewToday int
+	New7d    int
+}
+
+// SignupSourceCounts counts registered players by where they signed up, every
+// source of AdminSignupSources in that order, over the same days as DashboardCounts.
+func (r *AdminRepository) SignupSourceCounts(ctx context.Context, now time.Time) ([]SignupSourceCount, error) {
+	todayStart, weekStart := dashboardStarts(now)
+	rows, err := r.db.QueryContext(ctx, `
+SELECT COALESCE(signup_source, '`+AdminSourceUnknown+`'), count(*),
+       count(*) FILTER (WHERE signed_up_at >= $1), count(*) FILTER (WHERE signed_up_at >= $2)
+FROM users WHERE signed_up_at IS NOT NULL AND id <> $3 GROUP BY 1`, todayStart, weekStart, config.SystemAIUserID)
+	if err != nil {
+		return nil, fmt.Errorf("SignupSourceCounts: %w", err)
+	}
+	defer rows.Close()
+	out := make([]SignupSourceCount, len(AdminSignupSources))
+	for i, s := range AdminSignupSources {
+		out[i].Source = s
+	}
+	for rows.Next() {
+		var c SignupSourceCount
+		if err := rows.Scan(&c.Source, &c.Total, &c.NewToday, &c.New7d); err != nil {
+			return nil, fmt.Errorf("SignupSourceCounts scan: %w", err)
+		}
+		if i := slices.Index(AdminSignupSources, c.Source); i >= 0 {
+			out[i] = c
+		}
+	}
+	return out, rows.Err()
+}
+
+// dashboardStarts is when today and the last seven days began, in Iran time.
+func dashboardStarts(now time.Time) (today, week time.Time) {
+	l := now.In(config.IranLocation)
+	today = time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, config.IranLocation)
+	return today, today.AddDate(0, 0, -6)
 }
 
 // DashboardTimeseries returns one row per Iran day from..to inclusive (dates

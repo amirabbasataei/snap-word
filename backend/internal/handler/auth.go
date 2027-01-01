@@ -114,6 +114,7 @@ func (h *AuthHandler) CreateUsernameAccount(c *gin.Context) {
 		respondAuthError(c, err)
 		return
 	}
+	h.authSvc.NoteSignupSource(c.Request.Context(), pair.UserID, c.Request.UserAgent())
 
 	c.JSON(http.StatusOK, gin.H{"data": verifyOTPResponse{
 		AccessToken:  pair.AccessToken,
@@ -173,6 +174,10 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 	if err != nil {
 		respondAuthError(c, err)
 		return
+	}
+
+	if result.IsNewUser && result.UserID != callerID { // not a number added to an older account
+		h.authSvc.NoteSignupSource(c.Request.Context(), result.UserID, c.Request.UserAgent())
 	}
 
 	slog.Info("verify-otp success", "userID", result.UserID, "isNewUser", result.IsNewUser)

@@ -233,6 +233,9 @@ func TestAdminUsers_ListValidation(t *testing.T) {
 	if _, err := e.svc.List(t.Context(), "owner", service.UserListQuery{Sort: "password"}); !errors.Is(err, service.ErrInvalidSort) {
 		t.Errorf("sort: %v", err)
 	}
+	if _, err := e.svc.List(t.Context(), "owner", service.UserListQuery{Source: "ios"}); !errors.Is(err, service.ErrInvalidFilter) {
+		t.Errorf("unknown source: %v", err)
+	}
 	if _, err := e.svc.List(t.Context(), "owner", service.UserListQuery{Filter: "all"}); !errors.Is(err, service.ErrInvalidFilter) {
 		t.Errorf("filter: %v", err)
 	}

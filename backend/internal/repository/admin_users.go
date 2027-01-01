@@ -22,12 +22,19 @@ const (
 	AdminFilterNew     = "new"
 )
 
+// AdminSourceUnknown selects the accounts without a signup source.
+const AdminSourceUnknown = "unknown"
+
+// AdminSignupSources are the sources ListUsers can select and the dashboard counts.
+var AdminSignupSources = []string{SignupSourceAndroid, SignupSourceWeb, SignupSourceEitaa, AdminSourceUnknown}
+
 // AdminUserListParams selects one page of the users table. SortColumn must be
 // one of the keys of adminUserSorts; the service validates it.
 type AdminUserListParams struct {
 	Query       string // free text: username fragment, referral code or user id
 	PhoneDigits string // digits to match inside the phone; empty = phone not searched
 	Filter      string // "", premium, banned or new
+	Source      string // "" or one of AdminSignupSources
 	SortColumn  string
 	Desc        bool
 	Page        int // 1-based
@@ -64,11 +71,12 @@ type AdminUserRow struct {
 	AvatarID     string
 	CreatedAt    time.Time
 	BannedAt     *time.Time
+	Source       string // '' = not known
 }
 
 const adminUserSelect = `
 SELECT u.id, COALESCE(u.username, ''), COALESCE(u.phone, ''), u.coins, COALESCE(ps.xp, 0), COALESCE(ps.total_matches, 0),
-       u.premium_until, COALESCE(u.avatar_id, ''), u.created_at, u.banned_at
+       u.premium_until, COALESCE(u.avatar_id, ''), u.created_at, u.banned_at, COALESCE(u.signup_source, '')
 FROM users u
 LEFT JOIN player_stats ps ON ps.user_id = u.id`
 
@@ -104,6 +112,9 @@ func (r *AdminRepository) ListUsers(ctx context.Context, p AdminUserListParams) 
 		where = append(where, `u.banned_at IS NOT NULL`)
 	case AdminFilterNew:
 		where = append(where, `u.signed_up_at >= `+arg(p.NewSince))
+	}
+	if p.Source != "" {
+		where = append(where, `COALESCE(u.signup_source, '`+AdminSourceUnknown+`') = `+arg(p.Source))
 	}
 	whereSQL := ` WHERE ` + strings.Join(where, " AND ")
 
@@ -147,7 +158,7 @@ func scanAdminUserRow(row interface{ Scan(...any) error }) (*AdminUserRow, error
 		premium, banned sql.NullTime
 	)
 	if err := row.Scan(&u.ID, &u.Username, &u.Phone, &u.Coins, &u.XP, &u.TotalMatches,
-		&premium, &u.AvatarID, &u.CreatedAt, &banned); err != nil {
+		&premium, &u.AvatarID, &u.CreatedAt, &banned, &u.Source); err != nil {
 		return nil, err
 	}
 	if premium.Valid {
@@ -232,7 +243,7 @@ type AdminDailyAttempt struct {
 func (r *AdminRepository) GetUserDetail(ctx context.Context, id string) (*AdminUserDetail, error) {
 	const q = `
 SELECT u.id, COALESCE(u.username, ''), COALESCE(u.phone, ''), u.coins, COALESCE(ps.xp, 0), COALESCE(ps.total_matches, 0),
-       u.premium_until, COALESCE(u.avatar_id, ''), u.created_at, u.banned_at,
+       u.premium_until, COALESCE(u.avatar_id, ''), u.created_at, u.banned_at, COALESCE(u.signup_source, ''),
        COALESCE(u.referral_code, ''), COALESCE(u.ban_reason, ''), u.signed_up_at,
        COALESCE(u.referred_by::text, ''), COALESCE(ref.username, ''),
        COALESCE(ps.wins, 0), COALESCE(ps.longest_word, ''), COALESCE(ps.best_match_streak, 0),
@@ -255,7 +266,7 @@ WHERE u.id = $1 AND u.signed_up_at IS NOT NULL`
 	)
 	err := r.db.QueryRowContext(ctx, q, id).Scan(
 		&d.ID, &d.Username, &d.Phone, &d.Coins, &d.XP, &d.TotalMatches,
-		&premium, &d.AvatarID, &d.CreatedAt, &banned,
+		&premium, &d.AvatarID, &d.CreatedAt, &banned, &d.Source,
 		&d.ReferralCode, &d.BanReason, &verified,
 		&d.ReferrerID, &d.ReferrerUsername,
 		&d.Stats.Wins, &d.Stats.LongestWord, &d.Stats.BestMatchStreak,

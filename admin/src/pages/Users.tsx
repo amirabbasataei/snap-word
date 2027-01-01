@@ -2,7 +2,7 @@ import { Crown, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Avatar } from '@/components/ui/Avatar'
-import { Badge } from '@/components/ui/Badge'
+import { Badge, type Tone } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
 import { DataTable, type Column, type SortState } from '@/components/ui/DataTable'
 import { Input } from '@/components/ui/Input'
@@ -10,8 +10,8 @@ import { Select } from '@/components/ui/Select'
 import { messageOf } from '@/lib/errors'
 import { formatJalaliDate, formatNumber, toFa } from '@/lib/fa'
 import {
-  avatarUrl, USERS_PAGE_SIZE, useUsers,
-  type UserFilter, type UserItem, type UserListParams, type UserSortKey,
+  avatarUrl, USER_SOURCE_LABEL, USER_SOURCES, USERS_PAGE_SIZE, useUsers,
+  type UserFilter, type UserItem, type UserListParams, type UserSortKey, type UserSource,
 } from '@/lib/users'
 
 const FILTERS: { value: UserFilter; label: string }[] = [
@@ -20,16 +20,22 @@ const FILTERS: { value: UserFilter; label: string }[] = [
   { value: 'banned', label: 'مسدودشده' },
   { value: 'new', label: 'تازه‌وارد (۷ روز اخیر)' },
 ]
+const SOURCES: { value: UserListParams['source']; label: string }[] = [
+  { value: 'all', label: 'همهٔ مبدأها' },
+  ...USER_SOURCES.map((s) => ({ value: s, label: USER_SOURCE_LABEL[s] })),
+]
 const SORTS: UserSortKey[] = ['created', 'coins', 'xp', 'matches', 'username']
 
 /** Parses the URL into list params, falling back to the defaults for anything unknown. */
 export function paramsFromUrl(sp: URLSearchParams): UserListParams {
   const filter = sp.get('filter') as UserFilter | null
   const sort = sp.get('sort') as UserSortKey | null
+  const source = sp.get('source') as UserSource | null
   const page = Number(sp.get('page'))
   return {
     q: sp.get('q') ?? '',
     filter: filter && FILTERS.some((f) => f.value === filter) ? filter : 'all',
+    source: source && USER_SOURCES.includes(source) ? source : 'all',
     sort: sort && SORTS.includes(sort) ? sort : 'created',
     order: sp.get('order') === 'asc' ? 'asc' : 'desc',
     page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -49,6 +55,13 @@ export function UserStatus({ user }: { user: Pick<UserItem, 'banned' | 'premium'
       {!user.banned && !user.premium && <Badge tone="green">فعال</Badge>}
     </span>
   )
+}
+
+const SOURCE_TONE: Record<UserSource, Tone> = { android: 'green', web: 'blue', eitaa: 'orange', unknown: 'neutral' }
+
+export function SourceBadge({ source }: { source: UserItem['source'] }) {
+  const s = source || 'unknown'
+  return <Badge tone={SOURCE_TONE[s]}>{USER_SOURCE_LABEL[s]}</Badge>
 }
 
 export function Users() {
@@ -72,6 +85,7 @@ export function Users() {
     const qs = new URLSearchParams()
     if (next.q) qs.set('q', next.q)
     if (next.filter !== 'all') qs.set('filter', next.filter)
+    if (next.source !== 'all') qs.set('source', next.source)
     if (next.sort !== 'created') qs.set('sort', next.sort)
     if (next.order !== 'desc') qs.set('order', next.order)
     if (next.page > 1) qs.set('page', String(next.page))
@@ -103,6 +117,7 @@ export function Users() {
         </span>
       ),
     },
+    { key: 'source', header: 'مبدأ', cell: (u) => <SourceBadge source={u.source} /> },
     { key: 'coins', header: 'سکه', sortable: true, cell: (u) => formatNumber(u.coins) },
     { key: 'xp', header: 'سطح', sortable: true, className: 'hidden sm:table-cell', cell: (u) => formatNumber(u.level) },
     { key: 'matches', header: 'مسابقه', sortable: true, className: 'hidden lg:table-cell', cell: (u) => formatNumber(u.total_matches) },
@@ -137,6 +152,12 @@ export function Users() {
             onValueChange={(v) => update({ filter: v as UserFilter, page: 1 })}
             options={FILTERS}
           />
+          <Select
+            label="مبدأ"
+            value={params.source}
+            onValueChange={(v) => update({ source: v as UserListParams['source'], page: 1 })}
+            options={SOURCES}
+          />
         </div>
         <DataTable
           columns={columns}
@@ -145,7 +166,7 @@ export function Users() {
           loading={query.isPending}
           error={query.isError ? messageOf(query.error) : null}
           onRetry={() => void query.refetch()}
-          emptyText={params.q || params.filter !== 'all' ? 'کاربری با این مشخصات پیدا نشد.' : 'هنوز کاربری ثبت‌نام نکرده است.'}
+          emptyText={params.q || params.filter !== 'all' || params.source !== 'all' ? 'کاربری با این مشخصات پیدا نشد.' : 'هنوز کاربری ثبت‌نام نکرده است.'}
           page={params.page}
           pageSize={USERS_PAGE_SIZE}
           total={query.data?.total}

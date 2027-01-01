@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -108,5 +109,18 @@ func TestEitaaMessages_OnlyInProdWithAToken(t *testing.T) {
 		if auth.SendsEitaaMessages() != tc.want {
 			t.Errorf("%+v", tc)
 		}
+	}
+}
+
+// Eitaa has refused with no code and no description: the log needs its words,
+// without our token.
+func TestEitaaMessage_RefusalWithoutAReason(t *testing.T) {
+	url, _ := eitaaMessageServer(t, `{"ok":false,"result":"no permission","token":"SECRET"}`)
+	m := service.NewEitaaMessenger("SECRET")
+	m.SetURL(url)
+	var refused *service.EitaaRefusedError
+	err := m.Send(context.Background(), 5, "سلام")
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "no permission") || strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("err = %v", err)
 	}
 }

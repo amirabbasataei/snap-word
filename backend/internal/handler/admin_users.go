@@ -24,11 +24,12 @@ func NewAdminUsersHandler(svc *service.AdminUserService) *AdminUsersHandler {
 	return &AdminUsersHandler{svc: svc}
 }
 
-// List handles GET /api/v1/admin/users?q=&filter=premium|banned|new&sort=&order=&page=&page_size=.
+// List handles GET /api/v1/admin/users?q=&filter=premium|banned|new&source=android|web|eitaa|unknown&sort=&order=&page=&page_size=.
 func (h *AdminUsersHandler) List(c *gin.Context) {
 	q := service.UserListQuery{
 		Q:      c.Query("q"),
 		Filter: c.Query("filter"),
+		Source: c.Query("source"),
 		Sort:   c.Query("sort"),
 		Desc:   c.DefaultQuery("order", "desc") != "asc",
 	}

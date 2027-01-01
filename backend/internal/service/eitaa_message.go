@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -66,10 +68,18 @@ func (m *EitaaMessenger) Send(ctx context.Context, eitaaID int64, text string) e
 		ErrorCode   int    `json:"error_code"`
 		Description string `json:"description"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1<<16)).Decode(&answer); err != nil {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	if err != nil {
+		return fmt.Errorf("eitaa message: http %d: %w", resp.StatusCode, err)
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
 		return fmt.Errorf("eitaa message: http %d: %w", resp.StatusCode, err)
 	}
 	if !answer.OK {
+		if answer.Description == "" { // seen in practice: keep what it did say, for the log
+			said := strings.ReplaceAll(string(raw), m.token, "***")
+			answer.Description = "answer: " + strings.ToValidUTF8(said[:min(len(said), 200)], "")
+		}
 		return &EitaaRefusedError{Code: answer.ErrorCode, Description: answer.Description}
 	}
 	return nil

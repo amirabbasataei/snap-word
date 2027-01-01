@@ -4,10 +4,10 @@ The web build of the game opened inside the Eitaa messenger. Work happens on the
 
 | Stage | State |
 |---|---|
-| 1. Sign-in on the server | Built 2027-01-01, Go tests pass incl. real Postgres. On prod since 2027-01-01 with the app's token; no real player has signed in yet |
-| 2. Client build for Eitaa | Built 2027-01-01. Flutter tests pass; the build was run in desktop Chrome inside a fake Eitaa page, with Eitaa's real SDK and a local server. Never opened in Eitaa itself |
-| 3. Welcome message, hosting at `zanjirgame.ir/eitaa/`, privacy text | Built 2027-01-01, Go tests pass, nginx rules tried in a local container. **Live since 2027-01-01**, opened in Chrome as a guest, directly and inside an https page; no real message was sent yet |
-| 4. Tests in Eitaa on Android, desktop and web | Not started |
+| 1. Sign-in on the server | Built 2027-01-01, Go tests pass incl. real Postgres. On prod since 2027-01-01 with the app's token; real players have signed in |
+| 2. Client build for Eitaa | Built 2027-01-01. Flutter tests pass; the build was run in desktop Chrome inside a fake Eitaa page, with Eitaa's real SDK and a local server. Tried in Eitaa by the owner on 2027-01-01, all fine (which platform was not noted) |
+| 3. Welcome message, hosting at `zanjirgame.ir/eitaa/`, privacy text | Built 2027-01-01, Go tests pass, nginx rules tried in a local container. **Live since 2027-01-01**, opened in Chrome as a guest, directly and inside an https page; real welcome messages were delivered, one was refused without a reason (§ The welcome message) |
+| 4. Tests in Eitaa on Android, desktop and web | Started: the owner tried it once on 2027-01-01; the three platforms Eitaa asks for were not gone through one by one |
 
 ## The app token
 
@@ -25,6 +25,7 @@ Without it `POST /auth/eitaa` answers `503 eitaa_unavailable`; everything else w
 
 - `service.VerifyEitaaInitData` checks Eitaa's HMAC signature (tested against the example in Eitaa's documentation) and refuses data older than `config.EitaaInitDataMaxAge` (1 h). Errors: `400 invalid_eitaa_data`, `400 eitaa_data_expired`, `403 account_banned`.
 - The account is found by `users.eitaa_id` (migration 033). The first time it is created with a generated username and the 50 welcome coins: no phone, no «register your phone» message (Eitaa forbids a phone sign-in), no subscription days (those are for a verified phone).
+- The admin panel shows these players as «ایتا» (docs/admin-panel.md § Where a player came from).
 - A player who already has an account on the phone app gets a second one. Nothing joins the two yet.
 - Eitaa's optional one-time check (`eitaayar.ir/api/app/verify`) is not used: it is valid for one minute and once only.
 
@@ -53,7 +54,7 @@ To look at it without Eitaa: put the build behind a local HTTPS server as `zanji
 
 Eitaa lists a mini app in the player's own mini-apps tab only after a message from it. `service.EitaaMessenger` (`eitaa_message.go`) sends one right after an Eitaa account is created, off the request: the sign-in never waits for it or fails with it.
 
-- `POST https://eitaayar.ir/api/app/sendMessage`, JSON `{token, chat_id, text}`. Eitaa answers HTTP 200 even to a refusal, so only `"ok": true` counts (a made-up token got `{"ok":false,"error_code":400,"description":"Bad Request: token invalid"}`).
+- `POST https://eitaayar.ir/api/app/sendMessage`, JSON `{token, chat_id, text}`. Eitaa answers HTTP 200 even to a refusal, so only `"ok": true` counts. A refusal can come without a code or a reason (seen on prod 2027-01-01); the log then keeps the start of Eitaa's answer, without our token (a made-up token got `{"ok":false,"error_code":400,"description":"Bad Request: token invalid"}`).
 - An unreachable server is tried again after 5 s and 1 min. A refusal is final: the player gave no permission (it comes with the start button or the direct link), the app's daily credit is used up, or the token is wrong. Look for `eitaa welcome message failed` in the server log. Nothing is stored, so a message that failed is not sent later.
 - Only with `ENV=prod` and a token (`AuthService.WithEitaaMessages`), like the OTP SMS.
 

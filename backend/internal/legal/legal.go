@@ -23,8 +23,8 @@ import (
 // either page changes in a way users should notice; a future re-acceptance
 // flow can compare against Version. Updated is the same day in both calendars.
 const (
-	Version     = "1.11"
-	VersionFa   = "۱٫۱۱"
+	Version     = "1.12"
+	VersionFa   = "۱٫۱۲"
 	UpdatedISO  = "2027-01-01"
 	UpdatedJal  = "1405/10/11"
 	UpdatedFa   = "۱۴۰۵/۱۰/۱۱"

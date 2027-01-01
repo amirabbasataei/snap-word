@@ -13,7 +13,15 @@ vi.mock('@/components/charts/EChart', () => ({
 
 const SUMMARY: DashboardSummary = {
   generated_at: '2026-10-10T12:00:00Z',
-  users: { total: 1234, new_today: 3, new_7d: 20, premium_active: 5 },
+  users: {
+    total: 1234, new_today: 3, new_7d: 20, premium_active: 5,
+    by_source: [
+      { source: 'android', total: 1111, new_today: 2, new_7d: 15 },
+      { source: 'web', total: 41, new_today: 0, new_7d: 1 },
+      { source: 'eitaa', total: 77, new_today: 1, new_7d: 4 },
+      { source: 'unknown', total: 5, new_today: 0, new_7d: 0 },
+    ],
+  },
   coins_in_circulation: 98765,
   matches_today: { solo: 4, versus: 2, ai_online: 1, daily: 3, total: 10 },
   daily_participants_today: 6,
@@ -83,6 +91,19 @@ describe('Dashboard', () => {
     // the 1v1 block is still there, unchanged
     expect(screen.getByText('اتاق‌های در جریان')).toBeInTheDocument()
     expect(screen.getByText('صف جست‌وجوی حریف')).toBeInTheDocument()
+  })
+
+  it('shows where players came from, each linked to its users', async () => {
+    stub({
+      '/dashboard/summary': () => Response.json({ data: SUMMARY }),
+      '/dashboard/timeseries': () => Response.json({ data: { days: DAYS } }),
+    })
+    renderPage()
+    const eitaa = await screen.findByRole('link', { name: /ایتا/ })
+    expect(eitaa).toHaveAttribute('href', '/users?source=eitaa')
+    expect(eitaa).toHaveTextContent('۷۷')
+    expect(eitaa).toHaveTextContent('۱ امروز · ۴ در ۷ روز اخیر')
+    expect(screen.getByRole('link', { name: /بازار/ })).toHaveTextContent('۱٬۱۱۱')
   })
 
   it('shows a retryable error when the summary fails, but still draws the charts', async () => {

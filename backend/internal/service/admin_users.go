@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -104,6 +105,7 @@ func MaskPhone(phone string) string {
 type UserListQuery struct {
 	Q        string
 	Filter   string
+	Source   string // android | web | eitaa | unknown
 	Sort     string // created | coins | xp | matches | username
 	Desc     bool
 	Page     int
@@ -126,6 +128,8 @@ type AdminUserItem struct {
 	CreatedAt    time.Time  `json:"created_at"`
 	Banned       bool       `json:"banned"`
 	BannedAt     *time.Time `json:"banned_at"`
+	// Source is where the account was made: android, web, eitaa or "" (not known).
+	Source string `json:"source"`
 }
 
 // AdminUserPage is a page of the users table.
@@ -146,7 +150,7 @@ func (s *AdminUserService) item(r repository.AdminUserRow, role string) AdminUse
 		Coins: r.Coins, XP: r.XP, Level: config.LevelFromXP(r.XP), TotalMatches: r.TotalMatches,
 		Premium:      r.PremiumUntil != nil && r.PremiumUntil.After(s.now()),
 		PremiumUntil: r.PremiumUntil, AvatarID: r.AvatarID, CreatedAt: r.CreatedAt,
-		Banned: r.BannedAt != nil, BannedAt: r.BannedAt,
+		Banned: r.BannedAt != nil, BannedAt: r.BannedAt, Source: r.Source,
 	}
 }
 
@@ -157,6 +161,9 @@ func (s *AdminUserService) List(ctx context.Context, role string, q UserListQuer
 	switch q.Filter {
 	case "", repository.AdminFilterPremium, repository.AdminFilterBanned, repository.AdminFilterNew:
 	default:
+		return nil, ErrInvalidFilter
+	}
+	if q.Source != "" && !slices.Contains(repository.AdminSignupSources, q.Source) {
 		return nil, ErrInvalidFilter
 	}
 	if q.Sort == "" {
@@ -177,7 +184,7 @@ func (s *AdminUserService) List(ctx context.Context, role string, q UserListQuer
 
 	text := strings.TrimSpace(q.Q)
 	p := repository.AdminUserListParams{
-		Query: text, Filter: q.Filter, SortColumn: q.Sort, Desc: q.Desc,
+		Query: text, Filter: q.Filter, Source: q.Source, SortColumn: q.Sort, Desc: q.Desc,
 		Page: q.Page, PageSize: q.PageSize, ExcludeID: config.SystemAIUserID,
 		NewSince: s.now().AddDate(0, 0, -adminNewUserDays),
 	}

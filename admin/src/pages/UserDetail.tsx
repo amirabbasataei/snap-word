@@ -15,7 +15,7 @@ import { formatJalaliDate, formatJalaliDateTime, formatJalaliDay, formatNumber, 
 import { PUSH_STATE_LABEL } from '@/lib/notifications'
 import { avatarUrl, useUser, type UserDetail as Detail } from '@/lib/users'
 import { Timeline } from './analytics/Timeline'
-import { UserStatus } from './Users'
+import { SourceBadge, UserStatus } from './Users'
 import { MATCH_KIND_LABEL, MATCH_STATUS_LABEL, REWARD_KIND_LABEL } from './users/labels'
 import { UserActions, type ActionKind } from './users/UserActions'
 import { NotFound } from './NotFound'
@@ -189,6 +189,7 @@ function SummaryTab({ user }: { user: Detail }) {
         <CardBody>
           <dl>
             <Fact label="عضویت">{formatJalaliDateTime(user.joined_at ?? user.created_at)}</Fact>
+            <Fact label="مبدأ"><SourceBadge source={user.source} /></Fact>
             <Fact label="کد دعوت"><span dir="ltr" className="font-mono">{user.referral_code || '—'}</span></Fact>
             <Fact label="اشتراک ویژه">
               {user.premium ? `تا ${formatJalaliDateTime(user.premium_until)}` : user.premium_until ? `پایان‌یافته (${formatJalaliDate(user.premium_until)})` : 'ندارد'}

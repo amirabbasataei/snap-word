@@ -19,9 +19,11 @@ import {
   weekOverWeek,
   type DashboardDay,
   type DashboardSummary,
+  type SignupSource,
 } from '@/lib/dashboard'
 import { messageOf } from '@/lib/errors'
 import { formatJalaliDateTime, formatNumber, toFa } from '@/lib/fa'
+import { USER_SOURCE_LABEL } from '@/lib/users'
 import {
   activityOption,
   matchesBarOption,
@@ -60,6 +62,7 @@ export function Dashboard() {
       </div>
 
       <StatGrid summary={summary} days={series.data} />
+      {summary.data && <SourcesCard sources={summary.data.users.by_source} />}
 
       <div className="grid gap-4 xl:grid-cols-3">
         <ChartCard title="فعالیت روزانه" subtitle="مسابقه‌ها و ثبت‌نام‌ها در ۳۰ روز گذشته" className="xl:col-span-2" query={series}>
@@ -279,6 +282,30 @@ function StatGrid({ summary, days }: { summary: Query<DashboardSummary>; days: D
         }
       />
     </div>
+  )
+}
+
+/** Where registered players came from; each opens the users list for that source. */
+function SourcesCard({ sources }: { sources: SignupSource[] }) {
+  return (
+    <Card>
+      <CardHeader title="کاربران از کجا آمده‌اند" />
+      <CardBody>
+        <ul className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {sources.map((s) => (
+            <li key={s.source}>
+              <Link to={`/users?source=${s.source}`} className="block rounded-card border border-border p-4 hover:bg-active">
+                <p className="text-sm text-muted">{USER_SOURCE_LABEL[s.source]}</p>
+                <p className="tabular mt-1 text-xl font-semibold text-text">{formatNumber(s.total)}</p>
+                <p className="mt-1 text-xs text-muted">
+                  {formatNumber(s.new_today)} امروز · {formatNumber(s.new_7d)} در ۷ روز اخیر
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   )
 }
 

@@ -28,6 +28,10 @@ func (f *fakeDashStore) DashboardCounts(context.Context, time.Time) (*repository
 	return &c, nil
 }
 
+func (f *fakeDashStore) SignupSourceCounts(context.Context, time.Time) ([]repository.SignupSourceCount, error) {
+	return []repository.SignupSourceCount{{Source: "android", Total: 9, NewToday: 1, New7d: 2}, {Source: "eitaa", Total: 3}}, nil
+}
+
 func (f *fakeDashStore) DashboardTimeseries(_ context.Context, from, to time.Time) ([]repository.DashboardDay, error) {
 	f.from, f.to = from, to
 	return f.rows, nil
@@ -66,6 +70,9 @@ func TestDashboardSummaryCombinesSources(t *testing.T) {
 	}
 	if got.Users.Total != 12 || got.MatchesToday.Total != 7 {
 		t.Errorf("users=%d matches=%d", got.Users.Total, got.MatchesToday.Total)
+	}
+	if s := got.Users.BySource; len(s) != 2 || s[0] != (service.SignupSource{Source: "android", Total: 9, NewToday: 1, New7d: 2}) || s[1].Source != "eitaa" {
+		t.Errorf("by source = %+v", s)
 	}
 	if got.Live.Rooms != 3 || got.Live.ConnectedPlayers != 4 || got.Live.QueueLength != 2 {
 		t.Errorf("live = %+v", got.Live)

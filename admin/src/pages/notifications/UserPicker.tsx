@@ -21,7 +21,7 @@ export function UserPicker({ picked, onChange }: { picked: PickedUser[]; onChang
     return () => clearTimeout(t)
   }, [text])
 
-  const results = useUsers({ q, filter: 'all', sort: 'created', order: 'desc', page: 1 }, q.length >= 2)
+  const results = useUsers({ q, filter: 'all', source: 'all', sort: 'created', order: 'desc', page: 1 }, q.length >= 2)
   const full = picked.length >= MAX_TARGET_USERS
   const has = (id: string) => picked.some((p) => p.id === id)
 

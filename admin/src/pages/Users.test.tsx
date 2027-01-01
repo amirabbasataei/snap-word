@@ -21,8 +21,9 @@ const USER: UserItem = {
   created_at: '2026-09-20T08:00:00Z',
   banned: false,
   banned_at: null,
+  source: 'eitaa',
 }
-const BANNED: UserItem = { ...USER, id: '22222222-2222-2222-2222-222222222222', username: 'cheater', phone: '0935*****11', coins: 700, premium: false, banned: true, banned_at: '2026-10-01T00:00:00Z' }
+const BANNED: UserItem = { ...USER, id: '22222222-2222-2222-2222-222222222222', username: 'cheater', phone: '0935*****11', coins: 700, premium: false, banned: true, banned_at: '2026-10-01T00:00:00Z', source: '' }
 
 function Where() {
   const l = useLocation()
@@ -50,15 +51,32 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('paramsFromUrl', () => {
   it('defaults and rejects unknown values', () => {
-    expect(paramsFromUrl(new URLSearchParams(''))).toEqual({ q: '', filter: 'all', sort: 'created', order: 'desc', page: 1 })
-    expect(paramsFromUrl(new URLSearchParams('filter=hax&sort=otp_code&page=-2&order=asc&q=ali'))).toEqual({
-      q: 'ali', filter: 'all', sort: 'created', order: 'asc', page: 1,
+    expect(paramsFromUrl(new URLSearchParams(''))).toEqual({ q: '', filter: 'all', source: 'all', sort: 'created', order: 'desc', page: 1 })
+    expect(paramsFromUrl(new URLSearchParams('filter=hax&source=ios&sort=otp_code&page=-2&order=asc&q=ali'))).toEqual({
+      q: 'ali', filter: 'all', source: 'all', sort: 'created', order: 'asc', page: 1,
     })
     expect(paramsFromUrl(new URLSearchParams('filter=banned&sort=coins&page=3')).page).toBe(3)
   })
 })
 
 describe('Users page', () => {
+  it('shows where each player came from and filters by it', async () => {
+    const fetchMock = setup('/users?source=eitaa')
+    expect(await screen.findByText('ali_player')).toBeInTheDocument()
+    expect(String(fetchMock.mock.calls[0][0])).toContain('source=eitaa')
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent)
+    expect(cells).toContain('ایتا')
+    expect(cells).toContain('نامشخص')
+
+    // jsdom has no pointer capture, which the menu needs for a mouse: use the keys.
+    Element.prototype.scrollIntoView ??= () => {}
+    screen.getByRole('combobox', { name: 'مبدأ' }).focus()
+    await userEvent.keyboard('{Enter}')
+    ;(await screen.findByRole('option', { name: 'بازار' })).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/users?source=android'))
+  })
+
   it('passes the URL query to the API and renders rows with Persian formatting', async () => {
     const fetchMock = setup('/users?q=ali&filter=premium&sort=coins&order=asc&page=2')
     expect(await screen.findByText('ali_player')).toBeInTheDocument()

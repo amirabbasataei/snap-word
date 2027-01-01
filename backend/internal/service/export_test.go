@@ -47,5 +47,8 @@ func (s *AuthService) UseEitaaMessages(url string) {
 	s.eitaaMessages = m
 }
 
+// SetURL points the messenger at a fake server.
+func (m *EitaaMessenger) SetURL(u string) { m.url = u }
+
 // SendsEitaaMessages reports whether new Eitaa players would be written to.
 func (s *AuthService) SendsEitaaMessages() bool { return s.eitaaMessages != nil }

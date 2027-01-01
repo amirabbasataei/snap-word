@@ -2,11 +2,23 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from './api'
 
 export type UserFilter = 'all' | 'premium' | 'banned' | 'new'
+/** Where an account was made; `unknown` = before this was noted, or an unusual client. */
+export type UserSource = 'android' | 'web' | 'eitaa' | 'unknown'
+export const USER_SOURCES: UserSource[] = ['android', 'web', 'eitaa', 'unknown']
+/** The app is sold on Bazaar only, so an Android sign-up counts as Bazaar. */
+export const USER_SOURCE_LABEL: Record<UserSource, string> = {
+  android: 'بازار',
+  web: 'وب',
+  eitaa: 'ایتا',
+  unknown: 'نامشخص',
+}
+
 export type UserSortKey = 'created' | 'coins' | 'xp' | 'matches' | 'username'
 
 export interface UserListParams {
   q: string
   filter: UserFilter
+  source: UserSource | 'all'
   sort: UserSortKey
   order: 'asc' | 'desc'
   page: number
@@ -29,6 +41,8 @@ export interface UserItem {
   created_at: string
   banned: boolean
   banned_at: string | null
+  /** '' = not known. */
+  source: Exclude<UserSource, 'unknown'> | ''
 }
 
 export interface UserPage {
@@ -107,6 +121,7 @@ function listQuery(p: UserListParams): string {
   const qs = new URLSearchParams()
   if (p.q) qs.set('q', p.q)
   if (p.filter !== 'all') qs.set('filter', p.filter)
+  if (p.source !== 'all') qs.set('source', p.source)
   qs.set('sort', p.sort)
   qs.set('order', p.order)
   qs.set('page', String(p.page))
