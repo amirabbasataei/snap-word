@@ -10,11 +10,11 @@
 # Runs /adminctl inside the app container over SSH with a TTY, so the password
 # is typed into adminctl's own no-echo prompt on the server — it never appears in
 # argv, shell history or the process list. Passwords: 10-72 characters.
-# Override the host with WORDCHAIN_HOST (default root@185.110.191.158).
+# The host and its SSH port: scripts/lib_host.sh (override: WORDCHAIN_HOST, WORDCHAIN_PORT).
 
 set -euo pipefail
 
-HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
+source "$(dirname "${BASH_SOURCE[0]}")/lib_host.sh"   # HOST, ssh, scp, ship_file
 REMOTE_DIR="/opt/wordchain"
 
 usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }

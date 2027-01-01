@@ -1,4 +1,41 @@
-# Server runbook — 185.110.191.158
+# Server runbook
+
+## Two hosts since 2027-01-02
+
+| | Iran (ParsPack) | Germany |
+|---|---|---|
+| Address | `62.3.41.239`, SSH port **41022** | `185.110.191.158`, SSH port 22 |
+| Runs | **Zanjir**: API, admin panel, web version, Eitaa mini app | Ham-Ketab, harraf |
+| Zanjir there | live | app **stopped**, nginx only forwards to Iran for visitors with old DNS |
+
+Zanjir moved so that players in Iran can play while the country is cut off from the
+international internet. Both hosts have the layout below; "Ham-Ketab" and "harraf" lines
+are about Germany only.
+
+- **Never start Zanjir's app in Germany again.** Its database is the state of 2027-01-02:
+  players would get duplicate pushes and the data would be split. The scripts refuse that host.
+- **SSH to Iran from abroad:** port 22 is filtered, and connections are slow (about 30 KB/s)
+  and sometimes stall. `scripts/lib_host.sh` has the address, the port and `ship_file`, which
+  sends a file in small verified pieces; after a failure, the same command continues.
+  HTTPS and Docker Hub are fast from there.
+- **DNS:** `amirabbasataei.ir` at ArvanCloud (not proxied, the record points straight at the host),
+  `zanjirgame.ir` at ParsPack.
+- `/etc/nginx/conf.d/01-realip-oldhost.conf` in Iran trusts the visitor IP Germany forwards.
+
+### While the international internet is cut
+
+| | |
+|---|---|
+| Keeps working | games, panel, web version, OTP SMS (Kavenegar), Bazaar, Eitaa: all inside Iran |
+| Stops | push notifications (Google). They are not sent later |
+| Certificates | cannot be renewed. certbot renews from 30 days before the end, so a cut of up to about 30 days is harmless |
+| Deploying | only from a machine inside Iran. Docker Hub, Go modules and pnpm need the outside, so build before the cut or from caches |
+
+### Left to do in Germany
+
+Once its `zanjir*.access.log` shows no more visitors: remove the nginx sites `zanjir` and `zanjirgame`
+with their certificates, `/opt/wordchain` and the database `wordchain` (keep a last dump), and
+`01-realip-oldhost.conf` in Iran. The original nginx snippets are in `/root/pre-iran/`.
 
 How the shared host is laid out and how to operate it. Design and history:
 [`server-plan.md`](server-plan.md). Every file under `/opt/infra` and the
@@ -27,10 +64,10 @@ CLI on the server (all in `/usr/local/sbin`): `new-site`, `site-https`, `site-db
 
 | Port | Bound to | Owner |
 |---|---|---|
-| 22 | public | sshd (keys only) |
+| 22, 41022 | public | sshd (keys only). 41022 in Iran only (`/etc/ssh/sshd_config.d/10-ports.conf`), for access from abroad |
 | 80, 443 | public | nginx |
 | 8080 | closed | legacy Zanjir URL — nginx server removed 2026-10-13 (no installed clients); the leftover `ufw allow 8080/tcp` rule can be deleted |
-| 5432 | 127.0.0.1 | infra-postgres (`ssh -L 5432:127.0.0.1:5432 root@185.110.191.158` for a GUI client) |
+| 5432 | 127.0.0.1 | infra-postgres (`ssh -p 41022 -L 5432:127.0.0.1:5432 root@62.3.41.239` for a GUI client) |
 | 18080 | 127.0.0.1 | Zanjir app |
 | 13000 | 127.0.0.1 | Ham-Ketab API |
 | 14000 | 127.0.0.1 | harraf (`harraf.varaqa.ir`, `dikte.varaqa.ir`; not in this repo) |
@@ -42,17 +79,19 @@ iptables rules and bypasses ufw.
 ## Deploying
 
 - **Zanjir backend + panel:** `bash scripts/deploy_backend.sh` (builds the panel and the
-  image locally, ships it with `docker save | ssh docker load`, updates `APP_IMAGE`,
+  image locally, sends it in small verified pieces (`ship_file`), updates `APP_IMAGE`,
   restarts, health-checks). The server never builds images. Rollback: see the script header.
 - **Zanjir web version (`zanjirgame.ir/app/`; nginx site `zanjirgame`, same backend):** `bash scripts/deploy_web.sh`, guide in
   [`web-deploy.md`](web-deploy.md).
 - **Host config (nginx, timers, scripts, Postgres settings):** `bash scripts/host_sync.sh`
-  (`--dry-run` to preview). nginx is checked with `nginx -t` and reloaded; on failure the
+  (`--dry-run` to preview; goes to Iran, without Ham-Ketab's files). nginx is checked with `nginx -t` and reloaded; on failure the
   previous `/etc/nginx` is restored.
 - **Admin accounts:** `bash scripts/admin_user.sh <username> [role]` (interactive), or on the
   server non-interactively: `printf '%s\n' "$PW" | docker compose -f /opt/wordchain/compose.yml exec -T app /adminctl create-user <name> owner`.
 
 ## Adding a site (e.g. tomorrow's)
+
+The commands show the host in Germany. For the one in Iran use `-p 41022 root@62.3.41.239`.
 
 1. **ArvanCloud** — add the domain, switch its nameservers at the registrar to the two
    Arvan NS it shows, add `A @ → 185.110.191.158` (and `www`), proxy **on**. Wait until
@@ -125,7 +164,7 @@ Rotate a DB password: `site-db password <name>` → put it in `/opt/<name>/.env`
 
 ## Security baseline
 
-- ufw: deny incoming except 22, 80, 443 (a stale 8080 allow rule may remain; nothing listens). sshd: keys only, `PermitRootLogin prohibit-password`
+- ufw: deny incoming except 22, 80, 443 (and 41022 in Iran) (a stale 8080 allow rule may remain; nothing listens). sshd: keys only, `PermitRootLogin prohibit-password`
   (`/etc/ssh/sshd_config.d/00-hardening.conf`).
 - nginx: unknown Host → 444, unknown SNI → handshake rejected; real client IP only from
   ArvanCloud ranges ([official list](https://www.arvancloud.ir/en/ips.txt), refreshed weekly by

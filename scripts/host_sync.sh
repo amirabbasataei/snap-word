@@ -7,13 +7,14 @@
 #
 # Server-only state is never overwritten: /opt/infra/.env (Postgres superuser
 # password), /opt/infra/ports (port registry), post-backup.d hooks you enabled.
-# Override the host with WORDCHAIN_HOST (default root@185.110.191.158).
+# Ham-Ketab's files are left out: that site stayed on the host in Germany.
+# The host and its SSH port: scripts/lib_host.sh.
 set -euo pipefail
-HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
+source "$(dirname "${BASH_SOURCE[0]}")/lib_host.sh"   # HOST, ssh
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RSYNC=(rsync -rlptz --chmod=go-rwx --exclude /.env --exclude /ports --exclude '/post-backup.d/*.sh')
+RSYNC=(rsync -rlptz --chmod=go-rwx --partial --timeout=30 --exclude '*hamketab*' --exclude /.env --exclude /ports --exclude '/post-backup.d/*.sh')
 if [[ "${1:-}" == --dry-run ]]; then
   "${RSYNC[@]}" -i --dry-run "$ROOT/deploy/host/" "$HOST:/opt/infra/"; exit 0
 fi
-"${RSYNC[@]}" "$ROOT/deploy/host/" "$HOST:/opt/infra/"
+retry 5 "${RSYNC[@]}" "$ROOT/deploy/host/" "$HOST:/opt/infra/"
 ssh "$HOST" /opt/infra/install.sh

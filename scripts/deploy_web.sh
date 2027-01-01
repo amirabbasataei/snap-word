@@ -16,12 +16,12 @@
 # /opt/wordchain/web (or /opt/wordchain/eitaa) and, with --setup-nginx, to Zanjir's own nginx files
 # (NGINX_FILES below). It touches no container, database, port or other site, and
 # never runs host_sync.sh (which rewrites every site's nginx files).
-# Guide: docs/web-deploy.md. Override the host with WORDCHAIN_HOST, the Flutter
-# binary with FLUTTER.
+# Guide: docs/web-deploy.md. The host: scripts/lib_host.sh. Another Flutter
+# binary: FLUTTER.
 
 set -euo pipefail
 
-HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
+source "$(dirname "${BASH_SOURCE[0]}")/lib_host.sh"   # HOST, ssh, scp, ship_file
 FLUTTER="${FLUTTER:-flutter}"
 DOMAIN="zanjirgame.ir"
 MAIN_DOMAIN="amirabbasataei.ir"   # API of the phone app and admin panel; its /app/ leads to DOMAIN
@@ -319,7 +319,7 @@ REMOTE
 # as hard links they keep their date, so browsers keep their cached copy.
 LINK=()
 if ssh -n "$HOST" "test -d '$WEB_DIR/current/$APP'"; then LINK=(--link-dest="$WEB_DIR/current/$APP"); fi
-rsync -rlpz --checksum ${LINK[@]+"${LINK[@]}"} "$OUT/" "$HOST:$WEB_DIR/releases/.incoming-$TAG/$APP/"
+retry 15 rsync -rlpz --partial --timeout=30 --checksum ${LINK[@]+"${LINK[@]}"} "$OUT/" "$HOST:$WEB_DIR/releases/.incoming-$TAG/$APP/"
 ssh -n "$HOST" "mv '$WEB_DIR/releases/.incoming-$TAG' '$WEB_DIR/releases/$TAG'"
 
 echo "==> Switching"

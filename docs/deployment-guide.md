@@ -14,7 +14,7 @@ backups) · [`server-plan.md`](server-plan.md) (why the host is laid out this wa
 ## 1. Architecture at a glance
 
 ```
- Visitor / app ──► ArvanCloud edge (TLS, CDN) ──► origin 185.110.191.158
+ Visitor / app ──► HTTPS (no CDN) ──► 62.3.41.239, Iran
                                                        │  :80 / :443
                                                     nginx (host, systemd)
                                                        │  127.0.0.1:18080
@@ -35,8 +35,9 @@ Key facts:
   with `//go:embed all:dist`. There is no separate panel deployment: **a panel change is a
   backend deploy.**
 - **Images are built on your machine, not the server.** The host is 1 vCPU / 2 GB RAM shared
-  with other sites. `deploy_backend.sh` builds `linux/amd64` locally and ships the image over
-  SSH (`docker save | ssh docker load`).
+  with other sites. `deploy_backend.sh` builds `linux/amd64` locally and sends it over
+  SSH in small verified pieces (`ship_file` in `scripts/lib_host.sh`), because SSH to Iran is slow
+  from abroad. If it stops halfway, run it again.
 - **Migrations run at server start** (embedded via `io/fs`, `golang-migrate`). Deploying a new
   image migrates the shared database.
 - **Postgres is shared** (`infra-postgres`, database/role `wordchain`); Redis is per-site.
@@ -74,7 +75,7 @@ Key facts:
 | `go` 1.25 | `go build ./...` vet step in the script |
 | `docker` with `buildx` able to target `linux/amd64` | image build (works from arm64 too) |
 | `ssh`, `scp`, `rsync`, `gzip`, `numfmt` (coreutils) | shipping; `numfmt` is GNU — on macOS install coreutils or the size line fails |
-| SSH key access as `root@185.110.191.158` | all scripts. Override host with `WORDCHAIN_HOST=user@host` |
+| SSH key access as `root@62.3.41.239`, port 41022 | all scripts. Override with `WORDCHAIN_HOST=user@host` and `WORDCHAIN_PORT` |
 
 **Server (already provisioned for production):** Ubuntu, Docker + compose plugin, nginx,
 rsync, ufw, certbot (installed on demand by `site-https`), 2 GB swap. Provisioning the OS
@@ -227,7 +228,7 @@ bash scripts/deploy_backend.sh --logs      # after success, tail app logs
 | 3 | Vet backend | `cd backend && go build ./...` | compile errors |
 | 4 | Build image | `docker build --platform linux/amd64 -t wordchain-app:$TAG backend` (two binaries: `/server`, `/adminctl`; alpine 3.19 runtime) | — |
 | 5 | *(dry-run stops here)* | prints `diff` of server `compose.yml` vs repo | — |
-| 6 | Ship | `docker save \| gzip -1 \| ssh HOST 'gunzip \| docker load -q'` | SSH down |
+| 6 | Ship | `docker save`, `ship_file`, then `docker load` on the host | SSH down: run it again, it builds a new tag and sends that |
 | 7 | Sync compose | `scp deploy/sites/wordchain/compose.yml → /opt/wordchain/compose.yml` | — |
 | 8 | Switch | sets `APP_IMAGE` in `/opt/wordchain/.env` (appends if absent), `docker compose up -d --remove-orphans app`, prunes all but the 3 newest `wordchain-app` images | — |
 | 9 | Health | polls `http://127.0.0.1:18080/health` on the server every 2 s, 30× (60 s) | prints last 40 log lines, exits 1 |
@@ -284,7 +285,7 @@ match normally survives; avoid deploying during peak hours anyway. There is no b
 
 ## 7. Admin accounts & maintenance scripts
 
-All scripts take `WORDCHAIN_HOST` to override the default `root@185.110.191.158`.
+The host and its SSH port are in `scripts/lib_host.sh`; `WORDCHAIN_HOST` and `WORDCHAIN_PORT` override them.
 
 ### Accounts — `scripts/admin_user.sh`
 
@@ -329,9 +330,9 @@ required, audited). The old SSH scripts `grant_premium.sh` / `grant_coins.sh` we
 Run from your machine unless noted.
 
 ```bash
-H=root@185.110.191.158
+H='-p 41022 root@62.3.41.239'   # unquoted below on purpose (bash; in zsh type it out)
 ssh $H 'curl -fsS http://127.0.0.1:18080/health'                       # {"status":"ok"}
-curl -fsS https://amirabbasataei.ir/health                             # through Arvan + nginx
+curl -fsS https://amirabbasataei.ir/health                             # through nginx
 curl -sI  https://amirabbasataei.ir/admin/ | head -5                   # 200, CSP, X-Frame-Options: DENY
 curl -s -o /dev/null -w '%{http_code}\n' https://amirabbasataei.ir/api/v1/perks/catalog   # 200
 ssh $H 'cd /opt/wordchain && docker compose ps && docker compose logs --tail 50 app'

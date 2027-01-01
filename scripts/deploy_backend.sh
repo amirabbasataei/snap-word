@@ -7,23 +7,23 @@
 #   bash scripts/deploy_backend.sh --logs      # also tail the app logs afterwards
 #
 # Steps: build the admin panel (admin/ → backend/internal/adminui/dist, embedded
-# in the binary) → go build vet → docker build (linux/amd64) → docker save | ssh
-# docker load → sync deploy/sites/wordchain/compose.yml → set APP_IMAGE in the
+# in the binary) → go build vet → docker build (linux/amd64) → docker save, sent in
+# small verified pieces (ship_file), docker load → sync deploy/sites/wordchain/compose.yml → set APP_IMAGE in the
 # server's .env → docker compose up -d → health check. The server never builds
 # images (1 vCPU / 2 GB). Migrations run at startup. Secrets stay in the
 # server's root-only /opt/wordchain/.env. The previous image is kept for rollback:
 #   ssh HOST "sed -i 's|^APP_IMAGE=.*|APP_IMAGE=wordchain-app:<old tag>|' /opt/wordchain/.env \
 #             && cd /opt/wordchain && docker compose up -d app"
-# Override the host with WORDCHAIN_HOST (default root@185.110.191.158).
+# The host and its SSH port: scripts/lib_host.sh (override: WORDCHAIN_HOST, WORDCHAIN_PORT).
 
 set -euo pipefail
 
-HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
+source "$(dirname "${BASH_SOURCE[0]}")/lib_host.sh"   # HOST, ssh, scp, ship_file
 REMOTE_DIR="/opt/wordchain"
 DRY_RUN=false
 TAIL_LOGS=false
 
-usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 for a in "$@"; do
   case "$a" in
@@ -57,10 +57,13 @@ if $DRY_RUN; then
 fi
 
 echo "==> Shipping image ($(docker image inspect -f '{{.Size}}' "$IMAGE" | numfmt --to=iec))"
-docker save "$IMAGE" | gzip -1 | ssh "$HOST" 'gunzip | docker load -q'
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+docker save "$IMAGE" | gzip -6 > "$TMP/image.tar.gz"
+ship_file "$TMP/image.tar.gz" /root/wordchain-image.tar.gz
+retry 3 ssh -n "$HOST" "docker image inspect '$IMAGE' >/dev/null 2>&1 || gunzip -c /root/wordchain-image.tar.gz | docker load -q; docker image inspect '$IMAGE' >/dev/null && rm -f /root/wordchain-image.tar.gz"
 
 echo "==> Restarting app"
-scp -q deploy/sites/wordchain/compose.yml "$HOST:$REMOTE_DIR/compose.yml"
+retry 4 scp -q deploy/sites/wordchain/compose.yml "$HOST:$REMOTE_DIR/compose.yml"
 ssh "$HOST" "set -e; cd $REMOTE_DIR
   if grep -q '^APP_IMAGE=' .env; then sed -i 's|^APP_IMAGE=.*|APP_IMAGE=$IMAGE|' .env; else echo 'APP_IMAGE=$IMAGE' >> .env; fi
   docker compose up -d --remove-orphans app
@@ -71,7 +74,7 @@ echo "==> Waiting for health check"
 for _ in $(seq 1 30); do
   if ssh "$HOST" "curl -fsS -m 3 http://127.0.0.1:18080/health" >/dev/null 2>&1; then
     echo "OK: $IMAGE is up"
-    $TAIL_LOGS && exec ssh "$HOST" "cd $REMOTE_DIR && docker compose logs -f --tail 50 app"
+    if $TAIL_LOGS; then ssh "$HOST" "cd $REMOTE_DIR && docker compose logs -f --tail 50 app"; fi
     exit 0
   fi
   sleep 2

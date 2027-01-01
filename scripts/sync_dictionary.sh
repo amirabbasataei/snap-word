@@ -19,11 +19,11 @@
 # the app's loopback port; ADMIN_API_KEY is read from /opt/wordchain/.env there
 # and never crosses the network. Local backend instead:
 #   WORDCHAIN_API=http://localhost:8080 ADMIN_API_KEY=<key> bash scripts/sync_dictionary.sh
-# Override the host with WORDCHAIN_HOST (default root@185.110.191.158).
+# The host and its SSH port: scripts/lib_host.sh (override: WORDCHAIN_HOST, WORDCHAIN_PORT).
 
 set -euo pipefail
 
-HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
+source "$(dirname "${BASH_SOURCE[0]}")/lib_host.sh"   # HOST, ssh, scp, ship_file
 REMOTE_DIR="/opt/wordchain"
 REMOTE_PORT=18080
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

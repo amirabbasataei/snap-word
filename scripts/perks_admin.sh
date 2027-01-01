@@ -19,11 +19,11 @@
 # deploy/sites/wordchain/compose.yml).
 # Local backend instead:
 #   WORDCHAIN_API=http://localhost:8080 ADMIN_API_KEY=<key> bash scripts/perks_admin.sh list
-# Override the host with WORDCHAIN_HOST (default root@185.110.191.158).
+# The host and its SSH port: scripts/lib_host.sh (override: WORDCHAIN_HOST, WORDCHAIN_PORT).
 
 set -euo pipefail
 
-HOST="${WORDCHAIN_HOST:-root@185.110.191.158}"
+source "$(dirname "${BASH_SOURCE[0]}")/lib_host.sh"   # HOST, ssh, scp, ship_file
 REMOTE_DIR="/opt/wordchain"
 REMOTE_PORT=18080
 SEED_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/seed/avatars"
