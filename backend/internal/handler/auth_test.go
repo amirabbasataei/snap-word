@@ -40,6 +40,7 @@ func newTestRouter() *gin.Engine {
 	auth.POST("/verify-otp", authHandler.VerifyOTP)
 	auth.POST("/refresh", authHandler.Refresh)
 	auth.POST("/username-account", authHandler.CreateUsernameAccount)
+	auth.POST("/eitaa", authHandler.SignInWithEitaa)
 
 	protected := r.Group("/api/v1", middleware.RequireAuth(authSvc))
 	protected.POST("/referral/redeem", authHandler.RedeemReferral)
@@ -168,5 +169,17 @@ func TestUsernameAccount_Validation(t *testing.T) {
 	w := postJSON(r, "/api/v1/auth/username-account", map[string]string{"username": "a b"})
 	if w.Code != http.StatusBadRequest || !bytes.Contains(w.Body.Bytes(), []byte("invalid_username")) {
 		t.Errorf("bad username: status = %d body = %s", w.Code, w.Body.String())
+	}
+}
+
+// A server without the app token must refuse, never fall back to trusting the client.
+func TestSignInWithEitaa_Refusals(t *testing.T) {
+	r := newTestRouter()
+	if w := postJSON(r, "/api/v1/auth/eitaa", map[string]string{}); w.Code != http.StatusBadRequest {
+		t.Fatalf("empty body: %d %s", w.Code, w.Body)
+	}
+	w := postJSON(r, "/api/v1/auth/eitaa", map[string]string{"init_data": "user=%7B%22id%22%3A1%7D&hash=00"})
+	if w.Code != http.StatusServiceUnavailable || !bytes.Contains(w.Body.Bytes(), []byte("eitaa_unavailable")) {
+		t.Fatalf("no token: %d %s", w.Code, w.Body)
 	}
 }

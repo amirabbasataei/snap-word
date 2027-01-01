@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,11 @@ type Config struct {
 	// the key is set.
 	BazaarPackageName  string
 	BazaarRSAPublicKey string
+
+	// EitaaAppToken is the secret of our app in the Eitaa messenger (the «برنامک من»
+	// panel → تولید توکن). It proves that a sign-in really comes from Eitaa. Empty =
+	// POST /auth/eitaa answers 503.
+	EitaaAppToken string
 }
 
 // Load reads all values from environment variables, falling back to safe defaults.
@@ -64,6 +70,8 @@ func Load() *Config {
 
 		BazaarPackageName:  getEnv("BAZAAR_PACKAGE_NAME", "com.ataei.zanjir"),
 		BazaarRSAPublicKey: getEnv("BAZAAR_RSA_PUBLIC_KEY", ""),
+
+		EitaaAppToken: strings.TrimSpace(getEnv("EITAA_APP_TOKEN", "")),
 	}
 	cfg.KavenegarAPIKey = smsKeyForEnv(cfg.Env, cfg.KavenegarAPIKey)
 	return cfg
@@ -207,6 +215,9 @@ const (
 	// Username-only accounts per client IP per hour. Generous on purpose: mobile
 	// carriers put many players behind one address; this only stops a script.
 	UsernameAccountsPerIPPerHour = 60
+	// How long Eitaa's signed init data is good for a sign-in. The mini app sends it
+	// as it opens, and keeps its own tokens afterwards; a leaked copy dies with this.
+	EitaaInitDataMaxAge = time.Hour
 
 	// SystemAIUserID is the fixed, well-known users.id row for the matchmaking
 	// AI-fallback opponent (backend/internal/service/matchmaking.go). A single

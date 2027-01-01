@@ -56,6 +56,10 @@ type usernameAccountRequest struct {
 	Username string `json:"username" binding:"required"`
 }
 
+type eitaaSignInRequest struct {
+	InitData string `json:"init_data" binding:"required,max=4096"`
+}
+
 type refreshRequest struct {
 	RefreshToken string `json:"refresh_token" binding:"required"`
 }
@@ -118,6 +122,33 @@ func (h *AuthHandler) CreateUsernameAccount(c *gin.Context) {
 		Username:     pair.Username,
 		Coins:        pair.Coins,
 		IsNewUser:    true,
+	}})
+}
+
+// SignInWithEitaa handles POST /api/v1/auth/eitaa: the Eitaa mini app sends the
+// signed init data it was opened with. Signs in, or up the first time.
+func (h *AuthHandler) SignInWithEitaa(c *gin.Context) {
+	var req eitaaSignInRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+
+	pair, result, err := h.authSvc.SignInWithEitaa(c.Request.Context(), req.InitData)
+	if err != nil {
+		respondAuthError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": verifyOTPResponse{
+		AccessToken:  pair.AccessToken,
+		RefreshToken: pair.RefreshToken,
+		UserID:       pair.UserID,
+		Username:     pair.Username,
+		Coins:        result.Coins,
+		IsNewUser:    result.IsNewUser,
+		GiftCoins:    result.GiftCoins,
+		HasPhone:     pair.HasPhone,
 	}})
 }
 
@@ -325,6 +356,12 @@ func respondAuthError(c *gin.Context, err error) {
 		respondError(c, http.StatusTooManyRequests, "too_many_accounts", "too many accounts were created from this connection, try again later")
 	case errors.Is(err, service.ErrPhoneTaken):
 		respondError(c, http.StatusConflict, "phone_taken", "this phone number could not be linked to the account")
+	case errors.Is(err, service.ErrEitaaUnavailable):
+		respondError(c, http.StatusServiceUnavailable, "eitaa_unavailable", "sign-in with Eitaa is not set up on this server")
+	case errors.Is(err, service.ErrInvalidEitaaData):
+		respondError(c, http.StatusBadRequest, "invalid_eitaa_data", "the Eitaa sign-in data is not valid")
+	case errors.Is(err, service.ErrEitaaDataExpired):
+		respondError(c, http.StatusBadRequest, "eitaa_data_expired", "the Eitaa sign-in data is too old, open the app again")
 	case errors.Is(err, service.ErrSelfReferral):
 		respondError(c, http.StatusBadRequest, "self_referral", "you cannot use your own referral code")
 	case errors.Is(err, service.ErrReferralNotFound):

@@ -20,6 +20,7 @@ var (
 	ErrNotPremium          = errors.New("premium_required")
 	ErrAccountBanned       = errors.New("account_banned")
 	ErrPhoneTaken          = errors.New("phone_taken")
+	ErrEitaaIDExists       = errors.New("eitaa_id_exists")
 )
 
 // User is an account. It is created either by phone (UpsertByPhone, then
@@ -253,6 +254,44 @@ func (r *UserRepository) CreateUsernameAccount(ctx context.Context, username, re
 			return nil, ErrUsernameExists
 		}
 		return nil, fmt.Errorf("CreateUsernameAccount: %w", err)
+	}
+	return u, nil
+}
+
+// CreateEitaaAccount inserts the full account of a player who signs in through
+// Eitaa: no phone, and eitaaID is what finds it again.
+func (r *UserRepository) CreateEitaaAccount(ctx context.Context, eitaaID int64, username, referralCode string) (*User, error) {
+	const q = `
+		INSERT INTO users (eitaa_id, username, referral_code, signed_up_at) VALUES ($1, $2, $3, now())
+		RETURNING ` + userColumns
+
+	u, err := scanUser(r.db.QueryRowContext(ctx, q, eitaaID, username, referralCode))
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			switch pqErr.Constraint {
+			case "users_eitaa_id_key":
+				return nil, ErrEitaaIDExists
+			case "users_referral_code_key":
+				return nil, ErrReferralCodeExists
+			}
+			return nil, ErrUsernameExists
+		}
+		return nil, fmt.Errorf("CreateEitaaAccount: %w", err)
+	}
+	return u, nil
+}
+
+// GetUserByEitaaID returns the account of an Eitaa user, or ErrUserNotFound.
+func (r *UserRepository) GetUserByEitaaID(ctx context.Context, eitaaID int64) (*User, error) {
+	const q = `SELECT ` + userColumns + ` FROM users WHERE eitaa_id = $1`
+
+	u, err := scanUser(r.db.QueryRowContext(ctx, q, eitaaID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("GetUserByEitaaID: %w", err)
 	}
 	return u, nil
 }

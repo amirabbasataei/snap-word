@@ -53,6 +53,7 @@ services:
       KAVENEGAR_OTP_TEMPLATE: ${KAVENEGAR_OTP_TEMPLATE:-wordchain-otp}
       BAZAAR_PACKAGE_NAME: ${BAZAAR_PACKAGE_NAME:-}
       BAZAAR_RSA_PUBLIC_KEY: ${BAZAAR_RSA_PUBLIC_KEY:-}
+      EITAA_APP_TOKEN: ${EITAA_APP_TOKEN:-}
     volumes:
       - ./secrets:/secrets:ro
     depends_on:
