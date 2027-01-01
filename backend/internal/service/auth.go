@@ -78,8 +78,9 @@ type AuthService struct {
 	cfg       *config.Config
 	settings  *SettingsService // nil = the SMS switch is always on, group rooms off
 	// tournaments tells whether a new account can be invited to one (nil = no).
-	tournaments openTournaments
-	now         func() time.Time // the signup messages' clock
+	tournaments   openTournaments
+	now           func() time.Time // the signup messages' clock
+	eitaaMessages *EitaaMessenger  // nil = new Eitaa players get no welcome message
 }
 
 type openTournaments interface {

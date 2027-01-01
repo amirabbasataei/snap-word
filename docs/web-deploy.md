@@ -11,6 +11,7 @@ Puts the web build of the game on `https://zanjirgame.ir/app/`. What the build c
 ```
 browser ─► host nginx (site zanjirgame; no CDN, the domain's DNS points at the server)
             ├─ /app/…                              static files   /opt/wordchain/web/current/app/
+            ├─ /eitaa/…                            the Eitaa mini app, /opt/wordchain/eitaa (docs/eitaa.md)
             ├─ /api/v1/… /terms /privacy /health   → 127.0.0.1:18080, the same backend as amirabbasataei.ir
             ├─ /                                   → /app/
             └─ the rest, /admin and /api/v1/admin included: 404
@@ -25,7 +26,7 @@ The API is passed through on this domain because the Go server sends no CORS hea
 
 The host also runs Ham-Ketab (`varaqa.ir`) and harraf (`harraf.varaqa.ir`, `dikte.varaqa.ir`; `/opt/harraf`, port 14000, not in this repo). nginx, the CPU, the 2 GB of memory and the disk are shared.
 
-- `deploy_web.sh` writes only to `/opt/wordchain/web`. With `--setup-nginx` it also changes Zanjir's own nginx files (`sites/zanjirgame.conf`, `snippets/site-zanjirgame.conf`, `snippets/site-zanjir.conf`), and their copies in `/opt/infra`.
+- `deploy_web.sh` writes only to `/opt/wordchain/web` (with `--eitaa` to `/opt/wordchain/eitaa`). With `--setup-nginx` it also changes Zanjir's own nginx files (`sites/zanjirgame.conf`, `snippets/site-zanjirgame.conf`, `snippets/site-zanjir.conf`), and their copies in `/opt/infra`.
 - **Do not use `host_sync.sh` for the web version.** It installs this repo's nginx files for *every* site, so a change that was made on the server but not brought into git is lost.
 - **Until this branch is merged, `host_sync.sh` run from `dev` removes the redirect from `amirabbasataei.ir/app/`**, because `dev` has the older `site-zanjir.conf`. `zanjirgame.ir` itself stays. Run `--setup-nginx` again if that happens.
 - An nginx reload does not drop connections. A wrong config is never loaded: see step 2.

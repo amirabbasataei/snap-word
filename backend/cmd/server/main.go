@@ -91,7 +91,7 @@ func main() {
 	if !kavenegarClient.Configured() {
 		slog.Info("otp sms off: send-otp sends nothing, code 1111 is accepted", "env", cfg.Env)
 	}
-	authSvc := service.NewAuthService(userRepo, kavenegarClient, rdb, cfg)
+	authSvc := service.NewAuthService(userRepo, kavenegarClient, rdb, cfg).WithEitaaMessages()
 	gameSvc := service.NewGameService(matchRepo, statsRepo, streakSvc, repository.NewDailyRepository(db))
 	powerupSvc := service.NewPowerupService(powerupRepo, userRepo)
 	monetizationSvc := service.NewMonetizationService(userRepo)

@@ -39,3 +39,13 @@ func (s *TournamentService) SetNow(f func() time.Time) { s.now = f }
 
 // SetShuffle makes the tournament draw deterministic.
 func (s *TournamentService) SetShuffle(f func([]string)) { s.shuffle = f }
+
+// UseEitaaMessages sends the welcome messages to a fake server, without waits.
+func (s *AuthService) UseEitaaMessages(url string) {
+	m := NewEitaaMessenger(s.cfg.EitaaAppToken)
+	m.url, m.retryAfter = url, []time.Duration{0, 0}
+	s.eitaaMessages = m
+}
+
+// SendsEitaaMessages reports whether new Eitaa players would be written to.
+func (s *AuthService) SendsEitaaMessages() bool { return s.eitaaMessages != nil }

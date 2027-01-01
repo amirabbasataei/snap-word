@@ -131,6 +131,9 @@ func (s *AuthService) SignInWithEitaa(ctx context.Context, initData string) (*To
 			result.GiftCoins = config.CoinWelcome
 		}
 		slog.Info("eitaa account created", "userID", user.ID)
+		if s.eitaaMessages != nil {
+			go s.eitaaMessages.welcome(context.WithoutCancel(ctx), eitaaUser.ID, user.ID, result.GiftCoins)
+		}
 	}
 	result.Coins = user.Coins
 

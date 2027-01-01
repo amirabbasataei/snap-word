@@ -6,7 +6,7 @@ The web build of the game opened inside the Eitaa messenger. Work happens on the
 |---|---|
 | 1. Sign-in on the server | Built 2027-01-01, Go tests pass incl. real Postgres. Not deployed, never tried with a real Eitaa token |
 | 2. Client build for Eitaa | Built 2027-01-01. Flutter tests pass; the build was run in desktop Chrome inside a fake Eitaa page, with Eitaa's real SDK and a local server. Never opened in Eitaa itself |
-| 3. Welcome message, hosting at `zanjirgame.ir/eitaa/` | Not started |
+| 3. Welcome message, hosting at `zanjirgame.ir/eitaa/`, privacy text | Built 2027-01-01, Go tests pass, nginx rules tried in a local container. **Nothing is on the server yet**; no real message was ever sent |
 | 4. Tests in Eitaa on Android, desktop and web | Not started |
 
 ## The app token
@@ -49,20 +49,40 @@ What differs from the web build:
 
 To look at it without Eitaa: put the build behind a local HTTPS server as `zanjirgame.ir/eitaa/`, open it in an iframe with `#tgWebAppData=<signed data>&tgWebAppVersion=1.6&tgWebAppPlatform=web`, and sign the data with the sample token from `service/eitaa_test.go`, which the local server then gets as `EITAA_APP_TOKEN`. Use a real server, not request interception in the browser: the local database's worker is not intercepted and the profile then fails to load.
 
+## The welcome message
+
+Eitaa lists a mini app in the player's own mini-apps tab only after a message from it. `service.EitaaMessenger` (`eitaa_message.go`) sends one right after an Eitaa account is created, off the request: the sign-in never waits for it or fails with it.
+
+- `POST https://eitaayar.ir/api/app/sendMessage`, JSON `{token, chat_id, text}`. Eitaa answers HTTP 200 even to a refusal, so only `"ok": true` counts (a made-up token got `{"ok":false,"error_code":400,"description":"Bad Request: token invalid"}`).
+- An unreachable server is tried again after 5 s and 1 min. A refusal is final: the player gave no permission (it comes with the start button or the direct link), the app's daily credit is used up, or the token is wrong. Look for `eitaa welcome message failed` in the server log. Nothing is stored, so a message that failed is not sent later.
+- Only with `ENV=prod` and a token (`AuthService.WithEitaaMessages`), like the OTP SMS.
+
+## Putting it online
+
+In this order, from the repo root, on the branch `eitaa`. Read «Before the first deploy» first.
+
+1. The token into `/opt/wordchain/.env` (above).
+2. `bash scripts/deploy_backend.sh`: sign-in, welcome message, privacy page.
+3. `bash scripts/deploy_web.sh --setup-nginx`: shows the new `/eitaa/` lines and asks first.
+4. `bash scripts/deploy_web.sh --eitaa`: builds, uploads to `/opt/wordchain/eitaa/releases/`, switches, and checks the page, the missing frame header and that the server has the token. `--dry-run`, `--check` and `--rollback` work with it too. `EITAA_APP_URL=…` in front of it, once the mini app has its address, gives the invite a link.
+5. The address in Eitaa's panel: `https://zanjirgame.ir/eitaa/`, with the last slash.
+
+`/eitaa/` and `/app/` are separate releases: deploying or rolling back one leaves the other alone. nginx sends no `X-Frame-Options` for `/eitaa/` only.
+
 ## Before the first deploy
 
 - **Migration 033 binds production to this branch.** `golang-migrate` refuses to start on a database that is ahead of its files, so after the first deploy a server built from `dev` does not start until `eitaa` is merged there.
 - The deploy also brings whatever else on `dev` is not live yet (group-room bots with migration 032, the midday push, …).
-- The privacy page (`internal/legal`) must say that an Eitaa player's Eitaa id is stored. Not written yet.
+- The privacy page and the terms (v1.11) say what is stored about an Eitaa player: the numeric Eitaa id only. Keep that true.
 
 ## Eitaa's publishing rules that bind us
 
 From [the requirements](https://developer.eitaa.com/docs/PublishingRequirements) and [the developer rules](https://eitaa.com/pg/terms/mini-apps), read on 2027-01-01:
 
 - Sign-in only by init data, checked on the server, before the app shows. A phone number only through `requestContact()` and with a good reason.
-- No conversation between players inside the app: typed messages are off in the Eitaa build. Whether preset taunts count is a question for `@AppCenter_admin`.
+- No conversation between players inside the app: typed messages are off in the Eitaa build. Preset taunts stay, and so does the coin entry fee (the owner's word, 2027-01-01).
 - `BackButton` of the SDK on every inner page, hidden on Home.
-- A welcome message at the first visit (`eitaayar.ir/api/app/sendMessage`).
+- A welcome message at the first visit.
 - Must work in Eitaa on Android, desktop and web. The web version is an iframe: no `X-Frame-Options: SAMEORIGIN` and no `frame-ancestors 'self'`.
 - No links to app stores, no third-party ads, no APK, Eitaa's name and logo not used.
 - The SDK is loaded from `https://developer.eitaa.com/eitaa-web-app.js`, first in `<head>`, never copied. Eitaa passes its data in the URL's `#` part, which Flutter's router also reads.
