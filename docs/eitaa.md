@@ -72,7 +72,7 @@ Done on 2027-01-01. A new version of the page needs step 4 only, a server change
 
 ## What the first deploy changed
 
-- **Migration 033 binds production to this branch.** `golang-migrate` refuses to start on a database that is ahead of its files, so a server built from `dev` does not start until `eitaa` is merged there. For the same reason an older image starts only after 033 is undone by hand (its `.down.sql`, and `schema_migrations` back to 32), which loses the players' Eitaa ids.
+- **Migrations 033 and 034 bind production to this branch.** `golang-migrate` refuses to start on a database that is ahead of its files, so a server built from `dev` does not start until `eitaa` is merged there. For the same reason an older image starts only after 033 is undone by hand (its `.down.sql`, and `schema_migrations` back to 32), which loses the players' Eitaa ids.
 - The privacy page and the terms (v1.11) say what is stored about an Eitaa player: the numeric Eitaa id only. Keep that true.
 
 ## Eitaa's publishing rules that bind us
