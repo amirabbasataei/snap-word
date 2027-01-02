@@ -42,6 +42,10 @@ services:
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       ADMIN_SESSION_TTL: ${ADMIN_SESSION_TTL:-2h}
       ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
+      # Outgoing https goes through push-proxy only when PUSH_PROXY_URL is set; the
+      # Iranian services (SMS, Eitaa) never do.
+      HTTPS_PROXY: ${PUSH_PROXY_URL:-}
+      NO_PROXY: kavenegar.com,eitaayar.ir,localhost,127.0.0.1
     volumes:
       - ./secrets:/secrets:ro
     networks: [default, infra]
@@ -52,6 +56,23 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  # Carries push notifications to Google while Iran is cut off from the international
+  # internet. Off unless .env has COMPOSE_PROFILES=push-proxy. Set up with
+  # deploy/push-proxy/install.sh, which also writes the (secret) config.
+  push-proxy:
+    image: zanjir-push-proxy:26.12.31
+    pull_policy: never
+    profiles: [push-proxy]
+    command: ["run", "-config", "/config.json"]
+    volumes:
+      - ./push-proxy/config.json:/config.json:ro
+    networks: [default]
+    mem_limit: 128m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
 
 volumes:
   redis_data:

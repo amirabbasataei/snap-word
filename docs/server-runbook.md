@@ -31,6 +31,21 @@ are about Germany only.
 | Certificates | cannot be renewed. certbot renews from 30 days before the end, so a cut of up to about 30 days is harmless |
 | Deploying | only from a machine inside Iran. Docker Hub, Go modules and pnpm need the outside, so build before the cut or from caches |
 
+### Push through a VLESS server (during a cut)
+
+`push-proxy` (Xray, in `/opt/wordchain/compose.yml`, off unless `.env` has `COMPOSE_PROFILES=push-proxy`
+and `PUSH_PROXY_URL`) carries only `*.googleapis.com` through the owner's VLESS server. SMS and Eitaa go
+out directly. The link is a secret: it lives only in `/opt/wordchain/push-proxy/config.json` on the host.
+
+- Build: `bash deploy/push-proxy/bundle.sh zanjir-push.tar.gz` (needs international internet; the file
+  holds the Xray image, so the host downloads nothing).
+- Install, from a computer in Iran: copy the file to the host, `tar xzf`, `bash zanjir-push/install.sh`.
+  It asks for the link, tests it with Google, and only then restarts the app; it undoes a failed switch.
+  Run it again to change the link.
+- Off: `bash zanjir-push/install.sh off`.
+- Tested 2027-01-02 on the dev machine against a local VLESS server; docs to update once it runs on prod.
+- Players' phones must reach Google themselves to receive a push, so during a cut many will not.
+
 ### Left to do in Germany
 
 Once its `zanjir*.access.log` shows no more visitors: remove the nginx sites `zanjir` and `zanjirgame`
